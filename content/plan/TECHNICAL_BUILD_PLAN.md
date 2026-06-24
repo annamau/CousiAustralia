@@ -1,4 +1,11 @@
-# TECHNICAL BUILD PLAN — Pablo Couso Farewell Roast Pack
+> ⛔ **FULLY SUPERSEDED (2026-06-24 PixiJS pivot) — DO NOT BUILD FROM THIS.** The entire
+> architecture here (Godot project tree, GDScript GameBase, port 7777, Python static
+> server, flat `{type:...}` messages, 15s/45s heartbeat, the Godot-engineer build roster)
+> is the abandoned stack. Build against `docs/specs/SERVER_PHONE_SPEC.md`,
+> `docs/specs/TV_ENGINE_SPEC.md`, `src/shared/protocol.js`, and `docs/CONTRACT.md`.
+> Retained only as a historical record of scoring/phase INTENT.
+
+# TECHNICAL BUILD PLAN — Pablo Couso Farewell Roast Pack (SUPERSEDED — Godot, do not build)
 ## Godot 4.7 / WebSocket / Phone-as-controller / Spanish 18+
 
 > **Audience:** phases-executor + domain-expert sub-agents.

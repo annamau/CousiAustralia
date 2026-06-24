@@ -1,0 +1,335 @@
+{
+  "game": "quixort",
+  "language": "es",
+  "nsfw": true,
+  "description": "Quixort — ordena bloques-respuesta en su orden correcto contra una clave objetiva. El jugador arrastra/reordena los bloques en su móvil (drag-to-reorder). Mezcla de listas con sabor a roast pero con orden REAL (las marca FILL_FROM_PARTNER → el partner pone el orden de verdad de la checklist) + trivia neutral con clave verificable. Se ordena UN ítem de práctica antes de que la puntuación cuente (teach-as-you-play). Tema: picar a Pablo Couso + Australia.",
+  "_schema": {
+    "item": {
+      "id":               "String — identificador único, ej. qx_01",
+      "title":            "String — nombre corto de la lista que ve la TV (terminal-AI). Puede usar tokens {ASÍ}.",
+      "prompt":           "String — instrucción al jugador: ¿en qué orden hay que dejarlo? Texto del bloque de cabecera del móvil.",
+      "axis":             "String — el eje de orden bien explícito (de X a Y), para que la sala drogada lo pille de un vistazo. Ej. 'de menos a más', 'de antes a después'.",
+      "items":            "Array<String> — 4-6 bloques en ORDEN SCRAMBLED (tal como se le muestran barajados al jugador). NO es el orden correcto.",
+      "correct_order":    "Array<int> — índices 0-based de `items` en el orden CORRECTO. Ej. [2,0,3,1] = items[2] va 1º, items[0] va 2º, items[3] 3º, items[1] 4º. Para listas roast con FILL_FROM_PARTNER el valor aquí es una APUESTA placeholder; el partner lo sustituye por el orden real.",
+      "FILL_FROM_PARTNER": "bool (opcional) — true si el orden correcto (correct_order) lo debe aportar el partner con el orden REAL de Pablo (ver 🟥 en la checklist). Si true, correct_order es solo un placeholder jugable.",
+      "category":         "String — 'roast-pablo' | 'factual-australia' | 'factual-general'",
+      "is_practice":      "bool (opcional) — true marca el ítem de práctica que se ordena ANTES de que la puntuación cuente (uno por partida). Sin drama de reveal, sin puntos.",
+      "callback_seed":    "String (opcional) — etiqueta de callback que el host puede marcar si esta lista 'pega' en la sala, para resembrarla en Bracketeering / la ceremonia (experience plan §3). Vacío/ausente = no es semilla.",
+      "host_note":        "String (opcional) — nota para el host/MC con sabor (retranca gallega, frase del Presentador, cómo cantar el reveal).",
+      "tokens_used":      "Array<String> — tokens {X} usados en title/prompt/axis/items"
+    },
+    "scoring_note": "Puntuación objetiva contra correct_order: +100 por cada bloque en su posición exacta; bonus de +250 si la lista entera está perfecta. La 'práctica' (is_practice:true) no puntúa. El móvil es drag-to-reorder; al soltar un bloque hace un blip; colocar todo bien = correct_ding + flash verde de terminal; reveal de la clave = glitch_stab en los que estén mal."
+  },
+  "tokens_used": [
+    "{PABLO}", "{APODO}", "{CIUDAD}", "{EQUIPO}",
+    "{PABLO_EX}", "{PABLO_EX_2}", "{PABLO_EX_3}", "{LIGUE_RANDOM}",
+    "{TRABAJO}", "{TRABAJO_2}", "{TRABAJO_3}", "{TRABAJO_SOÑADO}",
+    "{BORRACHERA}", "{BORRACHERA_2}", "{BORRACHERA_3}", "{VOMITO_LUGAR}", "{DESPERTAR}",
+    "{DECISION_TONTA}", "{DECISION_TONTA_2}", "{COMPRA_ABSURDA}",
+    "{VICIO}", "{VICIO_2}", "{MANIA}", "{TACAÑO}", "{APP_MOVIL}",
+    "{RAZON_AUSTRALIA}", "{RAZON_FALSA_AUS}", "{CIUDAD_AUS}", "{CURRO_AUS}", "{PLAN_AUS}", "{TIEMPO_AUS}",
+    "{FRASE_PABLO}", "{FRASE_PABLO_2}", "{FRASE_PABLO_3}", "{FRASE_LIGAR}",
+    "{AMIGO}", "{AMIGO_2}", "{AMIGO_PAGANO}", "{AMIGO_MALA_INFLUENCIA}"
+  ],
+  "items": [
+    {
+      "id": "qx_practice",
+      "title": "CALENTANDO MOTORES: el día de {PABLO}",
+      "prompt": "Esto es de mentira, para que pilléis el rollo: arrastrad los bloques y dejad un día normal de {PABLO} en orden. No puntúa, tranquilos.",
+      "axis": "de lo PRIMERO que hace al despertar a lo ÚLTIMO antes de dormir",
+      "items": [
+        "Mirar el móvil 40 minutos en la cama sin levantarse",
+        "Decir '{FRASE_PABLO}' por primera vez en el día",
+        "Jurar que hoy sí madruga mañana",
+        "Comer algo a deshora de pie en la cocina"
+      ],
+      "correct_order": [0, 1, 3, 2],
+      "is_practice": true,
+      "category": "roast-pablo",
+      "host_note": "Ronda de práctica obligatoria (teach-as-you-play, experience plan §nº3). SIN drumroll ni puntos: solo enseña el drag-to-reorder. El Presentador en voz de IA-terminal: 'Inicializando sujeto PABLO… ordenad su rutina, carallo, que esto es lo fácil.'",
+      "tokens_used": ["{PABLO}", "{FRASE_PABLO}"]
+    },
+    {
+      "id": "qx_01",
+      "title": "LAS EX DE {PABLO}, POR LO QUE DURARON",
+      "prompt": "El historial amoroso de {PABLO} es un curro temporal detrás de otro. Ordenad sus relaciones por lo que aguantaron antes de salir corriendo.",
+      "axis": "de la que MENOS le duró a la que MÁS le duró",
+      "items": [
+        "{PABLO_EX}",
+        "{PABLO_EX_2}",
+        "{PABLO_EX_3}",
+        "{LIGUE_RANDOM} (cuenta, fueron tres días intensos)"
+      ],
+      "correct_order": [3, 0, 2, 1],
+      "FILL_FROM_PARTNER": true,
+      "category": "roast-pablo",
+      "callback_seed": "ex_que_duro_menos",
+      "host_note": "🟥 ORDEN REAL del partner (checklist §2). Beat F sobre Pablo en el reveal. La que duró menos es oro para callback en Bracketeering ('¿qué diría ella ahora?'). MC con retranca: 'Joder, {PABLO}, hay yogures en tu nevera que han durado más que esto.'",
+      "tokens_used": ["{PABLO}", "{PABLO_EX}", "{PABLO_EX_2}", "{PABLO_EX_3}", "{LIGUE_RANDOM}"]
+    },
+    {
+      "id": "qx_02",
+      "title": "LOS CURROS DE {PABLO}, POR LO QUE AGUANTÓ",
+      "prompt": "{PABLO} colecciona trabajos como otros coleccionan cromos: los tiene un rato y los pierde. Ordenad sus curros por lo que duró en cada uno.",
+      "axis": "del que duró MENOS (lo echaron antes) al que duró MÁS",
+      "items": [
+        "{TRABAJO}",
+        "{TRABAJO_2}",
+        "{TRABAJO_3}",
+        "{TRABAJO_SOÑADO} (que sigue sin tener, pero lo cuenta como si)"
+      ],
+      "correct_order": [2, 0, 1, 3],
+      "FILL_FROM_PARTNER": true,
+      "category": "roast-pablo",
+      "callback_seed": "curro_relampago",
+      "host_note": "🟥 ORDEN REAL (checklist §3). El {TRABAJO_SOÑADO} es trampa cariñosa: 'duró' infinito porque nunca empezó. MC: 'A este paso, rapaz, tu CV es más una autobiografía de despedidas.'",
+      "tokens_used": ["{PABLO}", "{TRABAJO}", "{TRABAJO_2}", "{TRABAJO_3}", "{TRABAJO_SOÑADO}"]
+    },
+    {
+      "id": "qx_03",
+      "title": "LAS BORRACHERAS DE {PABLO}, POR VERGÜENZA",
+      "prompt": "Cada una de estas noches tiene un nombre propio en el grupo por algo. Ordenadlas por el nivel de vergüenza ajena que dan al recordarlas.",
+      "axis": "de la que da MENOS vergüenza a la que da MÁS vergüenza",
+      "items": [
+        "{BORRACHERA}",
+        "{BORRACHERA_2}",
+        "{BORRACHERA_3}",
+        "La noche que despertó en {DESPERTAR}"
+      ],
+      "correct_order": [1, 0, 3, 2],
+      "FILL_FROM_PARTNER": true,
+      "category": "roast-pablo",
+      "callback_seed": "borrachera_top",
+      "host_note": "🟥 ORDEN REAL (checklist §4). La de más vergüenza es candidata fuerte a callback en Bracketeering. Si la sala ruge, márcala. MC: 'Y esto, señores, es solo el top 4. Hay un top 20.'",
+      "tokens_used": ["{PABLO}", "{BORRACHERA}", "{BORRACHERA_2}", "{BORRACHERA_3}", "{DESPERTAR}"]
+    },
+    {
+      "id": "qx_04",
+      "title": "CIUDADES DE AUSTRALIA, POR POBLACIÓN",
+      "prompt": "{PABLO} dice que se va a Australia pero no se sabe ni qué ciudad es más grande. Echadle vosotros una mano: ordenad estas ciudades australianas por habitantes de su área metropolitana.",
+      "axis": "de MÁS habitantes a MENOS habitantes",
+      "items": [
+        "Brisbane",
+        "Sídney",
+        "Adelaida",
+        "Melbourne",
+        "Perth"
+      ],
+      "correct_order": [1, 3, 0, 4, 2],
+      "category": "factual-australia",
+      "host_note": "Clave verificable (orden por población metropolitana): Sídney > Melbourne > Brisbane > Perth > Adelaida. Trivia 'respiro' entre roast y roast. MC en plan documental: 'Datos. Por una vez, datos de verdad.'",
+      "tokens_used": []
+    },
+    {
+      "id": "qx_05",
+      "title": "BICHOS DE AUSTRALIA, POR PELIGRO",
+      "prompt": "A {PABLO} le espera fauna que no es precisamente el perro del vecino. Ordenad estos animales australianos por lo peligrosos que son para una persona.",
+      "axis": "del MENOS peligroso al MÁS peligroso",
+      "items": [
+        "Koala (con clamidia, eso sí)",
+        "Canguro (boxea mejor que {PABLO})",
+        "Tiburón blanco",
+        "Cocodrilo de agua salada",
+        "Avispa de mar / medusa caja"
+      ],
+      "correct_order": [0, 1, 2, 4, 3],
+      "category": "factual-australia",
+      "host_note": "Clave (de menos a más letal en números reales de muertes/peligro): koala < canguro < tiburón blanco < medusa caja < cocodrilo de agua salada. El cocodrilo de agua salada lidera muertes humanas; la medusa caja es la más venenosa pero mata a menos gente. MC: 'Y aun así, lo que más miedo le da a Pablo es el inglés.'",
+      "tokens_used": ["{PABLO}"]
+    },
+    {
+      "id": "qx_06",
+      "title": "RAZONES DE {PABLO} PARA IRSE, POR CREÍBLES",
+      "prompt": "{PABLO} ha dado mil versiones de por qué se larga a Australia. Ordenad sus excusas oficiales por lo que os las creéis.",
+      "axis": "de la MÁS creíble a la MÁS trola",
+      "items": [
+        "{RAZON_AUSTRALIA} (la versión oficial que cuenta a su madre)",
+        "'Necesito salir de mi zona de confort'",
+        "El clima (lleva desde 2015 quejándose del frío de {CIUDAD})",
+        "{RAZON_FALSA_AUS} (la que todos sabemos que es la de verdad)",
+        "'Quiero conocerme a mí mismo'"
+      ],
+      "correct_order": [3, 0, 2, 1, 4],
+      "FILL_FROM_PARTNER": true,
+      "category": "roast-pablo",
+      "callback_seed": "razon_real_aus",
+      "host_note": "🟥 El partner ajusta el orden según lo que el grupo crea de verdad. {RAZON_FALSA_AUS} es la semilla de callback principal de la noche (la cadena Split→Quixort→Bracketeering→ceremonia). MC con retranca: 'Conocerse a sí mismo. A los 28. En la otra punta del planeta. Malo será.'",
+      "tokens_used": ["{PABLO}", "{RAZON_AUSTRALIA}", "{RAZON_FALSA_AUS}", "{CIUDAD}"]
+    },
+    {
+      "id": "qx_07",
+      "title": "LAS FASES DE {PABLO} EMIGRANDO",
+      "prompt": "Todos sabemos cómo va a ir esto. Ordenad las fases de la aventura australiana de {PABLO} tal y como van a pasar de verdad.",
+      "axis": "de la PRIMERA fase a la ÚLTIMA, en orden cronológico",
+      "items": [
+        "Crisis existencial a las 3 AM hora de allá, llamada al grupo",
+        "Euforia total: 'esto es lo mejor que he hecho en mi vida, tíos'",
+        "Foto del primer atardecer con frase profunda en Instagram",
+        "'Igual me vuelvo en {TIEMPO_AUS}, pero no se lo digáis a nadie'",
+        "Primera bronca con el casero australiano por el depósito"
+      ],
+      "correct_order": [1, 2, 4, 0, 3],
+      "FILL_FROM_PARTNER": false,
+      "category": "roast-pablo",
+      "callback_seed": "fases_emigrante",
+      "host_note": "Esta tiene clave 'de autor' (no necesita partner, es la profecía del grupo). MC tono terminal-AI: 'Ejecutando simulación PABLO_AUSTRALIA.exe… resultado: predecible.'",
+      "tokens_used": ["{PABLO}", "{TIEMPO_AUS}"]
+    },
+    {
+      "id": "qx_08",
+      "title": "ESTADOS DE AUSTRALIA, POR TAMAÑO",
+      "prompt": "Cada ciudad es capital de un estado o territorio enorme. Ordenadlas por la superficie del territorio que gobiernan.",
+      "axis": "del territorio MÁS grande al MÁS pequeño",
+      "items": [
+        "Perth (Australia Occidental)",
+        "Darwin (Territorio del Norte)",
+        "Brisbane (Queensland)",
+        "Adelaida (Australia Meridional)"
+      ],
+      "correct_order": [0, 2, 1, 3],
+      "category": "factual-australia",
+      "host_note": "Clave verificable por superficie: Australia Occidental (Perth, ~2,6 M km²) > Queensland (Brisbane, ~1,85 M) > Territorio del Norte (Darwin, ~1,42 M) > Australia Meridional (Adelaida, ~0,98 M). OJO: el Territorio del Norte es MÁS grande que Australia Meridional, aunque tenga menos gente. MC: 'Australia es tan grande que cabría toda Europa y a Pablo seguiría sin encontrarle nadie.'",
+      "tokens_used": []
+    },
+    {
+      "id": "qx_09",
+      "title": "DISTANCIA A SÍDNEY, POR KILÓMETROS",
+      "prompt": "Cuando {PABLO} esté en la otra punta del mundo, esto es lo lejos que va a estar. Ordenad estas ciudades por su distancia en línea recta a Sídney.",
+      "axis": "de la MÁS cerca de Sídney a la MÁS lejos",
+      "items": [
+        "Madrid",
+        "Tokio",
+        "Buenos Aires",
+        "Singapur",
+        "Ciudad del Cabo"
+      ],
+      "correct_order": [3, 1, 4, 2, 0],
+      "category": "factual-general",
+      "host_note": "Clave verificable (distancia en línea recta desde Sídney): Singapur (~6.300 km) < Tokio (~7.800 km) < Ciudad del Cabo (~11.000 km) < Buenos Aires (~11.800 km) < Madrid (~17.700 km). Madrid es de las ciudades más lejanas del planeta a Sídney → remate: 'literalmente, no se puede estar más lejos de nosotros. Lo ha calculado.'",
+      "tokens_used": []
+    },
+    {
+      "id": "qx_10",
+      "title": "VUELOS DESDE {CIUDAD}, POR LO QUE DURAN",
+      "prompt": "El viaje de {PABLO} es una odisea. Ordenad estos destinos por las horas de vuelo (con escalas habituales) que hay desde {CIUDAD}.",
+      "axis": "del vuelo MÁS corto al MÁS largo",
+      "items": [
+        "Lisboa",
+        "Nueva York",
+        "Bangkok",
+        "{CIUDAD_AUS} (el destino final de {PABLO})"
+      ],
+      "correct_order": [0, 1, 2, 3],
+      "category": "factual-general",
+      "host_note": "Clave por duración de viaje real (Lisboa < Nueva York < Bangkok < {CIUDAD_AUS}). Un destino australiano desde España es de los trayectos más largos del mundo (≈24-30 h con escalas) → siempre el último. MC: 'Veinticuatro horas de avión para huir de nosotros. Hay quien no haría eso ni por dinero.'",
+      "tokens_used": ["{PABLO}", "{CIUDAD}", "{CIUDAD_AUS}"]
+    },
+    {
+      "id": "qx_11",
+      "title": "INVENTOS AUSTRALIANOS, POR ANTIGÜEDAD",
+      "prompt": "Australia ha inventado más cosas útiles que {PABLO} en toda su vida. Ordenad estos inventos australianos por cuándo aparecieron.",
+      "axis": "del MÁS antiguo al MÁS reciente",
+      "items": [
+        "La nevera portátil (Esky)",
+        "El wifi (la patente del estándar 802.11)",
+        "El bumerán (los aborígenes, hace milenios)",
+        "La caja negra de los aviones"
+      ],
+      "correct_order": [2, 0, 3, 1],
+      "category": "factual-general",
+      "host_note": "Clave cronológica: bumerán (milenios) < nevera portátil Esky (años 50) < caja negra (años 50-60, David Warren) < wifi (años 90, CSIRO). MC: 'Inventaron el wifi. Por eso Pablo se va: para gorronearlo más cerca de la fuente.'",
+      "tokens_used": ["{PABLO}"]
+    },
+    {
+      "id": "qx_12",
+      "title": "COSAS QUE {PABLO} OLVIDARÁ ANTES DE IRSE",
+      "prompt": "Faltan días para el vuelo y {PABLO} tiene una lista de cosas pendientes que no va a cumplir. Ordenadlas por lo seguro que es que se le olvide.",
+      "axis": "de lo que SEGURO se le olvida a lo que igual hasta hace",
+      "items": [
+        "Devolverle a {AMIGO} eso que le pidió hace dos años",
+        "Pagar lo que debe al bote del grupo (que lleva {TACAÑO})",
+        "Avisar al banco de que se va de país",
+        "Hacer la maleta con más de un día de antelación",
+        "Despedirse de su abuela en condiciones"
+      ],
+      "correct_order": [0, 1, 3, 2, 4],
+      "FILL_FROM_PARTNER": true,
+      "category": "roast-pablo",
+      "callback_seed": "deuda_bote",
+      "host_note": "🟥 El partner ajusta según la realidad. El bote impagado ({TACAÑO}, {AMIGO_PAGANO}) es semilla de callback con Bracketeering. Cuidado con la abuela: que quede en cariño, no en crueldad (ver tono README). MC: 'La maleta la hace en el aeropuerto, eso lo firmo yo.'",
+      "tokens_used": ["{PABLO}", "{AMIGO}", "{TACAÑO}"]
+    },
+    {
+      "id": "qx_13",
+      "title": "LO QUE {PABLO} DIRÁ AL VOLVER, POR PROBABLE",
+      "prompt": "Cuando {PABLO} vuelva (porque va a volver), va a soltar estas frases. Ordenadlas por lo seguro que es que las diga.",
+      "axis": "de la que SEGURO suelta a la que casi seguro NO",
+      "items": [
+        "'En serio, tenéis que ir, es que es otro nivel, tíos'",
+        "'España está rota, allí todo funciona'",
+        "'Echo de menos el jamón, no a vosotros (es coña… o no)'",
+        "'He vuelto cambiado, soy otra persona'",
+        "'Me he traído un canguro, está en cuarentena'"
+      ],
+      "correct_order": [0, 3, 1, 2, 4],
+      "FILL_FROM_PARTNER": true,
+      "category": "roast-pablo",
+      "callback_seed": "frase_al_volver",
+      "host_note": "🟥 El partner ajusta según cómo es Pablo. 'He vuelto cambiado' es candidata fuerte de callback en la ceremonia (giro a cariño). MC con retranca gallega: 'Cambiado. Riquiño. Seguro que vuelve igual de cabezón, pero moreno.'",
+      "tokens_used": ["{PABLO}"]
+    },
+    {
+      "id": "qx_14",
+      "title": "LAS DECISIONES DE {PABLO}, POR DESASTRE",
+      "prompt": "El historial de decisiones de bombero de {PABLO} es largo. Ordenad estas por lo desastrosas que salieron.",
+      "axis": "de la que MENOS mal salió a la PEOR idea de su vida",
+      "items": [
+        "{DECISION_TONTA}",
+        "{DECISION_TONTA_2}",
+        "{COMPRA_ABSURDA} (gastarse el dinero en eso)",
+        "Irse a la otra punta del mundo con {TIEMPO_AUS} de plan y cero inglés"
+      ],
+      "correct_order": [2, 0, 1, 3],
+      "FILL_FROM_PARTNER": true,
+      "category": "roast-pablo",
+      "callback_seed": "peor_decision",
+      "host_note": "🟥 El partner ordena según la realidad. OJO al meta-chiste: lo de Australia está en la propia lista como 'posible peor decisión' → es el gancho perfecto para que la sala discuta y para el Beat F. MC: 'Y la número uno… la estáis viviendo esta noche, carallo.'",
+      "tokens_used": ["{PABLO}", "{DECISION_TONTA}", "{DECISION_TONTA_2}", "{COMPRA_ABSURDA}", "{TIEMPO_AUS}"]
+    },
+    {
+      "id": "qx_15",
+      "title": "LOS VICIOS DE {PABLO}, POR DIFÍCILES DE DEJAR",
+      "prompt": "Australia le va a poner las cosas difíciles a {PABLO} con sus vicios. Ordenadlos por lo que le va a costar dejarlos.",
+      "axis": "del que dejaría sin pestañear al IMPOSIBLE de dejar",
+      "items": [
+        "{VICIO}",
+        "{VICIO_2}",
+        "Perder la vida en {APP_MOVIL}",
+        "Su {MANIA} (que ni él reconoce que tiene)"
+      ],
+      "correct_order": [3, 1, 2, 0],
+      "FILL_FROM_PARTNER": true,
+      "category": "roast-pablo",
+      "host_note": "🟥 El partner pone el orden real. La {MANIA} es la 'fácil de dejar' porque ni la admite → chiste de autoengaño. MC en terminal-AI: 'Diagnóstico: dependencia crítica detectada. Probabilidad de rehabilitación en Australia: 0,2%.'",
+      "tokens_used": ["{PABLO}", "{VICIO}", "{VICIO_2}", "{APP_MOVIL}", "{MANIA}"]
+    },
+    {
+      "id": "qx_16",
+      "title": "FRASES PARA LIGAR DE {PABLO}, POR PATÉTICAS",
+      "prompt": "El arsenal de {PABLO} para ligar es… histórico. Ordenad sus intentos por lo mal que envejecen al oírlos.",
+      "axis": "de la MENOS vergonzosa a la que da ganas de irse del bar",
+      "items": [
+        "{FRASE_LIGAR} (su clásico de toda la vida)",
+        "'¿De dónde eres? Porque yo soy de Australia… bueno, casi'",
+        "Enseñar el billete de avión como si fuera carné de aventurero",
+        "'No suelo hacer esto, pero…' (lo hace siempre)"
+      ],
+      "correct_order": [3, 0, 1, 2],
+      "FILL_FROM_PARTNER": true,
+      "category": "roast-pablo",
+      "callback_seed": "frase_ligar",
+      "host_note": "🟥 El {FRASE_LIGAR} real va aquí; las otras tres son de autor y enganchan con el tema Australia. Semilla de callback divertida para Tee K.O. (eslogan de camiseta). MC: 'Con esto ligaba. EN ESPAÑA. Imaginad en inglés.'",
+      "tokens_used": ["{PABLO}", "{FRASE_LIGAR}"]
+    }
+  ]
+}

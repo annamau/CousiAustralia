@@ -1,0 +1,307 @@
+{
+  "game": "bracketeering",
+  "language": "es",
+  "nsfw": true,
+  "description": "Superlativos 'el/la mejor/peor ___': cada jugador responde a un superlativo, las respuestas entran en un cuadro de eliminatorias (single-elim, relleno a potencia de 2 con respuestas 'casa' del personaje Arn — NUNCA un bye vacío). Por cada cruce: los jugadores PREDICEN ganador y APUESTAN monedas, luego VOTAN. Doble libro de cuentas: puntos de autor (por avanzar tu respuesta) + monedas de predicción (por acertar el cruce). 3-8 jugadores (cuadro de 8; el camino >8 queda eliminado para casar con MAX_PLAYERS=8). Relleno de seeds para 5-7 jugadores: los Arn se reparten en seeds NO adyacentes (intercalados) para que dos rellenos NUNCA se crucen en la 1ª ronda. ESTE es el juego de COSECHA DE CALLBACKS: aquí compiten las frases que más rieron en Fibbage y Split the Room.",
+  "tokens_used": [
+    "{PABLO}", "{APODO}", "{CIUDAD}", "{EQUIPO}",
+    "{PABLO_EX}", "{PABLO_EX_2}",
+    "{TRABAJO}", "{TRABAJO_2}", "{TRABAJO_SOÑADO}",
+    "{VOMITO_LUGAR}",
+    "{DECISION_TONTA}", "{COMPRA_ABSURDA}", "{TATUAJE}", "{MOMENTO_CRINGE}", "{MENTIRA}",
+    "{APP_MOVIL}", "{TACAÑO}",
+    "{RAZON_AUSTRALIA}", "{RAZON_FALSA_AUS}", "{CIUDAD_AUS}", "{CURRO_AUS}", "{PLAN_AUS}", "{TIEMPO_AUS}",
+    "{FRASE_PABLO}", "{FRASE_PABLO_2}", "{FRASE_PABLO_3}", "{FRASE_LIGAR}",
+    "{AMIGO}", "{AMIGO_2}", "{AMIGO_PAGANO}", "{AMIGO_MALA_INFLUENCIA}",
+    "{{BLANK}}"
+  ],
+  "_schema": {
+    "prompts[]": {
+      "id": "string — id estable del superlativo",
+      "tier": "int 1-3 — nivel de roast (1 calienta, 2 directo, 3 pico). El plan pone Bracketeering en descenso 2→3.",
+      "category": "string — A exes / B decisiones / C australia / D vicios / E frases / F curros / G autoimagen / H australia-especifico / CALLBACK (cosecha)",
+      "prompt": "string — el superlativo que ven los jugadores ('Lo más ___', 'El/la mejor/peor ___'). Castellano, tuteo.",
+      "subtitle": "string|optional — coletilla del presentador en la TV bajo el prompt.",
+      "commentator": "string — línea del comentarista deportivo (voz clonada) que abre el cruce/ronda. Hype de estadio.",
+      "min_players": "int|optional — desde cuántos jugadores tiene sentido (default 3).",
+      "callback_seed": "bool — true si este prompt COSECHA frases de juegos anteriores (Fibbage/Split). El host pega aquí las líneas que rieron.",
+      "callback_note": "string|optional — instrucción al host de qué callback inyectar aquí.",
+      "fill_blank_examples": "[string]|optional — si el prompt lleva {{BLANK}}, ejemplos de cómo rellenarlo en directo.",
+      "FILL_FROM_PARTNER": "bool|optional — true si el chiste no aterriza sin un dato real de la checklist."
+    },
+    "fillers": {
+      "_doc": "Respuestas de la CASA (firmadas por el personaje 'Arn', el árbitro/bot de la liga) que rellenan el cuadro hasta la siguiente potencia de 2 cuando hay pocos jugadores. NUNCA un bye vacío: si faltan slots, se meten estas. Deben ser graciosas POR SÍ SOLAS y picar a Pablo aunque nadie las haya escrito.",
+      "house_author_name": "string — el nombre que firma las respuestas de relleno (Arn).",
+      "generic[]": "respuestas comodín que valen para casi cualquier superlativo.",
+      "by_category": "object — fillers temáticos por categoría (A/B/C... y CALLBACK) para que el relleno encaje con el prompt."
+    },
+    "commentator_lines": {
+      "_doc": "Banco de líneas del comentarista deportivo (voz clonada hype) para reusar entre cruces: cuña de apertura de ronda, momento de apuestas, revelado de ganador, sorpresa (un filler de Arn gana), y final del cuadro. El motor las rota.",
+      "round_intro[]": "string", "betting_window[]": "string", "match_reveal[]": "string",
+      "upset[]": "string", "arn_wins[]": "string", "champion[]": "string", "pablo_beat[]": "string"
+    },
+    "_blank": "{{BLANK}} = hueco que rellena EL AUTOR en directo. {TOKEN} = dato real del partner. FILL_FROM_PARTNER:true = no aterriza sin la checklist."
+  },
+
+  "prompts": [
+    {
+      "id": "brk_superpoder_inutil",
+      "tier": 1,
+      "category": "G",
+      "prompt": "El superpoder más inútil que tiene {PABLO}",
+      "subtitle": "Uno por persona. El cuadro decidirá cuál da más pena.",
+      "commentator": "¡SEÑORAS Y SEÑORES! ¡Bienvenidos a la liga de los superpoderes de mierda de {PABLO}! ¡Que empiece la masacre!",
+      "callback_seed": false
+    },
+    {
+      "id": "brk_excusa_no_pagar",
+      "tier": 1,
+      "category": "D",
+      "prompt": "La mejor excusa de {PABLO} para no pagar la ronda",
+      "subtitle": "El campeón de la tacañería. {TACAÑO} parte como favorito.",
+      "commentator": "¡El derbi de la cartera cerrada! ¡{PABLO} lleva años invicto en esto, que no se nos relaje!",
+      "callback_seed": false,
+      "FILL_FROM_PARTNER": true
+    },
+    {
+      "id": "brk_motivo_real_australia",
+      "tier": 2,
+      "category": "C",
+      "prompt": "El motivo REAL por el que {PABLO} se larga a {CIUDAD_AUS}",
+      "subtitle": "Él dice {RAZON_AUSTRALIA}. Nosotros sabemos la verdad.",
+      "commentator": "¡La pregunta del millón, amigos! ¡Olvidaos del surf! ¿De QUÉ huye este hombre? ¡Que hablen las respuestas!",
+      "callback_seed": false,
+      "FILL_FROM_PARTNER": true
+    },
+    {
+      "id": "brk_que_hara_3_meses",
+      "tier": 2,
+      "category": "H",
+      "prompt": "Lo que estará haciendo {PABLO} en {CIUDAD_AUS} dentro de 3 meses",
+      "subtitle": "Spoiler: no es {CURRO_AUS}.",
+      "commentator": "¡Apuesten fuerte! ¡La casa paga doble a quien acierte en cuánto tarda en volver llorando con morriña!",
+      "callback_seed": false,
+      "FILL_FROM_PARTNER": true
+    },
+    {
+      "id": "brk_peor_decision_borracho",
+      "tier": 2,
+      "category": "B",
+      "prompt": "La peor decisión que ha tomado {PABLO} a las 4 de la mañana",
+      "subtitle": "Tenéis material de sobra. {DECISION_TONTA} sigue doliendo.",
+      "commentator": "¡Entramos en cuartos de las cagadas nocturnas! ¡Aquí no hay favoritos, aquí todo el mundo apuñala!",
+      "callback_seed": false,
+      "FILL_FROM_PARTNER": true
+    },
+    {
+      "id": "brk_titulo_pelicula_vida",
+      "tier": 1,
+      "category": "G",
+      "prompt": "El título de la peli biográfica de {PABLO}",
+      "subtitle": "Drama, comedia, documental de catástrofes... tú decides.",
+      "commentator": "¡Sección cultura! ¡Hoy elegimos cómo se titula el biopic que nadie ha pedido pero todos veríamos!",
+      "callback_seed": false
+    },
+    {
+      "id": "brk_mensaje_ex",
+      "tier": 3,
+      "category": "A",
+      "prompt": "El mensaje que le mandaría {PABLO_EX} a {PABLO} si se entera de la fiesta",
+      "subtitle": "Sé cruel. Sé específico. Ella lo sería.",
+      "commentator": "¡UUUH! ¡Sacamos la artillería pesada! ¡El fantasma de {PABLO_EX} entra en el cuadro y viene a por sangre!",
+      "callback_seed": false,
+      "FILL_FROM_PARTNER": true
+    },
+    {
+      "id": "brk_peor_ligar",
+      "tier": 2,
+      "category": "A",
+      "prompt": "La frase con la que {PABLO} ha intentado ligar y ha fracasado más estrepitosamente",
+      "subtitle": "Si no se os ocurre nada, ahí está {FRASE_LIGAR} de base.",
+      "commentator": "¡El campeonato de la vergüenza ajena! ¡Que alguien le quite el móvil a este hombre antes de que escriba otra!",
+      "callback_seed": false,
+      "FILL_FROM_PARTNER": true
+    },
+    {
+      "id": "brk_lo_que_se_lleva_australia",
+      "tier": 2,
+      "category": "H",
+      "prompt": "La cosa más inútil que {PABLO} se va a llevar en la maleta a Australia",
+      "subtitle": "30 horas de vuelo y se lleva ESO.",
+      "commentator": "¡Hacemos la maleta en directo! ¡Apostad por la chorrada que cruza medio mundo en su equipaje!",
+      "callback_seed": false
+    },
+    {
+      "id": "brk_emoji_pablo",
+      "tier": 1,
+      "category": "G",
+      "prompt": "El emoji que mejor resume a {PABLO}",
+      "subtitle": "Defiéndelo. Habrá que justificarlo en el cuadro.",
+      "commentator": "¡Ronda relámpago! ¡Un emoji, una vida entera resumida! ¡Que tiemblen los favoritos!",
+      "callback_seed": false
+    },
+    {
+      "id": "brk_consejo_australia",
+      "tier": 3,
+      "category": "H",
+      "prompt": "El consejo más sincero que le darías a {PABLO} antes de que se suba al avión",
+      "subtitle": "Puede ser bestia o puede tener corazón. Tú eliges el tono.",
+      "commentator": "¡Penúltimo cruce de la noche, señores! ¡Aquí cabe la puñalada Y cabe la lagrimita! ¡Vosotros decidís!",
+      "callback_seed": false
+    },
+    {
+      "id": "brk_callback_frase_legendaria",
+      "tier": 3,
+      "category": "CALLBACK",
+      "prompt": "La frase más legendaria que ha dicho {PABLO} esta noche: {{BLANK}}",
+      "subtitle": "COSECHA: aquí van las líneas que más han reído. Que peleen entre ellas.",
+      "commentator": "¡Y LLEGAMOS A LA FINAL DE FINALES! ¡Los grandes éxitos de la noche, cara a cara, hasta que solo quede uno!",
+      "callback_seed": true,
+      "callback_note": "Host: rellena cada {{BLANK}} con las frases/respuestas que MÁS rieron en Fibbage y Split the Room (las marcadas callback_eligible). Mete 4-8 y deja que el cuadro elija la campeona de la noche. Es el remate de la cosecha.",
+      "fill_blank_examples": [
+        "esa mentira de Fibbage que nadie se creyó",
+        "la respuesta guarra de Split the Room que petó la sala",
+        "lo que soltó {PABLO} cuando le tocó defenderse",
+        "el momento en que {AMIGO} le destrozó y todos lo coreasteis"
+      ]
+    },
+    {
+      "id": "brk_callback_mejor_pulla",
+      "tier": 3,
+      "category": "CALLBACK",
+      "prompt": "La mejor pulla que le han metido a {PABLO} en toda la noche: {{BLANK}}",
+      "subtitle": "COSECHA: las puñaladas que mejor aterrizaron, a competición.",
+      "commentator": "¡El cuadro de las puñaladas! ¡Aquí no defendemos a {PABLO}, aquí coronamos a quien mejor le ha dado!",
+      "callback_seed": true,
+      "callback_note": "Host: aquí compiten las PULLAS (no las de Pablo, las que le metieron). Recoge las que provocaron 'oooh' de la sala en juegos anteriores. Bonus si una es de {AMIGO} y otra de {AMIGO_2} para que haya pique.",
+      "fill_blank_examples": [
+        "la comparación que hizo {AMIGO} y no se levantó de la silla en un rato",
+        "el dato real que salió en Fibbage y le dejó sin argumentos",
+        "la respuesta de Split que todos votasteis a la vez"
+      ]
+    },
+    {
+      "id": "brk_apodo_australia",
+      "tier": 2,
+      "category": "H",
+      "prompt": "El apodo nuevo que le pondrán a {PABLO} en {CIUDAD_AUS}",
+      "subtitle": "Adiós {APODO}, hola... lo que decida el cuadro.",
+      "commentator": "¡Bautizamos al emigrante! ¡Que {CIUDAD} se prepare para perder a {APODO} y Australia para flipar!",
+      "callback_seed": false
+    }
+  ],
+
+  "fillers": {
+    "_doc": "Respuestas 'casa' firmadas por Arn. Rellenan el cuadro a potencia de 2 sin dejar byes vacíos. Pican a Pablo solas. El motor escoge primero las by_category que casen con el prompt; si faltan, tira de generic.",
+    "house_author_name": "Arn (el árbitro de la liga)",
+    "generic": [
+      "Nada, esa pregunta también la deja a deber como las rondas.",
+      "{PABLO}, obviamente. Era trampa.",
+      "Lo mismo que el año pasado pero peor.",
+      "Pregúntaselo a {PABLO_EX}, ella tiene el historial completo.",
+      "Algo que jura que no volverá a hacer (lo hará el sábado).",
+      "Una excusa de las suyas y un 'es que {FRASE_PABLO_3}'.",
+      "{APODO}. Punto. No hace falta más contexto.",
+      "Lo que {AMIGO} ya predijo y nadie le hizo caso."
+    ],
+    "by_category": {
+      "A": [
+        "Bloquear a {PABLO_EX}, desbloquearla a las 3am, volver a bloquearla.",
+        "Mandar 'estás despierta?' a las tres exes a la vez.",
+        "Jurar que esta vez sí, que {PABLO_EX_2} era la definitiva (duró {{BLANK}}).",
+        "Soltar {FRASE_LIGAR} con toda la seguridad del mundo."
+      ],
+      "B": [
+        "Comprarse {COMPRA_ABSURDA} a plazos y sin preguntar a nadie.",
+        "Decir 'una más y a casa' a las 2 y aparecer en {VOMITO_LUGAR} a las 7.",
+        "Aceptar el plan de {AMIGO_MALA_INFLUENCIA} con los ojos cerrados.",
+        "Volver a hacer {DECISION_TONTA} pensando que esta vez sale bien."
+      ],
+      "C": [
+        "Huir de {RAZON_FALSA_AUS} y llamarlo 'crecer como persona'.",
+        "Decir que va por {RAZON_AUSTRALIA} cuando en realidad es por la otra cosa.",
+        "Escapar antes de que le toque pagar algo en {CIUDAD}.",
+        "Buscarse a sí mismo a 17.000 km porque aquí no se encontraba."
+      ],
+      "D": [
+        "El clásico: ir al baño justo cuando llega la cuenta ({TACAÑO}).",
+        "'Es que solo llevo billete grande', con cara de mártir.",
+        "Pillar el último cigarro de todo el mundo y no comprar tabaco jamás.",
+        "Perder la vida entera en {APP_MOVIL} y llamarlo 'desconectar'."
+      ],
+      "E": [
+        "Soltar {FRASE_PABLO} por enésima vez como si fuera filosofía.",
+        "'{FRASE_PABLO_2}' a gritos cuando ya nadie le escucha.",
+        "La excusa universal: '{FRASE_PABLO_3}'.",
+        "Decir 'os lo dije' sobre algo que jamás dijo."
+      ],
+      "F": [
+        "Durar en {TRABAJO} lo que dura un helado en agosto.",
+        "Jurar que este año SÍ monta lo de {TRABAJO_SOÑADO}.",
+        "Que le echen de {TRABAJO_2} y contarlo como 'busqué un cambio'.",
+        "El primer día currando y ya pidiendo {FRASE_PABLO_3}."
+      ],
+      "G": [
+        "Creerse el guapo del grupo con la foto de {MOMENTO_CRINGE} de perfil.",
+        "El tatuaje {TATUAJE} que defiende a muerte.",
+        "Contar {MENTIRA} otra vez como si fuera la primera.",
+        "Pensar que el {EQUIPO} va a ganar algo esta temporada."
+      ],
+      "H": [
+        "Volver de Australia a los {TIEMPO_AUS} 'porque se aburría'.",
+        "Confundir un canguro con un perro grande y querer acariciarlo.",
+        "Acabar haciendo {PLAN_AUS} en vez de {CURRO_AUS}.",
+        "Llamar a casa el primer día con morriña y voz de pena."
+      ],
+      "CALLBACK": [
+        "{{BLANK}} — (Arn recicla la frase más floja de la noche para que pierda con dignidad)",
+        "La excusa de {PABLO} que nadie se tragó hace dos juegos.",
+        "Esa respuesta que puso {PABLO} y se rió él solo.",
+        "Lo que dijo {PABLO} en Fibbage jurando que era verdad."
+      ]
+    }
+  },
+
+  "commentator_lines": {
+    "_doc": "Líneas reutilizables del comentarista deportivo (voz clonada, hype de estadio, castellano con texture: joder/hostia/carallo). El motor las rota entre cruces para que no canse.",
+    "round_intro": [
+      "¡VOLVEMOS A LA PISTA! ¡Octavos de final y la sala ya huele a sangre!",
+      "¡Atención que arranca la ronda, joder, que no me lo creo lo que voy a leer!",
+      "¡Y de vuelta tras la pausa! ¡Las apuestas están abiertas, caballeros!",
+      "¡Cuartos de final! ¡Aquí ya no hay piedad, aquí hay morbo!",
+      "¡SEMIFINAL! ¡Dos respuestas entran, una sale destrozada!"
+    ],
+    "betting_window": [
+      "¡Apostad, apostad! ¡La casa paga doble al que tenga ojo y huevos!",
+      "¡Ventanilla abierta! ¡El que no apuesta es que ya sabe que va a perder, como {PABLO} con las rondas!",
+      "¡Monedas sobre la mesa, señores! ¡Quien acierte el cruce se forra, quien falle... bebe!",
+      "¡Última llamada para apostar! ¡{AMIGO_PAGANO}, tú que siempre pagas, hoy puedes recuperar algo!"
+    ],
+    "match_reveal": [
+      "¡Y el ganador del cruce es...! ¡HOSTIA, qué nivel!",
+      "¡Pasa de ronda con autoridad! ¡La sala lo ha decidido!",
+      "¡Por los pelos! ¡Esto se ha decidido por UN voto, qué barbaridad!",
+      "¡Avanza y deja a su rival llorando en el banquillo!"
+    ],
+    "upset": [
+      "¡SORPRESÓN! ¡El favorito eliminado! ¡Esto es un escándalo deportivo!",
+      "¡Nadie lo vio venir! ¡Los que apostaron al otro, a beber!",
+      "¡Carallo! ¡La cenicienta del cuadro sigue viva!"
+    ],
+    "arn_wins": [
+      "¡Y gana... una respuesta de la CASA! ¡Arn os ha humillado a todos, escribís peor que el bot!",
+      "¡Increíble! ¡El relleno de Arn pasa de ronda! ¡Más os vale espabilar o esto lo gana la máquina!",
+      "¡La respuesta de la casa avanza! ¡Qué vergüenza, señores, os está ganando el árbitro!"
+    ],
+    "champion": [
+      "¡TENEMOS CAMPEONA DE LA NOCHE! ¡Que suene fuerte, que esto se merece un trago!",
+      "¡Y la mejor respuesta del cuadro es ESTA! ¡Coronadla, joder, se lo ha ganado!",
+      "¡Fin del torneo! ¡Una respuesta sube al trono y las demás a beber!"
+    ],
+    "pablo_beat": [
+      "¡{PABLO}! ¡Sí, tú! ¡Este cruce iba directo a tu yugular y lo sabes!",
+      "¡Foco a {PABLO}, que se le ha quedado la cara de '¿en serio, chavales?'!",
+      "¡Que beba {PABLO}, que esta respuesta es 100% verídica y duele más por eso!"
+    ]
+  }
+}

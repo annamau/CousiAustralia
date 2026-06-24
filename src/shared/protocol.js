@@ -1,0 +1,205 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// SHARED WIRE PROTOCOL — the single source of truth for every message that
+// crosses the wire between the server, the TV (PixiJS), and the phones (HTML).
+//
+// Topology (see memory: pixijs-pivot):
+//   server (Node + ws, authoritative)  ⇄  TV  (one display client, role "tv")
+//   server                              ⇄  phones (N controller clients, role "player")
+//
+// The server is authoritative. The TV renders what the server tells it. Phones
+// send intents (join, submit, vote, …) and never hold authoritative state.
+// This file is imported by BOTH the browser bundle and the Node server, so it
+// must stay dependency-free and isomorphic.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Roles a socket can have. */
+export const ROLE = Object.freeze({
+  TV: "tv",
+  PLAYER: "player",
+});
+
+/** Top-level game identifiers. PLAY order ≠ build order (see experience plan). */
+export const GAME = Object.freeze({
+  FIBBAGE: "fibbage",
+  SPLIT: "split_the_room",
+  QUIXORT: "quixort",
+  SURVIVE: "survive_the_internet",
+  BRACKET: "bracketeering",
+  TEEKO: "tee_ko",
+});
+
+/** The high-level phase the whole room is in. The TV swaps scenes on these. */
+export const PHASE = Object.freeze({
+  LOBBY: "lobby", // joining, waiting for host to start
+  GAME_SELECT: "game_select", // host picks the next game (free menu)
+  INTRO: "intro", // title sting for the chosen game
+  GAME: "game", // a game is running (sub-state lives in the game module)
+  SCOREBOARD: "scoreboard", // between-round / between-game scores
+  PORTAL: "portal", // home-base interstitial between games
+  CEREMONY: "ceremony", // Australia send-off finale
+});
+
+// ── Messages: PHONE → SERVER ────────────────────────────────────────────────
+export const C2S = Object.freeze({
+  HELLO: "c2s/hello", // {role, token?, name?}  first message after socket open
+  JOIN: "c2s/join", // {name, roomCode}        a player joins the lobby
+  RESUME: "c2s/resume", // {token}                 reconnect with a saved token
+  HEARTBEAT: "c2s/heartbeat", // {}                keepalive (Safari socket guard)
+  // Generic gameplay intent. `action` is game-defined; `payload` is opaque to
+  // the platform and validated by the active game module.
+  INTENT: "c2s/intent", // {action, payload}
+  // Host-only controls (the TV is the host surface; host actions may also arrive
+  // from a designated host player — gated server-side).
+  HOST: "c2s/host", // {action, payload}  e.g. start_game, pick_game, next, skip
+});
+
+// ── Messages: SERVER → CLIENTS ──────────────────────────────────────────────
+export const S2C = Object.freeze({
+  WELCOME: "s2c/welcome", // {role, token, roomCode, you, snapshot}
+  ERROR: "s2c/error", // {code, message}
+  ROSTER: "s2c/roster", // {players:[{id,name,connected,score,isPablo,color}], hostId}
+  PHASE: "s2c/phase", // {phase, game?, state}  the authoritative room phase
+  // A targeted view for ONE client (what THIS phone should show right now).
+  // The platform routes it to the addressed player only.
+  PROMPT: "s2c/prompt", // {screen, data}   screen = phone-side template id
+  // TV-only render payload (rich data the TV draws; phones ignore it).
+  TV: "s2c/tv", // {scene, data}
+  // Fire-and-forget cue both surfaces may react to (sfx, voice line, beat).
+  CUE: "s2c/cue", // {cue, args?}
+  HEARTBEAT_ACK: "s2c/heartbeat", // {t}
+});
+
+/** Per-player stable colors (lobby + scoreboard). Index by join order. */
+export const PLAYER_COLORS = Object.freeze([
+  "#FF0055", "#00FFCC", "#FFD400", "#7C4DFF",
+  "#FF6AD5", "#42D9C8", "#FF4500", "#39FF14",
+]);
+
+/** Limits (experience plan: scoreboard designed for ≤8). */
+export const LIMITS = Object.freeze({
+  MIN_PLAYERS: 3,
+  MAX_PLAYERS: 8,
+  NAME_MAX: 14,
+  ROOM_CODE_LEN: 4,
+  HEARTBEAT_MS: 4000,
+  DISCONNECT_GRACE_MS: 30000, // hold a slot this long after a drop
+});
+
+/** Build a message envelope. Keep it tiny and JSON-safe. */
+export function msg(type, data = {}) {
+  return JSON.stringify({ t: type, d: data });
+}
+
+/** Parse safely; returns {t, d} or null. */
+export function parse(raw) {
+  try {
+    const o = JSON.parse(raw);
+    if (o && typeof o.t === "string") return { t: o.t, d: o.d ?? {} };
+  } catch {}
+  return null;
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// VOCABULARIES — the enumerated string sets that ride inside the generic
+// envelopes. This is the keystone that makes all 6 games speak ONE contract
+// (resolves review Blocker #1: the wire-protocol schism). Gameplay never invents
+// a message TYPE; it varies the `action` (C2S.INTENT), `screen` (S2C.PROMPT),
+// `scene` (S2C.TV), and `cue` (S2C.CUE) strings below.
+//
+// Naming: "<game>/<verb>" for game-specific, bare verbs for platform-shared.
+// ═════════════════════════════════════════════════════════════════════════════
+
+/** C2S.INTENT actions — what a PHONE asks the server to do during a game. */
+export const ACTION = Object.freeze({
+  // platform-shared
+  SUBMIT_TEXT: "submit_text", // {text}            generic free-text answer/lie/slogan
+  VOTE: "vote", // {choice}          generic single-choice vote (id or "SI"/"NO")
+  READY: "ready", // {}              "I've read it / continue"
+  // quixort
+  REORDER: "quixort/reorder", // {order:[blockId,...]}  drag-sort committed
+  // bracketeering
+  BET: "bracket/bet", // {matchId, pick, coins}
+  // tee k.o.
+  DRAW_STROKE: "teeko/stroke", // {points:[[x,y]...], color, size}  live-draw chunk
+  DRAW_DONE: "teeko/draw_done", // {png}            final canvas as dataURL PNG
+  BUILD_SHIRT: "teeko/build", // {artId, sloganId}  assemble a shirt from dealt pieces
+});
+
+/** S2C.PROMPT screens — the phone-side template the addressed player renders. */
+export const SCREEN = Object.freeze({
+  // platform-shared
+  WAIT: "wait", // {message}         "esperando al resto…"
+  TEXT_ENTRY: "text_entry", // {prompt, placeholder, maxLen, seconds}
+  VOTE: "vote", // {prompt, options:[{id,label}], seconds}
+  VOTE_BINARY: "vote_binary", // {prompt, seconds}   SÍ / NO buttons
+  RESULT_HOLD: "result_hold", // {message}  "mira la tele"
+  // quixort
+  REORDER: "quixort/reorder", // {blocks:[{id,label}], seconds, practice:bool}
+  // bracketeering
+  BET: "bracket/bet", // {match:{a,b}, coins, seconds}
+  // tee k.o.
+  DRAW: "teeko/draw", // {suggestion, seconds}   open the touch canvas
+  SLOGAN: "teeko/slogan", // {seconds}            write a slogan
+  BUILD: "teeko/build", // {arts:[...], slogans:[...], seconds}
+});
+
+/** S2C.TV scenes — what the PixiJS TV renders. One per phase/sub-phase. */
+export const SCENE = Object.freeze({
+  LOBBY: "lobby",
+  GAME_SELECT: "game_select",
+  PORTAL: "portal",
+  CEREMONY: "ceremony",
+  SCOREBOARD: "scoreboard",
+  // per-game scene roots (the game module drives sub-state via TV payload `data.state`)
+  FIBBAGE: "fibbage",
+  SPLIT: "split_the_room",
+  QUIXORT: "quixort",
+  SURVIVE: "survive_the_internet",
+  BRACKET: "bracketeering",
+  TEEKO: "tee_ko",
+});
+
+/** S2C.CUE cues — fire-and-forget audio/beat triggers. Canonical SFX set from
+ *  the asset manifest §0 + juice spec §1.5. Voice is a BUS, not a cue: voice
+ *  lines come via {cue:"voice", args:{voiceId, lineId}}. */
+export const CUE = Object.freeze({
+  SUBMIT_BLIP: "submit_blip",
+  EVERYONE_IN: "everyone_in",
+  DRUMROLL: "drumroll",
+  REVEAL_STING: "reveal_sting",
+  CORRECT_DING: "correct_ding",
+  WRONG_BUZZ: "wrong_buzz",
+  VOTE_TICK: "vote_tick",
+  COUNTDOWN_30: "countdown_30",
+  WIN_FANFARE: "win_fanfare",
+  WHOOSH: "whoosh_transition",
+  CROWD_OOH: "crowd_ooh",
+  GLITCH_STAB: "glitch_stab",
+  VOICE: "voice", // args:{voiceId, lineId}  — plays a cloned-voice OGG on the Voice bus
+});
+
+/** C2S.HOST actions — the dedicated host (TV surface) drives pacing. Includes
+ *  the callback-harvest affordance the experience plan needs (review note #6). */
+export const HOST = Object.freeze({
+  START_GAME: "start_game", // {}              lobby → first game-select
+  PICK_GAME: "pick_game", // {game}            free game-select menu
+  NEXT: "next", // {}                          advance a held beat
+  SKIP: "skip", // {}                          skip an optional beat (not reveals)
+  SET_PABLO: "set_pablo", // {playerId}        host-set Pablo flag (never name-match)
+  FLAG_CALLBACK: "flag_callback", // {text}    mark a line that landed, for harvest
+  PICK_CALLBACK: "pick_callback", // {text}    inject a harvested line into a {{BLANK}}
+  TO_CEREMONY: "to_ceremony", // {}            jump to the Australia send-off
+});
+
+/** Platform-wide timing/keepalive truth (resolves review Blocker #2). The Godot
+ *  15s/45s values are SUPERSEDED — these are canonical. Mirrors LIMITS above. */
+export const TIMING = Object.freeze({
+  HEARTBEAT_MS: LIMITS.HEARTBEAT_MS, // 4000
+  DISCONNECT_GRACE_MS: LIMITS.DISCONNECT_GRACE_MS, // 30000
+  // juice constants (mirror of the juice-spec appendix; do not redesign)
+  DRUMROLL_MIN_SEC: 2.0,
+  REVEAL_HOLD_SEC: 1.5,
+  PORTAL_SEC: 7.0,
+  WIPE_SEC: 0.5,
+  MAX_STATIC_SEC: 3.0,
+});

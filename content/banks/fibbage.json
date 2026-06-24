@@ -1,0 +1,518 @@
+{
+  "game": "fibbage",
+  "language": "es",
+  "nsfw": true,
+  "description": "Fibbage: cada jugador inventa una mentira creíble para un dato oscuro sobre Pablo (o el mundo). Todas las mentiras + la verdad + un señuelo de la casa se barajan y todos votan cuál es la verdad. Dos rachas de puntos: (1) colar tu mentira a otros, (2) acertar la verdad. 2-8 jugadores. El servidor detecta mentiras duplicadas (fuzzy) y las sustituye por la carta '¡Trampa!'.",
+  "tokens_used": [
+    "{PABLO}", "{APODO}", "{APODO_2}", "{CIUDAD}", "{EQUIPO}",
+    "{PABLO_EX}", "{PABLO_EX_2}", "{PABLO_EX_3}", "{LIGUE_RANDOM}", "{CITA_DESASTRE}",
+    "{TRABAJO}", "{TRABAJO_2}", "{TRABAJO_3}", "{TRABAJO_SOÑADO}",
+    "{BORRACHERA}", "{BORRACHERA_2}", "{BORRACHERA_3}", "{VOMITO_LUGAR}", "{DESPERTAR}",
+    "{DECISION_TONTA}", "{DECISION_TONTA_2}", "{COMPRA_ABSURDA}", "{TATUAJE}", "{MOMENTO_CRINGE}", "{MENTIRA}",
+    "{VICIO}", "{VICIO_2}", "{MANIA}", "{COMIDA_GUARRA}", "{APP_MOVIL}", "{TACAÑO}",
+    "{RAZON_AUSTRALIA}", "{RAZON_FALSA_AUS}", "{CIUDAD_AUS}", "{CURRO_AUS}", "{PLAN_AUS}", "{TIEMPO_AUS}",
+    "{FRASE_PABLO}", "{FRASE_PABLO_2}", "{FRASE_PABLO_3}", "{FRASE_LIGAR}",
+    "{AMIGO}", "{AMIGO_2}", "{AMIGO_PAGANO}", "{AMIGO_MALA_INFLUENCIA}"
+  ],
+  "_schema": {
+    "_doc": "Cada item de items[] es una PREGUNTA de Fibbage. El servidor: muestra prompt -> recoge mentiras de los jugadores -> baraja {mentiras de jugadores + true_answer + house_decoy} con shuffle_seed para que el orden sea consistente TV/móvil -> todos votan -> revela. dup_detection define cómo fusionar mentiras casi-iguales antes de barajar.",
+    "fields": {
+      "id": "string único, estable. NO reordenar; el servidor puede referenciarlo en callbacks.",
+      "category": "letra A-H del mapa de hechos del plan de experiencia (A exes, B decisiones tontas, C Australia decisión, D vicios, E muletillas, F curro/fracasos, G autoimagen vs realidad, H Australia-específico).",
+      "tier": "1|2|3 — intensidad del roast (warm-up -> personal -> pico). Fibbage es el opener, así que la mayoría es tier 1-2; los tier 3 son opcionales si la sala ya está caliente.",
+      "is_world": "true si el dato es de cultura general/mundo (sin Pablo) — para variar el ritmo y bajar el roast un momento. false = dato de Pablo.",
+      "prompt": "El texto de la pregunta que lee el MC y sale en la TV. Suele acabar en hueco ('______') que los jugadores rellenan con su mentira. Puede llevar {TOKEN}s.",
+      "prompt_short": "Versión corta para la cabecera del móvil (cabe en una línea).",
+      "true_answer": "La VERDAD. Si FILL_FROM_PARTNER es true, el draft trae un placeholder gracioso y el partner pone el dato real. El servidor la inyecta entre las mentiras.",
+      "true_answer_FILL_FROM_PARTNER": "bool. true = el partner DEBE sustituir true_answer por el dato real de la checklist. false = la verdad ya es correcta tal cual (datos del mundo o ya cerrados).",
+      "true_answer_alt": "array de variantes/sinónimos de la verdad para que dup_detection no cuente como 'acierto' una mentira que coincide con la verdad (p.ej. distinta grafía).",
+      "house_decoy": "El SEÑUELO DE LA CASA: una mentira graciosa fija que el juego añade SIEMPRE para que aunque haya pocos jugadores haya carnaza, y como red de seguridad de humor. No es la verdad. Nunca debe igualar a true_answer.",
+      "lie_hints": "2-4 sugerencias de mentiras que el móvil puede ofrecer como inspiración (Fibbage real las da). Texto en el mismo registro guarro.",
+      "mc_intro_voice": "Línea del Presentador (voz clonada) al LANZAR la pregunta. Castellano, tuteo, retranca gallega. {{BLANK}} = hueco que el autor rellena en directo.",
+      "mc_reveal_voice": "Línea del Presentador al REVELAR la verdad (Beat C). Remate con pausa antes del punchline.",
+      "callback_seed": "objeto opcional. Marca esta pregunta como semilla de callback para juegos posteriores (Bracketeering/Tee K.O./ceremonia). plant=dónde se planta, harvest=dónde se puede recoger, token=el token que viaja. El plan pide plantar 2-4 candidatas y recoger solo las que petan.",
+      "drink_rule": "regla de beber basada en resultado (no en timer). Texto corto para el filler del host."
+    },
+    "dup_detection": {
+      "_doc": "Reglas para que el servidor fusione mentiras casi-idénticas (fuzzy) antes de barajar. Si dos jugadores escriben casi lo mismo, se colapsan en una sola carta y los dos cobran el 'fool bonus'; si una mentira coincide con la verdad, se descarta y se avisa con la carta '¡Trampa!'.",
+      "normalize": ["minúsculas", "quitar tildes", "quitar signos de puntuación", "colapsar espacios", "quitar artículos iniciales (el/la/los/las/un/una)", "trim"],
+      "fuzzy": "Levenshtein normalizado <= 0.2 (o token-set ratio >= 85) cuenta como duplicado.",
+      "trampa_card_text": "¡Trampa! (alguien intentó colar la verdad)",
+      "matches_truth_action": "descartar la mentira, no puntúa como engaño, y se enseña la carta '¡Trampa!' en su lugar"
+    },
+    "shuffle": {
+      "_doc": "El orden de las cartas debe ser idéntico en la TV y en todos los móviles. El servidor baraja una sola vez con una semilla por pregunta y reparte el mismo orden a todos.",
+      "shuffle_seed_field": "shuffle_seed",
+      "algorithm": "Fisher-Yates determinista sembrado con shuffle_seed (mulberry32 o similar). NO barajar en cliente."
+    }
+  },
+  "config": {
+    "min_players": 3,
+    "max_players": 8,
+    "lie_char_limit": 70,
+    "write_seconds": 60,
+    "vote_seconds": 25,
+    "scoring": {
+      "fool_points_per_vote": 500,
+      "truth_points": 1000,
+      "truth_speed_bonus_max": 500,
+      "_doc": "Dos rachas: 'fool' (cada voto que cae en TU mentira) y 'truth' (acertar la verdad, con bonus por rapidez). El que vota la verdad no engaña a nadie pero cobra truth_points."
+    },
+    "house_decoy_always_on": true,
+    "voice_host": "VOZ_PABLO_o_rotativa — el plan permite que la voz de Pablo se autoinculpe leyendo sus propios datos; Fibbage es uno de los dos sitios donde más mata."
+  },
+  "items": [
+    {
+      "id": "fib_apodo_origen",
+      "category": "G",
+      "tier": 1,
+      "is_world": false,
+      "prompt": "El mote de {PABLO}, \"{APODO}\", no salió de la nada. El origen REAL del apodo es: ______",
+      "prompt_short": "El origen real del mote \"{APODO}\"",
+      "true_answer": "PLACEHOLDER: el partner pone la historia real (ej. 'una noche en la que se quedó dormido en el césped del campo del {EQUIPO}')",
+      "true_answer_FILL_FROM_PARTNER": true,
+      "true_answer_alt": [],
+      "house_decoy": "Se lo puso él mismo en 3º de la ESO y obligó a todos a usarlo",
+      "lie_hints": [
+        "Porque potó dentro de su propia mochila en una excursión",
+        "Por una marca de calzoncillos que llevaba de pequeño",
+        "Se lo puso su madre y nunca se atrevió a quitárselo"
+      ],
+      "mc_intro_voice": "Empezamos suave, riquiños. Todos llamáis a este zoquete \"{APODO}\", ¿pero alguno sabe de dónde carallo sale? Inventaos una buena, que la verdad da hasta vergüenza ajena.",
+      "mc_reveal_voice": "Y el origen real del mote, señores... (pausa)... es exactamente lo patético que os imaginabais.",
+      "callback_seed": {
+        "plant": "fibbage",
+        "harvest": "bracketeering",
+        "token": "{APODO}",
+        "note": "si el mote pega, vuelve en Bracketeering como superlativo."
+      },
+      "drink_rule": "El que no acierte el origen del mote, bebe. Si nadie acierta, bebe Pablo por tener un origen tan turbio."
+    },
+    {
+      "id": "fib_ex_duracion",
+      "category": "A",
+      "tier": 2,
+      "is_world": false,
+      "prompt": "La relación de {PABLO} con {PABLO_EX} duró EXACTAMENTE: ______",
+      "prompt_short": "Lo que duró {PABLO} con {PABLO_EX}",
+      "true_answer": "PLACEHOLDER: el partner pone la duración real (ej. '11 días y un susto')",
+      "true_answer_FILL_FROM_PARTNER": true,
+      "true_answer_alt": [],
+      "house_decoy": "Lo que tardó ella en leer el primer audio de 4 minutos sin responder",
+      "lie_hints": [
+        "Tres semanas y un cumpleaños incómodo",
+        "Lo justo para que él cambiara la foto de perfil",
+        "Hasta que ella conoció a {AMIGO}"
+      ],
+      "mc_intro_voice": "Hablemos de amor, joder. {PABLO} y {PABLO_EX}: una historia para los libros... muy cortos. ¿Cuánto creéis que aguantó la pobre? Tirad por lo bajo, en serio.",
+      "mc_reveal_voice": "La relación duró... (pausa)... menos que la batería del móvil de {PABLO} un sábado.",
+      "callback_seed": {
+        "plant": "fibbage",
+        "harvest": "quixort",
+        "token": "{PABLO_EX}",
+        "note": "alimenta la lista Quixort 'las ex ordenadas por lo que duraron'."
+      },
+      "drink_rule": "Bebe quien vote la duración más larga (optimista del grupo)."
+    },
+    {
+      "id": "fib_trabajo_despido",
+      "category": "F",
+      "tier": 2,
+      "is_world": false,
+      "prompt": "En {TRABAJO}, a {PABLO} lo echaron / se fue por: ______",
+      "prompt_short": "Por qué acabó {PABLO} en {TRABAJO}",
+      "true_answer": "PLACEHOLDER: el partner pone el motivo real (ej. 'lo pillaron durmiendo en el almacén dos veces')",
+      "true_answer_FILL_FROM_PARTNER": true,
+      "true_answer_alt": [],
+      "house_decoy": "Pidió un adelanto el primer día y vacaciones el segundo",
+      "lie_hints": [
+        "Llamó \"jefe\" a un cliente y \"cliente\" al jefe",
+        "Se autodespidió por WhatsApp y luego volvió como si nada",
+        "Confundió la caja con su cuenta personal"
+      ],
+      "mc_intro_voice": "El currículum de {PABLO} es una obra de arte abstracto. {TRABAJO}, por ejemplo. ¿Por qué creéis que aquello acabó en lágrimas? Sed creativos, que la realidad ya lo es.",
+      "mc_reveal_voice": "Y lo echaron de {TRABAJO} por... (pausa)... algo que tú, sí, tú, también habrías despedido.",
+      "callback_seed": {
+        "plant": "fibbage",
+        "harvest": "quixort",
+        "token": "{TRABAJO}",
+        "note": "alimenta la lista Quixort 'trabajos por lo rápido que lo echaron'."
+      },
+      "drink_rule": "Bebe el {AMIGO_PAGANO}, que en el fondo es el que mejor entiende lo de no cobrar."
+    },
+    {
+      "id": "fib_compra_absurda",
+      "category": "B",
+      "tier": 1,
+      "is_world": false,
+      "prompt": "La compra más absurda de {PABLO}, de la que se arrepiente todavía, fue: ______",
+      "prompt_short": "La compra más absurda de {PABLO}",
+      "true_answer": "PLACEHOLDER: el partner pone la {COMPRA_ABSURDA} real",
+      "true_answer_FILL_FROM_PARTNER": true,
+      "true_answer_alt": [],
+      "house_decoy": "Un dron que estrelló contra su propia ventana a los 9 minutos",
+      "lie_hints": [
+        "Una freidora de aire que usó una vez para calentar pizza",
+        "Un curso online de criptomonedas que no abrió jamás",
+        "Unas zapatillas de marca falsa que se deshicieron con la lluvia"
+      ],
+      "mc_intro_voice": "{PABLO} y su tarjeta tienen una relación más tóxica que él con cualquiera de sus ex. ¿Cuál fue su compra estrella, esa que aún le da grima? Mentidme bien.",
+      "mc_reveal_voice": "La compra fue... (pausa)... y juro que la sigue teniendo en el trastero.",
+      "callback_seed": {
+        "plant": "fibbage",
+        "harvest": "tee_ko",
+        "token": "{COMPRA_ABSURDA}",
+        "note": "candidata a estampar en una camiseta de Tee K.O."
+      },
+      "drink_rule": "Bebe quien tenga en casa una compra igual de tonta (autoinculpación voluntaria)."
+    },
+    {
+      "id": "fib_australia_razon_falsa",
+      "category": "C",
+      "tier": 2,
+      "is_world": false,
+      "prompt": "La razón REAL por la que {PABLO} se larga a Australia (no la que él cuenta) es: ______",
+      "prompt_short": "La verdadera razón de irse a Australia",
+      "true_answer": "PLACEHOLDER: el partner pone {RAZON_FALSA_AUS} (de qué/quién huye)",
+      "true_answer_FILL_FROM_PARTNER": true,
+      "true_answer_alt": [],
+      "house_decoy": "Para que no le pidan que devuelva lo que debe en el grupo",
+      "lie_hints": [
+        "Huye de {PABLO_EX} y del barrio entero",
+        "Porque allí nadie sabe lo de {BORRACHERA}",
+        "Quiere reinventarse como surfista y fracasar lejos de testigos"
+      ],
+      "mc_intro_voice": "El motivo oficial de la mudanza ya nos lo sabemos: \"{RAZON_AUSTRALIA}\". Ya. Claro. Pero nosotros sabemos la verdad, ¿a que sí? Escribidla sin piedad.",
+      "mc_reveal_voice": "Se va a la otra punta del mundo por... (pausa)... y mira que doce mil kilómetros es mucho correr para tan poco.",
+      "callback_seed": {
+        "plant": "fibbage",
+        "harvest": "bracketeering",
+        "token": "{RAZON_FALSA_AUS}",
+        "note": "esta es semilla FUERTE: si pega, vuelve en Bracketeering y como eslogan en Tee K.O. y en la ceremonia."
+      },
+      "drink_rule": "Bebe Pablo si su excusa oficial gana algún voto (alguien se la creyó)."
+    },
+    {
+      "id": "fib_frase_borracho",
+      "category": "E",
+      "tier": 2,
+      "is_world": false,
+      "prompt": "La frase que {PABLO} suelta SIEMPRE cuando ya va pedo es: \"______\"",
+      "prompt_short": "Lo que dice {PABLO} borracho",
+      "true_answer": "PLACEHOLDER: el partner pone {FRASE_PABLO_2} (la frase de borracho)",
+      "true_answer_FILL_FROM_PARTNER": true,
+      "true_answer_alt": [],
+      "house_decoy": "\"Yo conduzco que estoy mejor que vosotros\" (y nunca conduce)",
+      "lie_hints": [
+        "\"La última y nos vamos\" (a las 3 de la mañana)",
+        "\"Os quiero, tíos, de verdad os quiero\"",
+        "\"Yo a este garito lo conozco, dejadme a mí\""
+      ],
+      "mc_intro_voice": "Hay un {PABLO} sobrio y un {PABLO} con seis cervezas. Y el segundo tiene una frase de cabecera. ¿Cuál es? Poned la que os haga reír más, que es casi mejor que la real.",
+      "mc_reveal_voice": "Y a las tantas, {PABLO} suelta... (pausa)... y todos asentimos como si fuera la primera vez.",
+      "callback_seed": {
+        "plant": "fibbage",
+        "harvest": "bracketeering",
+        "token": "{FRASE_PABLO_2}",
+        "note": "muletilla candidata para 'la frase más Pablo' en Bracketeering."
+      },
+      "drink_rule": "Bebe quien haya dicho esa misma frase esta noche."
+    },
+    {
+      "id": "fib_vomito_lugar",
+      "category": "D",
+      "tier": 2,
+      "is_world": false,
+      "prompt": "El sitio más random donde {PABLO} ha potado en su vida es: ______",
+      "prompt_short": "El sitio más random donde ha potado {PABLO}",
+      "true_answer": "PLACEHOLDER: el partner pone {VOMITO_LUGAR} real",
+      "true_answer_FILL_FROM_PARTNER": true,
+      "true_answer_alt": [],
+      "house_decoy": "Dentro del casco de una moto que no era suya",
+      "lie_hints": [
+        "En el bolso de la madre de {AMIGO}",
+        "En plena boda, en la mesa de los postres",
+        "En un cajero, mientras sacaba para el taxi"
+      ],
+      "mc_intro_voice": "Carallo con {PABLO}. Su estómago es un misterio y su puntería peor. ¿Dónde fue la peor? El sitio más absurdo donde dejó su... firma. Adelante.",
+      "mc_reveal_voice": "El lugar del crimen fue... (pausa)... y todavía hay alguien que no le ha perdonado.",
+      "callback_seed": null,
+      "drink_rule": "Bebe quien estaba presente esa noche (testigos cómplices)."
+    },
+    {
+      "id": "fib_app_movil",
+      "category": "D",
+      "tier": 1,
+      "is_world": false,
+      "prompt": "La app en la que {PABLO} pierde literalmente la vida, según su tiempo de pantalla, es: ______",
+      "prompt_short": "La app que más usa {PABLO}",
+      "true_answer": "PLACEHOLDER: el partner pone {APP_MOVIL} real",
+      "true_answer_FILL_FROM_PARTNER": true,
+      "true_answer_alt": [],
+      "house_decoy": "La app del banco, para mirar fijamente un saldo que no sube",
+      "lie_hints": [
+        "Una de citas que tiene abierta hasta cuando está con alguien",
+        "Una de apuestas que jura que ya ha desinstalado",
+        "Wallapop, vendiendo cosas que luego no manda"
+      ],
+      "mc_intro_voice": "El móvil de {PABLO} echa humo. ¿En qué app se le va la vida? Pista: no es Duolingo. Mentidme.",
+      "mc_reveal_voice": "Su app top es... (pausa)... ocho horas y media de media diaria, señoras y señores.",
+      "callback_seed": null,
+      "drink_rule": "Bebe quien tenga esa misma app en la primera pantalla del móvil. Enseñadlo."
+    },
+    {
+      "id": "fib_tatuaje",
+      "category": "B",
+      "tier": 2,
+      "is_world": false,
+      "prompt": "{PABLO} tiene un tatuaje del que se arrepiente. Es: ______",
+      "prompt_short": "El tatuaje vergonzoso de {PABLO}",
+      "true_answer": "PLACEHOLDER: el partner pone {TATUAJE} real (o, si no tiene, marcar is_world/sustituir pregunta)",
+      "true_answer_FILL_FROM_PARTNER": true,
+      "true_answer_alt": [],
+      "house_decoy": "Una frase en un idioma que ni él sabe lo que significa",
+      "lie_hints": [
+        "El escudo del {EQUIPO} mal hecho, parece otro equipo",
+        "El nombre de {PABLO_EX} medio tapado con un dragón",
+        "Un tribal de 2008 que jura que es vintage"
+      ],
+      "mc_intro_voice": "Decisiones permanentes tomadas por una persona temporalmente idiota. El tatu de {PABLO}. ¿Qué carallo lleva tatuado? Dadlo todo.",
+      "mc_reveal_voice": "Y para toda la eternidad, {PABLO} lleva grabado... (pausa)... en una zona que no os voy a decir.",
+      "callback_seed": {
+        "plant": "fibbage",
+        "harvest": "tee_ko",
+        "token": "{TATUAJE}",
+        "note": "el tatuaje da para diseño de camiseta en Tee K.O."
+      },
+      "drink_rule": "Bebe quien tenga un tatuaje igual de arrepentido."
+    },
+    {
+      "id": "fib_comida_guarra",
+      "category": "D",
+      "tier": 1,
+      "is_world": false,
+      "prompt": "La combinación de comida asquerosa que {PABLO} se zampa tan a gusto es: ______",
+      "prompt_short": "La comida guarra de {PABLO}",
+      "true_answer": "PLACEHOLDER: el partner pone {COMIDA_GUARRA} real",
+      "true_answer_FILL_FROM_PARTNER": true,
+      "true_answer_alt": [],
+      "house_decoy": "Tortilla de patata con ketchup y, encima, atún de lata",
+      "lie_hints": [
+        "Pizza con piña Y plátano, defendiéndolo con pasión",
+        "Cereales con Cola Cao y un chorro de leche caliente del microondas",
+        "Bocadillo de Nocilla con chorizo"
+      ],
+      "mc_intro_voice": "Cada uno tiene un placer culpable. El de {PABLO} es un crimen contra la gastronomía. ¿Qué mezcla infernal se come tan pancho? Inventad algo que dé arcadas.",
+      "mc_reveal_voice": "Y se zampa, sin pestañear... (pausa)... que conste que lo he visto con mis propios ojos.",
+      "callback_seed": null,
+      "drink_rule": "Bebe quien admita comer algo igual de asqueroso."
+    },
+    {
+      "id": "fib_decision_tonta",
+      "category": "B",
+      "tier": 2,
+      "is_world": false,
+      "prompt": "La decisión más tonta de la vida de {PABLO}, esa que el grupo no le deja olvidar, fue: ______",
+      "prompt_short": "La decisión más tonta de {PABLO}",
+      "true_answer": "PLACEHOLDER: el partner pone {DECISION_TONTA} real",
+      "true_answer_FILL_FROM_PARTNER": true,
+      "true_answer_alt": [],
+      "house_decoy": "Volver con {PABLO_EX} \"solo para hablar\" tres veces seguidas",
+      "lie_hints": [
+        "Tatuarse el resultado de un partido que el {EQUIPO} acabó perdiendo",
+        "Dejar un curro fijo para vender algo por internet",
+        "Prestarle dinero a {AMIGO_MALA_INFLUENCIA}"
+      ],
+      "mc_intro_voice": "Todos hacemos tonterías. {PABLO} las hace en HD y delante de testigos. ¿Cuál es la decisión que el grupo le recuerda cada Navidad? Sin filtros.",
+      "mc_reveal_voice": "La cagada legendaria fue... (pausa)... y lo mejor es que volvería a hacerlo.",
+      "callback_seed": {
+        "plant": "fibbage",
+        "harvest": "bracketeering",
+        "token": "{DECISION_TONTA}",
+        "note": "candidata para 'la cagada más Pablo' en Bracketeering."
+      },
+      "drink_rule": "Bebe quien estuvo allí y no lo paró."
+    },
+    {
+      "id": "fib_tacano",
+      "category": "G",
+      "tier": 1,
+      "is_world": false,
+      "prompt": "La técnica estrella de {PABLO} para escaquearse de pagar la cuenta es: ______",
+      "prompt_short": "Cómo se escaquea {PABLO} de pagar",
+      "true_answer": "PLACEHOLDER: el partner pone {TACAÑO} real",
+      "true_answer_FILL_FROM_PARTNER": true,
+      "true_answer_alt": [],
+      "house_decoy": "Se va al baño justo cuando llega el datáfono y vuelve cuando ya está pagado",
+      "lie_hints": [
+        "\"Es que solo llevo billete grande\", siempre",
+        "Pide lo más barato y luego pica de todos los platos",
+        "Hace un Bizum de 3 euros y dice que ya está la noche"
+      ],
+      "mc_intro_voice": "Hablemos de dinero, que es donde {PABLO} se vuelve un genio de la ingeniería. ¿Cómo carallo se libra siempre de pagar? El {AMIGO_PAGANO} ya está temblando. Adelante.",
+      "mc_reveal_voice": "Su jugada maestra es... (pausa)... y lleva quince años funcionándole, el muy cabrón.",
+      "callback_seed": {
+        "plant": "fibbage",
+        "harvest": "bracketeering",
+        "token": "{TACAÑO}",
+        "note": "el rácano es oro para Bracketeering ('el más rata')."
+      },
+      "drink_rule": "Bebe Pablo. Por una vez, paga él... un trago."
+    },
+    {
+      "id": "fib_despertar",
+      "category": "D",
+      "tier": 3,
+      "is_world": false,
+      "prompt": "El despertar más raro de {PABLO}: una mañana abrió los ojos y se encontró ______",
+      "prompt_short": "El despertar más raro de {PABLO}",
+      "true_answer": "PLACEHOLDER: el partner pone {DESPERTAR} real",
+      "true_answer_FILL_FROM_PARTNER": true,
+      "true_answer_alt": [],
+      "house_decoy": "en un autobús de línea, a 40 km de su casa, con un solo zapato",
+      "lie_hints": [
+        "en el portal del vecino, tapado con el felpudo",
+        "abrazado a un cono de tráfico que había bautizado",
+        "en la casa de la abuela de {AMIGO}, desayunando como si nada"
+      ],
+      "mc_intro_voice": "Y ahora una de terror. {PABLO} despertó un día y... bueno, mejor que lo contéis vosotros. ¿Dónde y cómo amaneció el muy desgraciado? Que tiemble la sala.",
+      "mc_reveal_voice": "Abrió los ojos y se vio... (pausa)... y lo peor es que esto pasó hace poco, no de joven.",
+      "callback_seed": {
+        "plant": "fibbage",
+        "harvest": "quixort",
+        "token": "{DESPERTAR}",
+        "note": "alimenta la lista de borracheras por nivel de vergüenza."
+      },
+      "drink_rule": "Bebe quien tuvo que ir a rescatarlo esa mañana."
+    },
+    {
+      "id": "fib_curro_aus_realidad",
+      "category": "H",
+      "tier": 2,
+      "is_world": false,
+      "prompt": "{PABLO} dice que en Australia va a currar de \"{CURRO_AUS}\". Lo que el grupo apuesta que acabará haciendo de verdad es: ______",
+      "prompt_short": "Lo que acabará currando {PABLO} en Australia",
+      "true_answer": "PLACEHOLDER: el partner pone {PLAN_AUS} (lo que todos apostamos)",
+      "true_answer_FILL_FROM_PARTNER": true,
+      "true_answer_alt": [],
+      "house_decoy": "Recogiendo fruta en una granja a 50 grados, llamando a casa para que le manden dinero",
+      "lie_hints": [
+        "Camarero en un bar irlandés lleno de gallegos como él",
+        "Repartidor en bici, quejándose del calor por audios",
+        "Nada. Volverá en {TIEMPO_AUS} sin un duro"
+      ],
+      "mc_intro_voice": "{PABLO} se va a Australia a triunfar como \"{CURRO_AUS}\". Sí, hombre. ¿En qué acabará realmente nuestro emprendedor? Apostad fuerte, que esto es casi una porra.",
+      "mc_reveal_voice": "Y la apuesta del grupo es que acabará... (pausa)... bienvenido al sueño australiano, riquiño.",
+      "callback_seed": {
+        "plant": "fibbage",
+        "harvest": "bracketeering",
+        "token": "{PLAN_AUS}",
+        "note": "semilla Australia: viaja a Bracketeering, a Tee K.O. (eslogan) y a la ceremonia."
+      },
+      "drink_rule": "Bebe quien apueste a que aguanta MÁS de {TIEMPO_AUS} (iluso)."
+    },
+    {
+      "id": "fib_australia_canguro_dato",
+      "category": "H",
+      "tier": 1,
+      "is_world": true,
+      "prompt": "Dato real para el viaje de {PABLO}: un canguro macho adulto, cuando se cabrea, puede ______",
+      "prompt_short": "Lo que puede hacer un canguro cabreado",
+      "true_answer": "destriparte de una sola patada con las garras traseras",
+      "true_answer_FILL_FROM_PARTNER": false,
+      "true_answer_alt": [
+        "abrirte en canal de una patada",
+        "reventarte las tripas de una patada",
+        "matarte de una patada con las patas traseras"
+      ],
+      "house_decoy": "robarte la cartera y huir dando saltos (esto NO es verdad, ojo)",
+      "lie_hints": [
+        "dejarte KO de un puñetazo en la nariz",
+        "saltar por encima de un coche para alcanzarte",
+        "ahogarte metiéndote en el agua, que lo hacen de verdad"
+      ],
+      "mc_intro_voice": "Pausa para cultura general, que mañana este pringado se muda al país que quiere matarlo. Un canguro cabreado, ¿qué te puede hacer? Una verdad y un montón de trolas vuestras.",
+      "mc_reveal_voice": "La respuesta correcta, y que {PABLO} debería memorizar, es... (pausa)... buen viaje, campeón.",
+      "callback_seed": {
+        "plant": "fibbage",
+        "harvest": "ceremony",
+        "token": null,
+        "note": "el gag del canguro es running joke de Australia; reaparece en la ceremonia (Pablo abducido por un canguro)."
+      },
+      "drink_rule": "Australia gag: cualquier mención a canguros = nominas a alguien a beber."
+    },
+    {
+      "id": "fib_ligue_random",
+      "category": "A",
+      "tier": 3,
+      "is_world": false,
+      "prompt": "{LIGUE_RANDOM}, el ligue de una noche que es leyenda en el grupo, pasó a la historia porque ______",
+      "prompt_short": "Por qué es leyenda {LIGUE_RANDOM}",
+      "true_answer": "PLACEHOLDER: el partner pone el detalle real de {LIGUE_RANDOM}",
+      "true_answer_FILL_FROM_PARTNER": true,
+      "true_answer_alt": [],
+      "house_decoy": "resultó vivir en el mismo rellano que la madre de {PABLO}",
+      "lie_hints": [
+        "le robó la sudadera favorita y no la devolvió jamás",
+        "a la mañana siguiente le presentó a sus padres",
+        "era amiga de {PABLO_EX} y se lo contó todo"
+      ],
+      "mc_intro_voice": "Y llegamos a la leyenda. {LIGUE_RANDOM}. Una noche, mil historias. ¿Por qué carallo seguimos hablando de aquello años después? Con cariño pero sin piedad, va.",
+      "mc_reveal_voice": "Y aquella noche es legendaria porque... (pausa)... y por eso {PABLO} no puede volver a ese barrio.",
+      "callback_seed": {
+        "plant": "fibbage",
+        "harvest": "bracketeering",
+        "token": "{LIGUE_RANDOM}",
+        "note": "historia de ligue: candidata fuerte para el bracket romántico."
+      },
+      "drink_rule": "Bebe quien estuviera de testigo esa noche."
+    },
+    {
+      "id": "fib_mentira_recurrente",
+      "category": "G",
+      "tier": 2,
+      "is_world": false,
+      "prompt": "La trola que {PABLO} cuenta SIEMPRE y que nadie se cree ya es: ______",
+      "prompt_short": "La trola que siempre cuenta {PABLO}",
+      "true_answer": "PLACEHOLDER: el partner pone {MENTIRA} real",
+      "true_answer_FILL_FROM_PARTNER": true,
+      "true_answer_alt": [],
+      "house_decoy": "Que una vez casi ficha por las categorías inferiores del {EQUIPO}",
+      "lie_hints": [
+        "Que él avisó de que esa inversión iba a salir mal",
+        "Que la culpa de lo de {PABLO_EX} fue de ella",
+        "Que ese día \"estaba sobrio, eh\""
+      ],
+      "mc_intro_voice": "Todos tenemos una mentira de cabecera. La de {PABLO} la lleva contando desde hace años y ya ni se molesta en cambiarla. ¿Cuál es? La verdad es que ni él se la cree.",
+      "mc_reveal_voice": "La trola oficial de la casa es... (pausa)... y la seguirá contando en Australia, en otro idioma.",
+      "callback_seed": null,
+      "drink_rule": "Bebe Pablo cada vez que el grupo grite '¡MENTIRA!'."
+    },
+    {
+      "id": "fib_momento_cringe",
+      "category": "G",
+      "tier": 3,
+      "is_world": false,
+      "prompt": "El momento más cringe de {PABLO} en público, ese que aún provoca silencios incómodos, fue cuando ______",
+      "prompt_short": "El momento más cringe de {PABLO}",
+      "true_answer": "PLACEHOLDER: el partner pone {MOMENTO_CRINGE} real",
+      "true_answer_FILL_FROM_PARTNER": true,
+      "true_answer_alt": [],
+      "house_decoy": "se subió a cantar al karaoke sin que nadie se lo pidiera y no se bajó en tres canciones",
+      "lie_hints": [
+        "le pidió salir a alguien por megafonía y dijeron que no",
+        "se cayó bailando e intentó hacer como que era el paso",
+        "saludó dos minutos a alguien que no era quien él creía"
+      ],
+      "mc_intro_voice": "Y ahora un clásico que duele. El momento en que {PABLO} hizo que toda una sala mirara al suelo. ¿Qué pasó exactamente? Que arda la vergüenza ajena.",
+      "mc_reveal_voice": "Lo que pasó de verdad fue... (pausa)... y juro que la gente todavía lo comenta.",
+      "callback_seed": {
+        "plant": "fibbage",
+        "harvest": "tee_ko",
+        "token": "{MOMENTO_CRINGE}",
+        "note": "cringe peak: gran material para camiseta de despedida en Tee K.O."
+      },
+      "drink_rule": "Bebe quien presenciara el momento en directo."
+    }
+  ]
+}

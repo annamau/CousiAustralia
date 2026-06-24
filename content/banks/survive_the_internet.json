@@ -1,0 +1,537 @@
+{
+  "game": "survive_the_internet",
+  "language": "es",
+  "nsfw": true,
+  "description": "Survive the Internet (Sobrevive a Internet). Ronda 1: cada jugador responde un PROMPT inocente. Ronda 2: su respuesta se ENRUTA a OTRO jugador (derangement Sattolo: nadie retuerce lo suyo, cobertura total) que elige una PLANTILLA de web falsa y escribe el CONTEXTO/caption que la saca de quicio y la deja incriminatoria. Ronda 3: se vota la versión más graciosa (gauntlet). Puntuación: 100 por voto al que retuerce, 20 de pena al autor de la respuesta, 150 al mejor zasca (best-burn). CPU 'Gene' rellena respuestas y twists cuando hay pocos jugadores. 5 plantillas de render: reseña, noticia, check-in, crowdfunding, foto.",
+  "tokens_used": [
+    "{PABLO}", "{APODO}", "{APODO_2}", "{CIUDAD}", "{EQUIPO}", "{PABLO_EX}", "{PABLO_EX_2}", "{PABLO_EX_3}", "{LIGUE_RANDOM}", "{CITA_DESASTRE}", "{TRABAJO}", "{TRABAJO_2}", "{TRABAJO_3}", "{TRABAJO_SOÑADO}", "{BORRACHERA}", "{BORRACHERA_2}", "{BORRACHERA_3}", "{VOMITO_LUGAR}", "{DESPERTAR}", "{DECISION_TONTA}", "{DECISION_TONTA_2}", "{COMPRA_ABSURDA}", "{TATUAJE}", "{MOMENTO_CRINGE}", "{MENTIRA}", "{VICIO}", "{VICIO_2}", "{MANIA}", "{COMIDA_GUARRA}", "{APP_MOVIL}", "{TACAÑO}", "{RAZON_AUSTRALIA}", "{RAZON_FALSA_AUS}", "{CIUDAD_AUS}", "{CURRO_AUS}", "{PLAN_AUS}", "{TIEMPO_AUS}", "{FRASE_PABLO}", "{FRASE_PABLO_2}", "{FRASE_PABLO_3}", "{FRASE_LIGAR}", "{AMIGO}", "{AMIGO_2}", "{AMIGO_PAGANO}", "{AMIGO_MALA_INFLUENCIA}"
+  ],
+  "_schema": {
+    "rounds": "El juego usa 1 ronda principal de prompts (round 1 = answer, round 2 = twist sobre la respuesta del vecino, round 3 = voto). Para una partida de 15-18 min se juegan 3-4 prompts por jugador; el motor reparte 'prompts[]' a los jugadores sin repetir. Quedan prompts de sobra para barajar.",
+    "prompts": "items[].prompts[] — cada prompt es lo que un jugador ve en su móvil en la RONDA 1. Campos: id, text (la pregunta inocente, con {{BLANK}}/{TOKEN} si procede), placeholder (texto guía gris en el textarea del móvil), max_len, category (A-H del experience plan), gene_answers[] (respuestas CPU 'Gene' cuando faltan jugadores), pablo_voice_seed (cómo lee Pablo clonado su propia respuesta, opcional), callback_eligible (bool: si la respuesta puede marcarse para harvest en Bracketeering).",
+    "templates": "items[].templates[] — las 5 plantillas de render de web falsa. Cada una: id (coincide con survive__template_* del ASSET_MANIFEST), name (rótulo TV), platform_label (marca falsa que se pinta en la web), caption_instruction (la consigna EXACTA que ve el que retuerce en su móvil: 'escribe el titular de...'), caption_placeholder (guía gris), caption_max_len, render_fields[] (qué slots pinta el render: dónde cae la respuesta enrutada vs. el caption del retorcedor), dialup_gag (frase del modem Y2K al 'cargar' esa web), tone (registro que pide la plantilla).",
+    "routing": "Derangement Sattolo: la respuesta del jugador i se asigna a otro jugador j != i, ciclo único, cobertura total (todos retuercen exactamente una respuesta ajena y reciben exactamente un twist sobre la suya). El bank no implementa el shuffle (lo hace el server), solo provee contenido.",
+    "scoring": "TWIST_VOTE_PTS=100 por cada voto que recibe el retorcedor; AUTHOR_PITY_PTS=20 al autor de la respuesta original aunque su frase la retorciera otro; BEST_BURN_PTS=150 al twist más votado de la ronda. Estos números los aplica el server; aquí se documentan en scoring_constants.",
+    "voice_lines": "items[].voice_lines — guiones del MC clonado (drawl Y2K sarcástico) + el GAG ESTRELLA: la voz clonada de Pablo 'lee' su propia respuesta fuera de contexto. Campos: id, slot (lobby/intro/write/twist/dialup/reveal/vote/scoreboard/pablo_reads), voice (mc|pablo|amigo), text, emotion (instrucción de delivery para Qwen3-TTS).",
+    "callbacks": "items[].callback_seeds — frases plantadas para harvest. callback_eligible en prompts marca cuáles pueden subir a Bracketeering ('¿qué diría {PABLO_EX} de esto?')."
+  },
+  "scoring_constants": {
+    "min_players": 3,
+    "TWIST_VOTE_PTS": 100,
+    "AUTHOR_PITY_PTS": 20,
+    "BEST_BURN_PTS": 150,
+    "gene_cpu_name": "Gene",
+    "gene_cpu_note": "CPU de relleno cuando hay menos jugadores que respuestas/twists necesarios para cubrir el derangement. Usa gene_answers[] de cada prompt y gene_twists[] de cada plantilla. Sattolo (ciclo único) requiere n>=2; con MIN 3 humanos siempre va sobrado. Gene nunca PUNTÚA y nunca PROVOCA puntos: (1) los votos que caigan en un twist escrito por Gene se descartan (no dan TWIST_VOTE_PTS ni BEST_BURN_PTS a nadie); (2) si Gene escribe la respuesta original, no hay AUTHOR_PITY_PTS porque no hay autor humano. Gene existe SOLO para dar cobertura de routing; su contenido es decorativo para el voto, nunca pagador.",
+    "gene_scoring_rule": "votes_on_gene_content_discarded; no_pity_for_gene_authored"
+  },
+  "items": [
+    {
+      "_block": "prompts",
+      "note": "PROMPTS de la RONDA 1 (la respuesta inocente). 18 prompts para una partida de 15-18 min con barajado. Cada uno trae respuestas de Gene (CPU) y una semilla de voz de Pablo para el gag de autoincriminación.",
+      "prompts": [
+        {
+          "id": "stp_consejo_vida",
+          "text": "Un consejo de vida que le darías a alguien más joven:",
+          "placeholder": "Escribe algo sabio... o lo que se te ocurra",
+          "max_len": 80,
+          "category": "G",
+          "callback_eligible": true,
+          "gene_answers": [
+            "Nunca le firmes un aval a {AMIGO_MALA_INFLUENCIA}",
+            "Si te dice 'una y nos vamos', son catorce y amaneces en {VOMITO_LUGAR}",
+            "Bebe agua, que el agua es gratis (esto lo diría Pablo por {TACAÑO})"
+          ],
+          "pablo_voice_seed": "Pablo lee su propio consejo como si fuese un gurú de mierda y queda fatal."
+        },
+        {
+          "id": "stp_orgulloso",
+          "text": "Algo de lo que estás secretamente orgulloso:",
+          "placeholder": "Suéltalo, que nadie sabrá que fuiste tú... de momento",
+          "max_len": 80,
+          "category": "G",
+          "callback_eligible": true,
+          "gene_answers": [
+            "De aguantar 40 minutos en {TRABAJO} sin que me echaran",
+            "De que {PABLO_EX} todavía me tenga bloqueado, eso es impacto",
+            "De mi récord personal en {APP_MOVIL}"
+          ],
+          "pablo_voice_seed": "Pablo lee algo patético con una seguridad absoluta, ahí está el chiste."
+        },
+        {
+          "id": "stp_nunca_te_perdono",
+          "text": "Completa: 'Nunca me perdonaré haber {{BLANK}}'",
+          "placeholder": "Rellena el hueco con una cagada tuya real",
+          "max_len": 70,
+          "category": "B",
+          "callback_eligible": true,
+          "gene_answers": [
+            "comprado {COMPRA_ABSURDA}",
+            "tatuado {TATUAJE}",
+            "dicho '{FRASE_LIGAR}' en voz alta"
+          ],
+          "pablo_voice_seed": "Pablo recita una confesión que suena igual de mal saque lo que saque."
+        },
+        {
+          "id": "stp_busco_en_google",
+          "text": "Lo último que buscaste en Google a las 3 de la mañana:",
+          "placeholder": "Lo que de verdad buscaste, no lo que dirías que buscaste",
+          "max_len": 75,
+          "category": "D",
+          "callback_eligible": false,
+          "gene_answers": [
+            "'cuánto dura un vuelo a {CIUDAD_AUS}'",
+            "'se puede vivir de {PLAN_AUS}'",
+            "'{PABLO_EX} nueva pareja'",
+            "'cómo quitar un tatuaje de {TATUAJE}'"
+          ],
+          "pablo_voice_seed": "Pablo lee su búsqueda nocturna con vergüenza fingida; es peor cuanto más normal lo dice."
+        },
+        {
+          "id": "stp_eslogan_yo",
+          "text": "Si tu vida tuviera un eslogan publicitario, sería:",
+          "placeholder": "Tu frase de marketing personal",
+          "max_len": 60,
+          "category": "G",
+          "callback_eligible": true,
+          "gene_answers": [
+            "'{FRASE_PABLO}' (marca registrada)",
+            "Llegar tarde, pero llegar guapo",
+            "Toda la confianza, cero la planificación"
+          ],
+          "pablo_voice_seed": "Pablo lo lee como un anuncio de la tele de los 90, super convencido."
+        },
+        {
+          "id": "stp_talento_oculto",
+          "text": "Un talento oculto que tienes:",
+          "placeholder": "Algo que se te da sorprendentemente bien",
+          "max_len": 70,
+          "category": "G",
+          "callback_eligible": false,
+          "gene_answers": [
+            "Escaquearme de pagar la cuenta sin que se note (pregúntale a {AMIGO_PAGANO})",
+            "Potar en sitios estratégicos como {VOMITO_LUGAR}",
+            "Convencer a {AMIGO} de que '{MENTIRA}' es verdad"
+          ],
+          "pablo_voice_seed": "Pablo presume de su talento como si fuera un superpoder."
+        },
+        {
+          "id": "stp_promesa_ano",
+          "text": "Tu propósito de este año (que ya has roto):",
+          "placeholder": "El propósito y, opcional, cuándo lo rompiste",
+          "max_len": 80,
+          "category": "D",
+          "callback_eligible": true,
+          "gene_answers": [
+            "Dejar {VICIO}. Lo rompí el 1 de enero a las 00:04",
+            "Ahorrar para {CIUDAD_AUS}. Me gasté todo en {COMPRA_ABSURDA}",
+            "No volver con {PABLO_EX}. Bueno."
+          ],
+          "pablo_voice_seed": "Pablo lee su propósito roto con la dignidad intacta, que es lo gracioso."
+        },
+        {
+          "id": "stp_australia_motivo",
+          "text": "La verdadera razón por la que te mudarías al otro lado del mundo:",
+          "placeholder": "Sé sincero. Demasiado sincero.",
+          "max_len": 80,
+          "category": "C",
+          "callback_eligible": true,
+          "gene_answers": [
+            "{RAZON_FALSA_AUS}, claramente",
+            "Para que {PABLO_EX} no me encuentre",
+            "Porque en {CIUDAD} ya me conocen demasiado",
+            "Para dedicarme a {PLAN_AUS} sin que nadie me juzgue"
+          ],
+          "pablo_voice_seed": "Pablo lee su motivo de fuga y suena exactamente como huir; ese es el gag de Australia."
+        },
+        {
+          "id": "stp_objeto_isla",
+          "text": "Lo único que te llevarías a una isla desierta:",
+          "placeholder": "Un solo objeto. Elige bien.",
+          "max_len": 60,
+          "category": "D",
+          "callback_eligible": false,
+          "gene_answers": [
+            "El móvil, para seguir abriendo {APP_MOVIL}",
+            "Un cargador, aunque no haya enchufes, por la fe",
+            "La camiseta del {EQUIPO} aunque pierdan siempre"
+          ],
+          "pablo_voice_seed": "Pablo defiende su objeto absurdo con una pasión inexplicable."
+        },
+        {
+          "id": "stp_no_volveria_hacer",
+          "text": "Algo que hiciste una vez y JAMÁS repetirías:",
+          "placeholder": "El recuerdo que aún te despierta sudando",
+          "max_len": 80,
+          "category": "B",
+          "callback_eligible": true,
+          "gene_answers": [
+            "La noche de {BORRACHERA}",
+            "Despertarme {DESPERTAR}",
+            "Mezclar {COMIDA_GUARRA} a las 4 de la mañana",
+            "Mandarle el mensaje aquel a {PABLO_EX_2}"
+          ],
+          "pablo_voice_seed": "Pablo lee su trauma como una anécdota cualquiera, sin medir lo grave que es."
+        },
+        {
+          "id": "stp_te_describe",
+          "text": "Una palabra que te describe perfectamente:",
+          "placeholder": "Una sola palabra. La más honesta.",
+          "max_len": 30,
+          "category": "G",
+          "callback_eligible": true,
+          "gene_answers": [
+            "Inevitable",
+            "Cansado",
+            "Tacaño (con cariño)",
+            "Galego"
+          ],
+          "pablo_voice_seed": "Pablo dice su palabra con una solemnidad que no merece."
+        },
+        {
+          "id": "stp_pediria_deseo",
+          "text": "Si una lámpara mágica te diera un deseo, pedirías:",
+          "placeholder": "Tu deseo. Sin filtro.",
+          "max_len": 75,
+          "category": "G",
+          "callback_eligible": false,
+          "gene_answers": [
+            "Que {TRABAJO_SOÑADO} fuera real de una vez",
+            "Que el billete a {CIUDAD_AUS} fuese gratis (lo del genio y {TACAÑO})",
+            "Que {PABLO_EX} me devolviera la sudadera"
+          ],
+          "pablo_voice_seed": "Pablo pide su deseo mezquino con toda la ilusión del mundo."
+        },
+        {
+          "id": "stp_mejor_cualidad_pareja",
+          "text": "La mejor cualidad que aportas a una relación:",
+          "placeholder": "Lo que de verdad ofreces a quien sale contigo",
+          "max_len": 75,
+          "category": "A",
+          "callback_eligible": true,
+          "gene_answers": [
+            "Que duro poco, así no me coges manía",
+            "Mi colección de excusas tipo '{FRASE_PABLO_3}'",
+            "La emoción de no saber si vendré o no"
+          ],
+          "pablo_voice_seed": "Pablo describe lo que aporta en pareja y suena a advertencia legal."
+        },
+        {
+          "id": "stp_secreto_curro",
+          "text": "Lo que de verdad haces en horario de trabajo:",
+          "placeholder": "Lo que pasa entre las 9 y las 6",
+          "max_len": 80,
+          "category": "F",
+          "callback_eligible": true,
+          "gene_answers": [
+            "Mirar vuelos a {CIUDAD_AUS}",
+            "Refrescar {APP_MOVIL}",
+            "Inventar por qué me fui de {TRABAJO_2}"
+          ],
+          "pablo_voice_seed": "Pablo confiesa su productividad real sin despeinarse."
+        },
+        {
+          "id": "stp_frase_lapida",
+          "text": "Lo que pondrías en tu lápida:",
+          "placeholder": "Tu epitafio. Que cuente.",
+          "max_len": 60,
+          "category": "G",
+          "callback_eligible": true,
+          "gene_answers": [
+            "'Aquí yace {APODO}. Dijo que volvía en {TIEMPO_AUS}.'",
+            "'{FRASE_PABLO_2}'",
+            "'Se fue a {CIUDAD_AUS} a por tabaco'"
+          ],
+          "pablo_voice_seed": "Pablo lee su epitafio con dramatismo de telenovela."
+        },
+        {
+          "id": "stp_invertir_dinero",
+          "text": "Si te tocara la lotería, lo primero que comprarías:",
+          "placeholder": "Tu primera compra millonaria",
+          "max_len": 70,
+          "category": "D",
+          "callback_eligible": false,
+          "gene_answers": [
+            "Otra {COMPRA_ABSURDA} pero más grande",
+            "Una ronda. Pero solo la primera. Lo de {TACAÑO} no se cura.",
+            "Un billete solo de ida a {CIUDAD_AUS}"
+          ],
+          "pablo_voice_seed": "Pablo anuncia su despilfarro con la cara de quien sabe que es mala idea."
+        },
+        {
+          "id": "stp_admiras_persona",
+          "text": "Una persona a la que admiras de verdad:",
+          "placeholder": "Quién y por qué, en breve",
+          "max_len": 75,
+          "category": "G",
+          "callback_eligible": true,
+          "gene_answers": [
+            "{AMIGO_MALA_INFLUENCIA}, mi brújula moral",
+            "Yo mismo en {BORRACHERA_2}, fui un titán",
+            "El de la tele que dijo '{FRASE_PABLO}' primero"
+          ],
+          "pablo_voice_seed": "Pablo nombra a su ídolo y el ídolo siempre es la peor elección posible."
+        },
+        {
+          "id": "stp_te_hace_feliz",
+          "text": "Lo que de verdad te hace feliz:",
+          "placeholder": "Tu felicidad, en pocas palabras",
+          "max_len": 70,
+          "category": "G",
+          "callback_eligible": true,
+          "gene_answers": [
+            "Una troula con los de siempre y que pague {AMIGO_PAGANO}",
+            "El primer cigarro de {VICIO} de la mañana",
+            "Que el {EQUIPO} gane (no me hace feliz nunca, entonces)"
+          ],
+          "pablo_voice_seed": "Pablo confiesa su felicidad sencilla y queda como un caso perdido entrañable."
+        }
+      ]
+    },
+    {
+      "_block": "templates",
+      "note": "Las 5 PLANTILLAS de web falsa (RONDA 2). El motor coge la respuesta enrutada de otro jugador y la incrusta en 'routed_answer_slot'; el que retuerce escribe el 'caption' siguiendo 'caption_instruction'. Cada plantilla pide un registro distinto para que el mismo material no se repita.",
+      "templates": [
+        {
+          "id": "survive__template_review",
+          "name": "ReseñaPlanet — Reseña de 1 estrella",
+          "platform_label": "ReseñaPlanet ★☆☆☆☆",
+          "tone": "cliente cabreado que deja una reseña demoledora",
+          "caption_instruction": "Eres un cliente FURIOSO dejando una reseña de 1 estrella. La respuesta de tu vecino es lo que el negocio prometía. Escribe el TÍTULO de tu reseña indignada para que su frase quede fatal.",
+          "caption_placeholder": "Ej: 'PROMETIERON ____ Y MIRAD LO QUE ME ENCONTRÉ'",
+          "caption_max_len": 90,
+          "render_fields": {
+            "headline": "{caption}",
+            "stars": "1 de 5",
+            "quoted_line": "{routed_answer}",
+            "reviewer_name": "{APODO}_galiza_82",
+            "verified_badge": "Compra verificada",
+            "helpful_count": "147 personas encontraron esto útil"
+          },
+          "routed_answer_slot": "quoted_line",
+          "dialup_gag": "Conectando con ReseñaPlanet.es... cargando estrellas... 1 de 5 recibidas.",
+          "gene_twists": [
+            "ESTAFA: prometían otra cosa y me dieron esto",
+            "No vuelvo. Mi abogado tampoco.",
+            "El dueño es {PABLO} y se nota"
+          ]
+        },
+        {
+          "id": "survive__template_news",
+          "name": "El Vespertino — Titular de prensa",
+          "platform_label": "EL VESPERTINO · Edición Digital · {CIUDAD}",
+          "tone": "periódico sensacionalista con titular + entradilla atribuida",
+          "caption_instruction": "Eres un periódico de prensa amarilla. La respuesta de tu vecino es una DECLARACIÓN suya entre comillas. Escribe el TITULAR escandaloso que va encima para que esa cita parezca lo peor posible.",
+          "caption_placeholder": "Ej: 'UN HOMBRE DE {CIUDAD} DETENIDO TRAS DECLARAR ESTO'",
+          "caption_max_len": 95,
+          "render_fields": {
+            "headline": "{caption}",
+            "kicker": "ÚLTIMA HORA",
+            "pull_quote": "\"{routed_answer}\"",
+            "attribution": "declaró {PABLO}, vecino de {CIUDAD}",
+            "byline": "Redacción · hace 4 minutos",
+            "section_tag": "SUCESOS"
+          },
+          "routed_answer_slot": "pull_quote",
+          "dialup_gag": "Marcando con El Vespertino... descargando portada... titular en camino...",
+          "gene_twists": [
+            "PÁNICO EN {CIUDAD}: el sospechoso lo confesó todo",
+            "LA POLÉMICA DECLARACIÓN QUE INDIGNA AL BARRIO",
+            "EXCLUSIVA: lo que dijo {APODO} y nadie esperaba"
+          ]
+        },
+        {
+          "id": "survive__template_checkin",
+          "name": "Ubicame — Check-in de localización",
+          "platform_label": "Ubicame · está EN VIVO en...",
+          "tone": "post de redes con check-in de un sitio absurdo",
+          "caption_instruction": "Es un check-in de redes. La respuesta de tu vecino es lo que ESTÁ HACIENDO ahora mismo. Escribe el LUGAR ridículo o comprometido donde ha hecho check-in para que su frase quede lamentable.",
+          "caption_placeholder": "Ej: 'en el portal de {PABLO_EX} a las 4:00'",
+          "caption_max_len": 70,
+          "render_fields": {
+            "user_name": "{PABLO} ({APODO})",
+            "activity_line": "{routed_answer}",
+            "location": "📍 {caption}",
+            "timestamp": "hace 2 min · {CIUDAD}",
+            "reactions": "😬 31 · 💀 19 · 🤡 12",
+            "top_comment": "{AMIGO}: tío, vete a casa"
+          },
+          "routed_answer_slot": "activity_line",
+          "dialup_gag": "Triangulando ubicación de {APODO}... GPS bloqueado... posición filtrada.",
+          "gene_twists": [
+            "en {VOMITO_LUGAR}, otra vez",
+            "en la puerta de {TRABAJO} que lo echó",
+            "esperando el vuelo a {CIUDAD_AUS} (no salía hasta dentro de 9 horas)"
+          ]
+        },
+        {
+          "id": "survive__template_crowdfund",
+          "name": "FinánciameYa — Página de micromecenazgo",
+          "platform_label": "FinánciameYa · Campaña en curso",
+          "tone": "campaña de crowdfunding cutre pidiendo dinero",
+          "caption_instruction": "Es una página de micromecenazgo pidiendo dinero. La respuesta de tu vecino es el OBJETIVO de la campaña (para qué pide pasta). Escribe el TÍTULO patético de la campaña para que parezca lo más triste y manipulable del mundo.",
+          "caption_placeholder": "Ej: 'Ayudad a {APODO} a pagar el billete que ya gastó'",
+          "caption_max_len": 90,
+          "render_fields": {
+            "campaign_title": "{caption}",
+            "goal_line": "Meta: {routed_answer}",
+            "raised": "Recaudado: 4 € de 8.000 €",
+            "backers": "2 mecenas (uno es su madre)",
+            "organizer": "Organiza: {PABLO}",
+            "urgency_tag": "🔥 ¡Quedan 2 días! 🔥"
+          },
+          "routed_answer_slot": "goal_line",
+          "dialup_gag": "Abriendo FinánciameYa... procesando donativos... 4 euros recibidos... gracias mamá.",
+          "gene_twists": [
+            "Salvemos a {APODO} de sí mismo",
+            "Un vuelo solo de ida para que vuelva con {PABLO_EX}... digo, para Australia",
+            "Cada euro acerca a {PABLO} a {CIUDAD_AUS} (y a nosotros la paz)"
+          ]
+        },
+        {
+          "id": "survive__template_photo",
+          "name": "Fotograma — Post de foto con pie",
+          "platform_label": "Fotograma · @{APODO}_oficial",
+          "tone": "post de foto donde el pie de foto delata la imagen",
+          "caption_instruction": "Es un post con FOTO (sale Pablo en plena gloria). La respuesta de tu vecino es el PIE DE FOTO presumido que ha escrito. Escribe lo que SE VE de verdad en la foto, debajo, para dejar en evidencia lo que presume.",
+          "caption_placeholder": "Ej: 'lo que se ve: él tirado en {VOMITO_LUGAR} a las 6 a.m.'",
+          "caption_max_len": 80,
+          "render_fields": {
+            "photo_slot": "IMG_PABLO_PEOR (placeholder: silueta de Pablo)",
+            "user_name": "@{APODO}_oficial",
+            "user_caption": "{routed_answer}",
+            "reality_caption": "Lo que se ve en realidad: {caption}",
+            "likes": "❤️ 3 me gusta (uno tuyo)",
+            "top_comment": "{AMIGO_2}: la foto no dice eso, {PABLO}"
+          },
+          "routed_answer_slot": "user_caption",
+          "dialup_gag": "Descargando imagen de @{APODO}_oficial... 14%... 38%... renderizando el desastre...",
+          "gene_twists": [
+            "lo que se ve: la camiseta del {EQUIPO} llena de manchas",
+            "lo que se ve: {DESPERTAR}",
+            "lo que se ve: él llorando con un kebab de {COMIDA_GUARRA}"
+          ]
+        }
+      ]
+    },
+    {
+      "_block": "voice_lines",
+      "note": "Guiones del MC clonado (drawl Y2K sarcástico) + el GAG ESTRELLA: la voz de Pablo clonado lee su propia respuesta. 'pablo_reads' es el slot que se rellena en runtime con el texto que Pablo escribió en la ronda 1.",
+      "voice_lines": [
+        {
+          "id": "vl_intro",
+          "slot": "intro",
+          "voice": "mc",
+          "text": "Bienvenidos a Sobrevive a Internet, donde tus propias palabras te van a clavar en la pared. Tú escribes algo inocente... y el de al lado lo convierte en una captura que va a circular para siempre. Suerte, gilipollas.",
+          "emotion": "Drawl Y2K sarcástico, lento, sonrisilla de quien ya sabe cómo acaba esto."
+        },
+        {
+          "id": "vl_write_phase",
+          "slot": "write",
+          "voice": "mc",
+          "text": "Responde con sinceridad. Cuanto más honesto seas ahora, más fácil se lo pones al cabrón que va a retorcerlo. Tú dale.",
+          "emotion": "Falsa amabilidad, como un comercial que te está timando."
+        },
+        {
+          "id": "vl_twist_phase",
+          "slot": "twist",
+          "voice": "mc",
+          "text": "Ahora coge la frase del vecino y húndela. Elige plataforma, escribe el contexto y que parezca que lo dijo en su peor momento. Sin piedad, hostia.",
+          "emotion": "Subiendo la energía, como un presentador de teletienda animando al público."
+        },
+        {
+          "id": "vl_dialup",
+          "slot": "dialup",
+          "voice": "mc",
+          "text": "Conectando... no cuelgues nadie el teléfono que se cae internet... ya casi... ya casi...",
+          "emotion": "Impaciente, imitando el ruido del módem, registro nostálgico de los 2000."
+        },
+        {
+          "id": "vl_reveal_generic",
+          "slot": "reveal",
+          "voice": "mc",
+          "text": "Y mira lo que ha aparecido publicado. Esto ya está en internet. Esto ya no se borra.",
+          "emotion": "Triunfal y cruel, saboreando cada palabra."
+        },
+        {
+          "id": "vl_pablo_reads_setup",
+          "slot": "reveal",
+          "voice": "mc",
+          "text": "Un momento. Esto lo dijo {PABLO}. Que lo lea él mismo, anda. Sube el volumen.",
+          "emotion": "Malicioso, montando el gag de autoincriminación de Pablo."
+        },
+        {
+          "id": "vl_pablo_reads",
+          "slot": "pablo_reads",
+          "voice": "pablo",
+          "text": "{{PABLO_ANSWER_RUNTIME}}",
+          "emotion": "GAG ESTRELLA: la voz clonada de Pablo lee SU PROPIA respuesta de la ronda 1, sin saber el contexto que le han montado. Delivery natural, convencido; el contexto falso de la pantalla hace el resto. Generar en castellano (Couso es gallego, deja la morriña/seseo si sale)."
+        },
+        {
+          "id": "vl_vote_phase",
+          "slot": "vote",
+          "voice": "mc",
+          "text": "Votad el que más os haya hecho reír. No el más justo. El más cruel. Que esto no es un juicio, es una fiesta de despedida.",
+          "emotion": "Cómplice, riéndose por lo bajo."
+        },
+        {
+          "id": "vl_best_burn",
+          "slot": "scoreboard",
+          "voice": "mc",
+          "text": "Y el mejor zasca de la ronda, ciento cincuenta puntos, se lo lleva quien ha dejado a Pablo a la altura del betún. Bravo, hijo de puta.",
+          "emotion": "Celebración exagerada, como un locutor anunciando un gol."
+        },
+        {
+          "id": "vl_pity_author",
+          "slot": "scoreboard",
+          "voice": "mc",
+          "text": "Y veinte puntos de pena para el que escribió la frase original. Sí, te han usado de munición. Bienvenido a internet.",
+          "emotion": "Condescendiente, dándole una palmadita irónica en la espalda."
+        },
+        {
+          "id": "vl_australia_callback",
+          "slot": "reveal",
+          "voice": "amigo",
+          "text": "Carallo, Pablo, y esto lo dices tú, que te vas a {CIUDAD_AUS} a {CURRO_AUS}. Allí también hay internet, ¿eh? Que lo sepas.",
+          "emotion": "Retranca gallega, deadpan, soltando la pulla como sin querer."
+        },
+        {
+          "id": "vl_ex_callback",
+          "slot": "reveal",
+          "voice": "amigo",
+          "text": "Madre mía. Si esto lo viera {PABLO_EX}, entendía perfectamente por qué duró lo que duró.",
+          "emotion": "Falso lamento, meneando la cabeza, semilla de callback para Bracketeering."
+        }
+      ]
+    },
+    {
+      "_block": "callback_seeds",
+      "note": "Frases plantadas para cosechar en Bracketeering / la ceremonia. El host marca cuáles 'landaron' (vote-win) y suben. Cada semilla apunta a un prompt callback_eligible y propone el formato de harvest.",
+      "callback_seeds": [
+        {
+          "id": "cb_australia_excuse",
+          "from_prompt": "stp_australia_motivo",
+          "harvest_format": "Bracketeering superlativo: 'La excusa MÁS creíble de por qué {PABLO} se va a {CIUDAD_AUS}'. Las respuestas votadas aquí entran como contendientes.",
+          "callback_eligible": true
+        },
+        {
+          "id": "cb_ex_reaction",
+          "from_prompt": "stp_mejor_cualidad_pareja",
+          "harvest_format": "Bracketeering: '¿Qué diría {PABLO_EX} si leyera esto?' — recoge el twist más votado sobre la cualidad-en-pareja de Pablo.",
+          "callback_eligible": true
+        },
+        {
+          "id": "cb_epitafio",
+          "from_prompt": "stp_frase_lapida",
+          "harvest_format": "Ceremonia: el epitafio más votado se lee en el envío a Australia como 'lo que pondríamos en su lápida de la {CIUDAD} si no vuelve en {TIEMPO_AUS}'.",
+          "callback_eligible": true
+        },
+        {
+          "id": "cb_eslogan",
+          "from_prompt": "stp_eslogan_yo",
+          "harvest_format": "Tee K.O.: el eslogan de vida más votado se sugiere como texto para la camiseta de despedida de Pablo.",
+          "callback_eligible": true
+        }
+      ]
+    }
+  ]
+}

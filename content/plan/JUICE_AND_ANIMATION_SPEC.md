@@ -1,4 +1,10 @@
-# Juice & Animation Spec — Pablo Couso Roast Pack (Godot 4.7)
+> ⚠️ **STACK SUPERSEDED (2026-06-24 PixiJS pivot).** Every Godot 4.7 API name below
+> (Camera2D, GPUParticles2D, AnimationPlayer, AudioStreamRandomizer, .tscn) is DEAD.
+> This doc is retained ONLY for its **feel design and the named juice CONSTANTS**, which
+> port verbatim. The PixiJS implementation is `docs/specs/TV_ENGINE_SPEC.md`; the locked
+> contract is `docs/CONTRACT.md`. Read the Godot→Pixi translation table in the TV spec.
+
+# Juice & Animation Spec — Pablo Couso Roast Pack (Godot 4.7 — DESIGN ONLY, APIs superseded)
 
 > Companion to [TECHNICAL_BUILD_PLAN.md](TECHNICAL_BUILD_PLAN.md). Consumed by the **Animation / Juice Engineer** role (build plan §9). This doc owns *feel* — every `AnimationPlayer` track, `create_tween()` call, `GPUParticles2D` burst, `Camera2D.offset` shake, shader-uniform animation, and `AudioStreamPlayer` sync that turns the TV from a quiz screen into a TV show.
 

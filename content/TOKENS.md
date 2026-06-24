@@ -37,8 +37,8 @@ Cada token es una etiqueta tipo `{TOKEN}` que aparece en los bancos de contenido
 | `{COMIDA_GUARRA}` | La combinación de comida asquerosa que se come. |
 | `{APP_MOVIL}` | La app en la que pierde la vida / la de citas que más usa. |
 | `{TACAÑO}` | Su movida más tacaña (cómo escaquea pagar). |
-| `{RAZON_AUSTRALIA}` | La razón REAL por la que se va a Australia. |
-| `{RAZON_FALSA_AUS}` | La razón que todos bromeamos (de qué/quién huye). |
+| `{RAZON_AUSTRALIA}` | La razón OFICIAL que Pablo cuenta (la versión que le dice a su madre / la excusa pública). ⚠️ Es la VERSIÓN OFICIAL, no la real. |
+| `{RAZON_FALSA_AUS}` | La razón REAL que todos sabemos (de qué/quién huye de verdad). ⚠️ Es la VERDAD del grupo, la que se contrapone a la oficial. |
 | `{CIUDAD_AUS}` | A qué ciudad de Australia se va. |
 | `{CURRO_AUS}` | Qué dice que va a hacer allí para currar. |
 | `{PLAN_AUS}` | Lo que todos apostamos que acabará haciendo allí. |

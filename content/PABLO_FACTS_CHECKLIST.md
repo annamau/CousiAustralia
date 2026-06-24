@@ -133,8 +133,8 @@ El corazón de la despedida. Necesitamos la realidad Y las coñas.
 
 | Token | Qué necesitamos | Rellena aquí |
 |---|---|---|
-| `{RAZON_AUSTRALIA}` | La razón REAL por la que se va a Australia | __________________________ |
-| `{RAZON_FALSA_AUS}` | La razón que TODOS sospechamos/bromeamos (huye de algo/alguien) | __________________________ |
+| `{RAZON_AUSTRALIA}` | La razón OFICIAL que Pablo cuenta (la excusa pública / lo que le dice a su madre). ⚠️ La VERSIÓN OFICIAL | __________________________ |
+| `{RAZON_FALSA_AUS}` | La razón REAL que TODOS sabemos (de qué/quién huye de verdad). ⚠️ La VERDAD del grupo | __________________________ |
 | `{CIUDAD_AUS}` | A qué ciudad de Australia se va exactamente | __________ |
 | `{CURRO_AUS}` | Qué dice que va a hacer allí para currar | __________ |
 | `{PLAN_AUS}` | Lo que TODOS apostamos que va a acabar haciendo allí de verdad | __________________________ |
