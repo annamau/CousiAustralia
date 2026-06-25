@@ -92,11 +92,13 @@ const hooks = {
     if (action === ACTION.SELECT_CHARACTER) {
       handleSelectCharacter(rm, player, payload);
       if (rm.room.phase === PHASE.LOBBY) safeLobby();
+      // refresh the per-game lobby TV so picked Pablos show on the roster live
+      else if (rm.room.phase === PHASE.GAME_LOBBY) gm.refreshGameLobby();
       return;
     }
     // VIP (first joiner) presses EMPEZAR in the per-game lobby to start round 1
     if (action === HOST.EMPEZAR) {
-      if (player.isPablo && rm.room.phase === PHASE.GAME_LOBBY) gm.empezar();
+      if (player.isPablo && rm.room.phase === PHASE.GAME_LOBBY) gm.empezar(player);
       return;
     }
     gm.onIntent(player, action, payload);

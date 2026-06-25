@@ -71,12 +71,27 @@ export class GameLobbyScene extends Scene {
     this._joinCard(d, gt);
     this._roster(d, gt);
 
-    // bottom: VIP-empezar prompt
+    // bottom: readiness prompt — either "need more players" or "VIP pulsa EMPEZAR"
     const vipName = (d.players || []).find((p) => p.id === d.vip)?.name || "el VIP";
-    const prompt = heading(`${vipName} pulsa EMPEZAR para arrancar`, { font: gt.display, size: 40, fill: gt.b, shadow: NEUTRAL.ink, shadowOffset: 3 });
+    const enough = d.enough !== false; // default true if server didn't say
+    const need = Math.max(0, (d.minPlayers || 3) - (d.connected ?? (d.players || []).length));
+    const msg = enough
+      ? `${vipName} pulsa EMPEZAR para arrancar`
+      : `Faltan ${need} ${need === 1 ? "jugador" : "jugadores"} — uníos con el QR`;
+    const prompt = heading(msg, { font: gt.display, size: 40, fill: enough ? gt.b : NEUTRAL.cream, shadow: NEUTRAL.ink, shadowOffset: 3 });
     prompt.pivot.set(prompt.width / 2, 0); prompt.x = DESIGN.w / 2; prompt.y = DESIGN.h - 90;
     this._content.addChild(prompt);
     this._prompt = prompt;
+    this._promptEnough = enough;
+    // if the VIP hit EMPEZAR too early, flash a red pill behind the prompt to explain
+    if (d.blocked) {
+      const flash = new Graphics();
+      flash.roundRect(-prompt.width / 2 - 30, -14, prompt.width + 60, 76, 18).fill({ color: hex("#e2654e"), alpha: 0 });
+      flash.x = prompt.x; flash.y = prompt.y;
+      this._content.addChildAt(flash, this._content.getChildIndex(prompt));
+      this.track(Tweens.to(flash, { alpha: 0.5 }, { duration: 0.12, ease: "power2.out" })
+        .then(() => this.track(Tweens.to(flash, { alpha: 0 }, { duration: 0.5, ease: "power2.in", onComplete: () => flash.destroy() }))));
+    }
   }
 
   _joinCard(d, gt) {

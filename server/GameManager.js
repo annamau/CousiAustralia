@@ -107,14 +107,8 @@ export class GameManager {
       if (sockEntry) errorTo(sockEntry, "not_now", "Juego desconocido.");
       return;
     }
-    const connected = room.connectedPlayers().length;
-    if (connected < (mod.minPlayers || LIMITS.MIN_PLAYERS)) {
-      if (sockEntry) errorTo(sockEntry, "min_players", `Este juego necesita al menos ${mod.minPlayers} jugadores.`);
-      return;
-    }
-
-    // → that game's OWN lobby (QR/join/character-select/intro). The VIP presses
-    // EMPEZAR to actually start. minPlayers is checked at EMPEZAR (people join here).
+    // → that game's OWN lobby (QR/join/character-select/intro). Players JOIN here, so
+    // we do NOT gate on minPlayers at pick time — the EMPEZAR gate enforces it.
     this._enterGameLobby(gameId);
   }
 
@@ -133,28 +127,45 @@ export class GameManager {
     this._pushGameLobby();
   }
 
-  /** TV payload for the per-game lobby (QR + roster + intro). */
-  async _pushGameLobby() {
+  /** TV payload for the per-game lobby (QR + roster + intro + start-readiness). */
+  async _pushGameLobby(extra = {}) {
     const gid = this._pendingGame;
+    const mod = registry.get(gid);
+    const minPlayers = (mod && mod.minPlayers) || LIMITS.MIN_PLAYERS;
+    const connected = this.rm.room.connectedPlayers().length;
     const { dataUrl, url } = await this.rm.room.qr().catch(() => ({}));
     toTV(this.rm, SCENE.GAME_LOBBY, {
       game: gid,
       qr: dataUrl, url, code: this.rm.room.code,
       players: this.rm.room.roster().players,
       vip: (this.rm.room.pablo() || {}).id || null,
+      minPlayers,
+      connected,
+      enough: connected >= minPlayers, // can the VIP start yet?
+      ...extra,
     });
   }
 
-  /** VIP (or host) starts round 1 from the per-game lobby. */
-  empezar(sockEntry) {
+  /** Re-push the per-game lobby TV (roster/readiness changed). */
+  refreshGameLobby(extra = {}) {
+    if (this.rm.room.phase === PHASE.GAME_LOBBY) this._pushGameLobby(extra);
+  }
+
+  /** VIP (or host) starts round 1 from the per-game lobby. `player` is the VIP (optional). */
+  empezar(player) {
     const room = this.rm.room;
     if (room.phase !== PHASE.GAME_LOBBY) return;
     const gameId = this._pendingGame;
     const mod = registry.get(gameId);
     if (!mod) return;
+    const minPlayers = mod.minPlayers || LIMITS.MIN_PLAYERS;
     const connected = room.connectedPlayers().length;
-    if (connected < (mod.minPlayers || LIMITS.MIN_PLAYERS)) {
-      if (sockEntry) errorTo(sockEntry, "min_players", `Este juego necesita al menos ${mod.minPlayers} jugadores.`);
+    if (connected < minPlayers) {
+      // not enough players: tell the VIP's phone AND flash the TV lobby (host feedback).
+      if (player && player.id) {
+        toPlayer(this.rm, player.id, S2C.ERROR, { code: "min_players", message: `Faltan jugadores: necesitáis ${minPlayers} (sois ${connected}).` });
+      }
+      this.refreshGameLobby({ blocked: true });
       return;
     }
     this._setPhase(PHASE.INTRO, gameId);
@@ -349,6 +360,12 @@ export class GameManager {
 
   /** Called from lifecycle hooks when a player joins / re-joins. */
   onPlayerJoin(player, isResume) {
+    // joining DURING a per-game lobby: give them the character picker + refresh the
+    // TV (roster + "enough players" readiness updates live as people arrive).
+    if (this.rm.room.phase === PHASE.GAME_LOBBY) {
+      if (!player.spectator) pushCharacterSelect(this.rm, player, { title: "Elige tu Pablo para este juego", inGameLobby: true });
+      this._pushGameLobby();
+    }
     if (!this._module || !this._ctx) return;
     try {
       this._module.onPlayerJoin?.(player, this._ctx);
@@ -357,6 +374,7 @@ export class GameManager {
 
   /** Called from lifecycle hooks when a player's grace expires. */
   onPlayerLeave(player) {
+    if (this.rm.room.phase === PHASE.GAME_LOBBY) this._pushGameLobby();
     if (!this._module || !this._ctx) return;
     try {
       this._module.onPlayerLeave?.(player, this._ctx);
@@ -365,6 +383,7 @@ export class GameManager {
 
   /** Called from lifecycle hooks on disconnect (grace started). */
   onPlayerDrop(player) {
+    if (this.rm.room.phase === PHASE.GAME_LOBBY) this._pushGameLobby();
     if (!this._module || !this._ctx) return;
     try {
       this._module.onPlayerLeave?.(player, this._ctx);
