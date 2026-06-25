@@ -7,8 +7,19 @@ import { Scene } from "../core/Scene.js";
 import { theme, hex, NEUTRAL } from "../../shared/theme.js";
 import { stickerCard, heading, label, playerPill } from "../core/ui.js";
 import { DinoSprite } from "../core/DinoSprite.js";
+import { THEMES } from "../../shared/theme.js";
 
 const T = theme("lobby");
+
+// the 6 games to showcase (intro the pack) — name + which theme world
+const SHOWCASE = [
+  { key: "fibbage", name: "Fibbage" },
+  { key: "split_the_room", name: "Split the Room" },
+  { key: "quixort", name: "Quixort" },
+  { key: "survive_the_internet", name: "Survive the Internet" },
+  { key: "bracketeering", name: "Bracketeering" },
+  { key: "tee_ko", name: "Tee K.O." },
+];
 
 export class LobbyScene extends Scene {
   constructor(ctx) {
@@ -19,6 +30,7 @@ export class LobbyScene extends Scene {
     this._wordmark();
     this._qrPanel();
     this._rosterPanel();
+    this._showcase();
   }
 
   async enter() {}
@@ -56,10 +68,10 @@ export class LobbyScene extends Scene {
 
   _qrPanel() {
     // cream sticker card on the right holding the QR + room code
-    const cardW = 460, cardH = 620;
+    const cardW = 420, cardH = 470;
     this.qrCard = stickerCard(cardW, cardH, { fill: NEUTRAL.paper, radius: 24 });
-    this.qrCard.x = DESIGN.w - cardW - 130;
-    this.qrCard.y = 300;
+    this.qrCard.x = DESIGN.w - cardW - 110;
+    this.qrCard.y = 268;
     this.root.addChild(this.qrCard);
 
     const scanLbl = label("ESCANEA PARA ENTRAR", { size: 30, fill: NEUTRAL.ink, font: "Lilita One" });
@@ -67,22 +79,22 @@ export class LobbyScene extends Scene {
     this.qrCard.addChild(scanLbl);
 
     this.qrHolder = new Container();
-    this.qrHolder.x = (cardW - 320) / 2; this.qrHolder.y = 92;
+    this.qrHolder.x = (cardW - 260) / 2; this.qrHolder.y = 80;
     this.qrCard.addChild(this.qrHolder);
 
-    const codeLbl = label("CÓDIGO", { size: 26, fill: hex(T.b) === undefined ? NEUTRAL.ink : "#9a6a3a" });
-    codeLbl.x = (cardW - codeLbl.width) / 2; codeLbl.y = 452;
+    const codeLbl = label("CÓDIGO", { size: 26, fill: "#9a6a3a" });
+    codeLbl.x = (cardW - codeLbl.width) / 2; codeLbl.y = 350;
     this.qrCard.addChild(codeLbl);
 
-    this.codeTxt = heading("----", { font: "Lilita One", size: 96, fill: T.b, shadow: NEUTRAL.ink, shadowOffset: 4, letterSpacing: 10 });
-    this.codeTxt.x = (cardW - this.codeTxt.width) / 2; this.codeTxt.y = 486;
+    this.codeTxt = heading("----", { font: "Lilita One", size: 88, fill: T.b, shadow: NEUTRAL.ink, shadowOffset: 4, letterSpacing: 10 });
+    this.codeTxt.x = (cardW - this.codeTxt.width) / 2; this.codeTxt.y = 382;
     this.qrCard.addChild(this.codeTxt);
   }
 
   _rosterPanel() {
-    const cardW = 980, cardH = 560;
+    const cardW = 1010, cardH = 470;
     this.rosterCard = stickerCard(cardW, cardH, { fill: T.surface, radius: 24 });
-    this.rosterCard.x = 130; this.rosterCard.y = 300;
+    this.rosterCard.x = 110; this.rosterCard.y = 268;
     this.root.addChild(this.rosterCard);
 
     this.rosterTitle = label("JUGADORES", { size: 38, fill: T.a, font: "Lilita One" });
@@ -98,13 +110,41 @@ export class LobbyScene extends Scene {
     this.rosterBox.addChild(this.emptyHint);
   }
 
+  _showcase() {
+    const stripY = 780;
+    const intro = label("6 JUEGOS · UNA NOCHE PARA DESTROZAR A PABLO", { size: 28, fill: NEUTRAL.cream2, font: "Lilita One" });
+    intro.x = (DESIGN.w - intro.width) / 2; intro.y = stripY - 44;
+    this.root.addChild(intro);
+
+    const n = SHOWCASE.length, cardW = 280, cardH = 200, gap = 16;
+    const totalW = n * cardW + (n - 1) * gap;
+    const ox = (DESIGN.w - totalW) / 2;
+    this._showCards = [];
+    SHOWCASE.forEach((g, i) => {
+      const gt = THEMES[g.key] || T;
+      const card = stickerCard(cardW, cardH, { fill: gt.bg, radius: 18, outlineW: 5 });
+      card.x = ox + i * (cardW + gap); card.y = stripY;
+      const nm = label(g.name, { size: 40, fill: gt.text, font: gt.display });
+      nm.style.wordWrap = true; nm.style.wordWrapWidth = cardW - 36; nm.style.align = "center";
+      nm.x = (cardW - Math.min(nm.width, cardW - 36)) / 2; nm.y = 36;
+      card.addChild(nm);
+      // a chunky accent bar in the game's accent
+      const bar = new Graphics();
+      bar.roundRect(28, cardH - 40, cardW - 56, 14, 7).fill({ color: hex(gt.a) });
+      card.addChild(bar);
+      card._baseY = stripY;
+      this.root.addChild(card);
+      this._showCards.push(card);
+    });
+  }
+
   async setQR(dataUrl) {
     if (!dataUrl) return;
     const tex = await Assets.load({ src: dataUrl, loadParser: "loadTextures" }).catch(() => null);
     if (!tex) return;
     if (this._qrSprite) this._qrSprite.destroy();
     this._qrSprite = new Sprite(tex);
-    this._qrSprite.width = 320; this._qrSprite.height = 320;
+    this._qrSprite.width = 260; this._qrSprite.height = 260;
     this.qrHolder.addChild(this._qrSprite);
   }
 
@@ -158,5 +198,14 @@ export class LobbyScene extends Scene {
     const s = 1 + Math.sin(this._t * 1.3) * 0.015;
     this.title.scale.set(s);
     if (this._dinos) for (const d of this._dinos) d.update(dt);
+    // rotating showcase highlight: one card bobs up at a time
+    if (this._showCards) {
+      const n = this._showCards.length;
+      const active = Math.floor(this._t / 1.4) % n;
+      this._showCards.forEach((c, i) => {
+        const target = (i === active) ? c._baseY - 18 : c._baseY;
+        c.y += (target - c.y) * Math.min(1, dt * 8);
+      });
+    }
   }
 }
