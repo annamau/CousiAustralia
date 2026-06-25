@@ -3,8 +3,8 @@
 import { GAME } from "../../src/shared/protocol.js";
 import fibbage from "./fibbage.js";
 import split_the_room from "./split_the_room.js";
+import quixort from "./quixort.js";
 
-// TODO P4: import quixort from "./quixort.js";
 // TODO P5: import survive_the_internet from "./survive_the_internet.js";
 // TODO P7: import bracketeering from "./bracketeering.js";
 // TODO P8: import tee_ko from "./tee_ko.js";
@@ -12,7 +12,7 @@ import split_the_room from "./split_the_room.js";
 export const registry = new Map([
   [GAME.FIBBAGE, fibbage],
   [GAME.SPLIT, split_the_room],
-  // [GAME.QUIXORT, quixort],
+  [GAME.QUIXORT, quixort],
   // [GAME.SURVIVE, survive_the_internet],
   // [GAME.BRACKET, bracketeering],
   // [GAME.TEEKO, tee_ko],

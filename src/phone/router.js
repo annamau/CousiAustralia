@@ -7,6 +7,7 @@ import { renderTextEntry } from "./screens/textEntry.js";
 import { renderVote } from "./screens/vote.js";
 import { renderVoteBinary } from "./screens/voteBinary.js";
 import { renderCharacterSelect } from "./screens/characterSelect.js";
+import { renderReorder } from "./screens/reorder.js";
 
 const SCREENS = {
   join: renderJoin,
@@ -17,6 +18,7 @@ const SCREENS = {
   text_entry: renderTextEntry,
   vote: renderVote,
   vote_binary: renderVoteBinary,
+  "quixort/reorder": renderReorder,
 };
 
 let _current = null;
