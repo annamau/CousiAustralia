@@ -1,0 +1,4 @@
+Dino character sprites by ArksDigital (https://arks.itch.io/dino-characters)
+Licensed CC-BY 4.0. Twitter: @ArksDigital
+4 sheets (doux/mort/tard/vita), 24 frames each, 24x24 px.
+Used recolored as the "many Pablos" avatars in Despedida de Pablo.

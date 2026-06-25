@@ -70,20 +70,51 @@ export class Room {
     return this.connectedPlayers().length < LIMITS.MAX_PLAYERS;
   }
 
-  /** Create + register a new player slot. Caller validates name/capacity first. */
+  /** Create + register a new player slot. Caller validates name/capacity first.
+   *  The FIRST player to ever join is the VIP Pablo. */
   addPlayer({ token, name }) {
     const p = new Player({ token, name, joinIndex: this._joinSeq++ });
     this.players.set(p.id, p);
+    if (p.joinIndex === 0) p.isPablo = true; // first joiner = VIP
     return p;
   }
 
   removePlayer(id) {
+    const wasVip = this.players.get(id)?.isPablo;
     this.players.delete(id);
+    // if the VIP left and others remain, promote the lowest joinIndex (still "first")
+    if (wasVip && this.players.size) {
+      const next = [...this.players.values()].sort((a, b) => a.joinIndex - b.joinIndex)[0];
+      if (next) next.isPablo = true;
+    }
   }
 
-  /** Host sets which joined player is Pablo (never name-match). Clears any prior. */
+  /** Override the VIP (host can re-assign on the TV). */
   setPablo(playerId) {
     for (const p of this.players.values()) p.isPablo = p.id === playerId;
+  }
+
+  /** Character ids currently taken by OTHER players (for no-dupes selection). */
+  takenCharacters(exceptPlayerId = null) {
+    const set = new Set();
+    for (const p of this.players.values()) {
+      if (p.id !== exceptPlayerId && p.character) set.add(p.character);
+    }
+    return set;
+  }
+
+  /** Try to assign a character to a player; rejects if taken by someone else. */
+  selectCharacter(playerId, characterId) {
+    const p = this.players.get(playerId);
+    if (!p) return { ok: false, reason: "no_player" };
+    if (this.takenCharacters(playerId).has(characterId)) return { ok: false, reason: "taken" };
+    p.character = characterId;
+    return { ok: true };
+  }
+
+  /** Clear everyone's character pick (called at the start of a per-game select). */
+  clearCharacters() {
+    for (const p of this.players.values()) p.character = null;
   }
 
   /** The public ROSTER projection (no secrets). */

@@ -1,5 +1,6 @@
 // A single connected (or in-grace) player slot. Owned by a Room.
 import { PLAYER_COLORS, LIMITS } from "../src/shared/protocol.js";
+import { characterById, characterColor } from "../src/shared/characters.js";
 
 let _seq = 0;
 
@@ -8,12 +9,13 @@ export class Player {
     this.id = `p${++_seq}`;
     this.token = token; // reconnect credential
     this.name = name;
-    this.joinIndex = joinIndex; // stable, drives color
+    this.joinIndex = joinIndex; // stable, drives default color + VIP order
     this.color = PLAYER_COLORS[joinIndex % PLAYER_COLORS.length];
     this.score = 0;
     this.coins = 0; // bracketeering prediction ledger
     this.connected = true;
-    this.isPablo = false;
+    this.isPablo = false; // VIP = first to join (set by Room)
+    this.character = null; // selected character id (the "Pablo-dino"); null until picked
     this.spectator = false; // late-join: active at next GAME_SELECT
     this.socketId = null; // current ws id, null while in grace
     this.graceTimer = null; // NodeJS timer holding the slot during a drop
@@ -21,17 +23,27 @@ export class Player {
     this.lastSeen = Date.now();
   }
 
+  /** Character-derived color when picked, else the join-order color. */
+  get displayColor() {
+    return this.character ? characterColor(this.character) : this.color;
+  }
+
   /** The roster shape broadcast to all clients (no secrets). */
   toRoster() {
+    const ch = this.character ? characterById(this.character) : null;
     return {
       id: this.id,
       name: this.name,
-      color: this.color,
+      color: this.displayColor,
       score: this.score,
       coins: this.coins,
       connected: this.connected,
       isPablo: this.isPablo,
       spectator: this.spectator,
+      character: this.character, // id, or null
+      characterName: ch ? ch.name : null,
+      sheet: ch ? ch.sheet : null,
+      tint: ch ? ch.tint : null,
     };
   }
 }

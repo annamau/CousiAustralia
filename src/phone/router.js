@@ -5,12 +5,14 @@ import { renderLobby } from "./screens/lobby.js";
 import { renderWaiting } from "./screens/waiting.js";
 import { renderTextEntry } from "./screens/textEntry.js";
 import { renderVote } from "./screens/vote.js";
+import { renderCharacterSelect } from "./screens/characterSelect.js";
 
 const SCREENS = {
   join: renderJoin,
   lobby: renderLobby,
   waiting: renderWaiting,
   wait: renderWaiting, // server SCREEN.WAIT → the waiting screen
+  character_select: renderCharacterSelect,
   text_entry: renderTextEntry,
   vote: renderVote,
 };

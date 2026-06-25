@@ -15,7 +15,8 @@ import { GameManager } from "./GameManager.js";
 import { startWS } from "./ws.js";
 import { loadContent } from "./content.js";
 import { toTV, broadcastRoster } from "./send.js";
-import { HOST, SCENE } from "../src/shared/protocol.js";
+import { pushCharacterSelect, handleSelectCharacter } from "./characterFlow.js";
+import { HOST, SCENE, ACTION, PHASE } from "../src/shared/protocol.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DIST = join(__dirname, "..", "dist");
@@ -60,7 +61,11 @@ const hooks = {
     if (rm.room.phase === "lobby") safeLobby();
   },
   onPlayerJoin: (player, isResume) => {
-    if (rm.room.phase === "lobby") safeLobby();
+    if (rm.room.phase === "lobby") {
+      safeLobby();
+      // in the lobby, a fresh (un-resumed, character-less) joiner picks a Pablo-dino
+      if (!isResume && !player.character) pushCharacterSelect(rm, player);
+    }
     gm.onPlayerJoin(player, isResume);
   },
   onPlayerLeave: (player) => {
@@ -83,6 +88,12 @@ const hooks = {
     gm.onHost(action, payload, sockEntry);
   },
   onIntent: (player, action, payload) => {
+    // platform-level: character selection is handled here, not by a game module
+    if (action === ACTION.SELECT_CHARACTER) {
+      handleSelectCharacter(rm, player, payload);
+      if (rm.room.phase === PHASE.LOBBY) safeLobby();
+      return;
+    }
     gm.onIntent(player, action, payload);
   },
 };

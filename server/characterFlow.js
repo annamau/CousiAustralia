@@ -1,0 +1,55 @@
+// Platform-level character selection: push the picker to a player, handle their
+// pick (no-dupes), and broadcast roster. Used on join and per-game. (Player model:
+// every player is a Pablo-dino; first joiner = VIP.)
+import { SCREEN, ACTION } from "../src/shared/protocol.js";
+import { CHARACTERS } from "../src/shared/characters.js";
+import { toPlayer, broadcastRoster } from "./send.js";
+
+/** Build the character_select prompt data for a given player (marks taken ones). */
+export function selectPromptData(room, player, { title = "Elige tu Pablo" } = {}) {
+  const taken = room.takenCharacters(player.id);
+  return {
+    title,
+    action: ACTION.SELECT_CHARACTER,
+    current: player.character,
+    isVip: player.isPablo,
+    characters: CHARACTERS.map((c) => ({
+      id: c.id, name: c.name, sheet: c.sheet, tint: c.tint,
+      taken: taken.has(c.id) && c.id !== player.character,
+    })),
+  };
+}
+
+/** Push the picker to one player (sets currentPrompt so RESUME restores it). */
+export function pushCharacterSelect(rm, player, opts) {
+  const data = selectPromptData(rm.room, player, opts);
+  player.currentPrompt = { screen: SCREEN.CHARACTER_SELECT, data };
+  toPlayer(rm, player.id, "s2c/prompt", { screen: SCREEN.CHARACTER_SELECT, data });
+}
+
+/** Re-push the picker to EVERYONE (e.g. after a pick changes who's taken). */
+export function refreshAllSelects(rm) {
+  for (const p of rm.room.allPlayers()) {
+    if (p.connected && p.currentPrompt?.screen === SCREEN.CHARACTER_SELECT) {
+      pushCharacterSelect(rm, p);
+    }
+  }
+}
+
+/** Handle a select_character intent. Returns true if handled (consumed). */
+export function handleSelectCharacter(rm, player, payload) {
+  const id = payload?.characterId;
+  if (!id) return true;
+  const res = rm.room.selectCharacter(player.id, id);
+  if (res.ok) {
+    // confirm to the picker (updated taken set) + refresh others so the taken
+    // character greys out live + update the roster (TV avatars).
+    pushCharacterSelect(rm, player, { title: "¡Listo! Espera al resto." });
+    refreshAllSelects(rm);
+    broadcastRoster(rm);
+  } else if (res.reason === "taken") {
+    // someone grabbed it first — re-push so they pick another
+    pushCharacterSelect(rm, player, { title: "¡Ese ya está cogido! Elige otro." });
+  }
+  return true;
+}

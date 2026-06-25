@@ -6,6 +6,7 @@ import { DESIGN } from "../core/App.js";
 import { Scene } from "../core/Scene.js";
 import { theme, hex, NEUTRAL } from "../../shared/theme.js";
 import { stickerCard, heading, label, playerPill } from "../core/ui.js";
+import { DinoSprite } from "../core/DinoSprite.js";
 
 const T = theme("lobby");
 
@@ -115,25 +116,47 @@ export class LobbyScene extends Scene {
 
   setRoster(players) {
     this.rosterBox.removeChildren().forEach((c) => c.destroy());
+    this._dinos = [];
     const list = players || [];
     if (list.length === 0) {
       this.emptyHint = label("Esperando jugadores…", { size: 32, fill: NEUTRAL.cream2, weight: "400" });
       this.rosterBox.addChild(this.emptyHint);
       return;
     }
-    const colW = 460, rowH = 84;
+    // a card per player: animated dino on top, name pill under. 4 per row.
+    const cols = 4, cellW = 220, cellH = 240, gx = 16, gy = 12;
     list.forEach((p, i) => {
-      const pill = playerPill(p.name, p.color, { connected: p.connected, isPablo: p.isPablo });
-      pill.x = (i % 2) * colW;
-      pill.y = Math.floor(i / 2) * rowH;
-      this.rosterBox.addChild(pill);
+      const col = i % cols, row = Math.floor(i / cols);
+      const cell = new Container();
+      cell.x = col * (cellW + gx); cell.y = row * (cellH + gy);
+      // platform under the dino
+      const plat = new Graphics();
+      plat.ellipse(cellW / 2, 150, 56, 16).fill({ color: hex(NEUTRAL.ink), alpha: 0.3 });
+      cell.addChild(plat);
+      // the dino (greyed if disconnected, or still picking)
+      if (p.sheet) {
+        const dino = new DinoSprite(p.sheet, p.tint || "#ffffff", 5);
+        dino.x = cellW / 2; dino.y = 152;
+        if (!p.connected) dino.alpha = 0.4;
+        cell.addChild(dino);
+        this._dinos.push(dino);
+      } else {
+        // not yet picked a character — a "?" placeholder
+        const q = heading("?", { font: "Lilita One", size: 80, fill: T.c, shadow: NEUTRAL.ink, shadowOffset: 3 });
+        q.x = cellW / 2 - q.width / 2; q.y = 70; cell.addChild(q);
+      }
+      // name pill
+      const pill = playerPill((p.isPablo ? "★ " : "") + p.name, p.color, { connected: p.connected });
+      pill.x = (cellW - pill._w) / 2; pill.y = 170;
+      cell.addChild(pill);
+      this.rosterBox.addChild(cell);
     });
   }
 
   update(dt) {
     this._t += dt;
-    // gentle breathing on the wordmark — never-static, no glow
     const s = 1 + Math.sin(this._t * 1.3) * 0.015;
     this.title.scale.set(s);
+    if (this._dinos) for (const d of this._dinos) d.update(dt);
   }
 }

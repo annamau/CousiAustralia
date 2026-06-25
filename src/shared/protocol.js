@@ -112,6 +112,7 @@ export function parse(raw) {
 /** C2S.INTENT actions — what a PHONE asks the server to do during a game. */
 export const ACTION = Object.freeze({
   // platform-shared
+  SELECT_CHARACTER: "select_character", // {characterId}  pick a Pablo-dino (join + per-game)
   SUBMIT_TEXT: "submit_text", // {text}            generic free-text answer/lie/slogan
   VOTE: "vote", // {choice}          generic single-choice vote (id or "SI"/"NO")
   READY: "ready", // {}              "I've read it / continue"
@@ -128,6 +129,7 @@ export const ACTION = Object.freeze({
 /** S2C.PROMPT screens — the phone-side template the addressed player renders. */
 export const SCREEN = Object.freeze({
   // platform-shared
+  CHARACTER_SELECT: "character_select", // {characters:[{id,name,sheet,tint,taken}], current, action, title}
   WAIT: "wait", // {message}         "esperando al resto…"
   TEXT_ENTRY: "text_entry", // {prompt, placeholder, maxLen, seconds}
   VOTE: "vote", // {prompt, options:[{id,label}], seconds}
