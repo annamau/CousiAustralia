@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Despedida de Pablo — TV</title>
+    <style>
+      html, body { margin: 0; padding: 0; height: 100%; background: #0a0a0f; overflow: hidden; }
+      #stage { width: 100vw; height: 100vh; }
+      #stage canvas { display: block; }
+      /* fullscreen hint, hidden once fullscreen */
+      #fshint {
+        position: fixed; bottom: 16px; right: 20px; z-index: 10;
+        font: 600 14px/1.2 ui-sans-serif, system-ui, sans-serif;
+        color: #00FFCC; background: rgba(0,0,0,.55); padding: 8px 12px;
+        border-radius: 8px; pointer-events: none; opacity: .85;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <div id="fshint">Pulsa <b>F</b> para pantalla completa</div>
+    <script type="module" src="/src/tv/main.js"></script>
+  </body>
+</html>

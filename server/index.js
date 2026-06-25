@@ -1,0 +1,92 @@
+// Entry: HTTP static (dist/) + ws bootstrap + LAN-IP autodetect + host banner.
+// One room per process. (SERVER_PHONE_SPEC §1)
+//
+// P0 scope: lobby works end-to-end (TV shows QR+roster, phones join/reconnect, host
+// sets Pablo). The GameManager + game modules land in P2+. Host actions beyond the
+// lobby are accepted but a no-op until then.
+import { createServer } from "node:http";
+import os from "node:os";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+
+import { serveStatic } from "./http.js";
+import { RoomManager } from "./RoomManager.js";
+import { startWS } from "./ws.js";
+import { loadContent } from "./content.js";
+import { toTV, broadcastRoster } from "./send.js";
+import { HOST, SCENE } from "../src/shared/protocol.js";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const DIST = join(__dirname, "..", "dist");
+const PORT = Number(process.env.PORT) || 8080;
+
+function lanIP() {
+  const ifaces = os.networkInterfaces();
+  const candidates = [];
+  for (const name of Object.keys(ifaces)) {
+    for (const ni of ifaces[name] || []) {
+      if (ni.family !== "IPv4" || ni.internal) continue;
+      candidates.push(ni.address);
+    }
+  }
+  const isPrivate = (a) =>
+    /^192\.168\./.test(a) || /^10\./.test(a) || /^172\.(1[6-9]|2\d|3[01])\./.test(a);
+  return candidates.find(isPrivate) || candidates[0] || "127.0.0.1";
+}
+
+const IP = process.env.HOST_IP || lanIP();
+
+loadContent(); // banks + token_values (absent → drafts read literal)
+
+const rm = new RoomManager({ ip: IP, port: PORT });
+
+// Push the lobby scene to the TV (QR + roster). Used on TV connect + roster changes.
+async function pushLobby() {
+  const { dataUrl, url } = await rm.room.qr();
+  toTV(rm, SCENE.LOBBY, {
+    qr: dataUrl,
+    url,
+    code: rm.room.code,
+    players: rm.room.roster().players,
+  });
+}
+
+const safeLobby = () => pushLobby().catch((e) => console.error("pushLobby failed:", e));
+const hooks = {
+  onTvConnected: () => { safeLobby(); },
+  onPlayerJoin: () => { safeLobby(); },
+  onPlayerLeave: () => { safeLobby(); },
+  onPlayerDrop: () => { safeLobby(); },
+  onHost: (action, payload) => {
+    if (action === HOST.SET_PABLO && payload.playerId) {
+      rm.room.setPablo(payload.playerId);
+      broadcastRoster(rm);
+      safeLobby();
+    }
+    // start_game / pick_game / etc. — wired in P2 (GameManager). No-op for now.
+  },
+  // onIntent: wired in P2 (no game running in P0)
+};
+
+const server = createServer(async (req, res) => {
+  if (req.method !== "GET") { res.writeHead(405); res.end("method not allowed"); return; }
+  try {
+    await serveStatic(req, res, DIST);
+  } catch (e) {
+    res.writeHead(500); res.end("server error");
+  }
+});
+
+startWS(server, rm, hooks);
+
+server.listen(PORT, () => {
+  const line = "─".repeat(46);
+  console.log(`\n${line}`);
+  console.log("  🎉  DESPEDIDA DE PABLO — servidor en marcha");
+  console.log(line);
+  console.log(`  📺  TV (anfitrión):  http://${IP}:${PORT}/tv`);
+  console.log(`  📱  Móviles:         http://${IP}:${PORT}`);
+  console.log(`  🔑  Código de sala:  ${rm.room.code}`);
+  console.log(`  🔗  QR/join URL:     ${rm.room.joinUrl}`);
+  console.log(`${line}\n`);
+});

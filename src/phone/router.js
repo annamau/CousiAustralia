@@ -1,0 +1,35 @@
+// Screen router (SERVER_PHONE_SPEC §8.1): a flat map screen → render(container,data,net).
+// Exactly one screen mounted at a time (one task per screen).
+import { renderJoin } from "./screens/join.js";
+import { renderLobby } from "./screens/lobby.js";
+import { renderWaiting } from "./screens/waiting.js";
+
+const SCREENS = {
+  join: renderJoin,
+  lobby: renderLobby,
+  waiting: renderWaiting,
+};
+
+let _current = null;
+
+export function mount(screen, data, net) {
+  const app = document.getElementById("app");
+  const fn = SCREENS[screen] || SCREENS.waiting;
+  if (_current === screen && (screen === "join")) {
+    // re-mounting join (e.g. on error) is fine; otherwise avoid needless churn
+  }
+  app.innerHTML = "";
+  _current = screen;
+  fn(app, data || {}, net);
+}
+
+export function currentScreen() { return _current; }
+
+export function showToast(message) {
+  const el = document.getElementById("toast");
+  if (!el) return;
+  el.textContent = message;
+  el.classList.remove("hidden");
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.add("hidden"), 3200);
+}
