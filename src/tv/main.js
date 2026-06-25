@@ -9,7 +9,6 @@ import { Particles } from "./core/Particles.js";
 import { SceneManager } from "./core/SceneManager.js";
 import { AudioManager } from "./audio/AudioManager.js";
 import { LobbyScene } from "./scenes/LobbyScene.js";
-import { GameSelectScene } from "./scenes/GameSelectScene.js";
 import { FibbageScene } from "./scenes/FibbageScene.js";
 import { SplitScene } from "./scenes/SplitScene.js";
 import { ScoreboardScene } from "./scenes/ScoreboardScene.js";
@@ -40,8 +39,9 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
 
   const sm = new SceneManager(ctx);
   // ctx.send lets scenes (GameSelect tiles) issue host actions; set after net connects
+  // the board IS both the initial lobby AND the between-games selection
   sm.register(SCENE.LOBBY, (c) => new LobbyScene(c));
-  sm.register(SCENE.GAME_SELECT, (c) => new GameSelectScene(c));
+  sm.register(SCENE.GAME_SELECT, (c) => new LobbyScene(c));
   sm.register(SCENE.FIBBAGE, (c) => new FibbageScene(c));
   sm.register(SCENE.SPLIT, (c) => new SplitScene(c));
   sm.register(SCENE.SCOREBOARD, (c) => new ScoreboardScene(c));

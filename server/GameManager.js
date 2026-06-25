@@ -88,9 +88,15 @@ export class GameManager {
     this._startTick();
   }
 
-  /** Host: pick a game (GAME_SELECT → INTRO → GAME). */
+  /** Host: pick a game (LOBBY/GAME_SELECT → INTRO → GAME). The board IS the selection
+   *  screen now, so picking from the LOBBY auto-starts the night. */
   pickGame(gameId, sockEntry) {
     const room = this.rm.room;
+    if (room.phase === PHASE.LOBBY) {
+      // board → starting a game directly; move into selection then continue
+      this._setPhase(PHASE.GAME_SELECT);
+      this._startTick(); // guarded against double-start internally
+    }
     if (room.phase !== PHASE.GAME_SELECT) {
       if (sockEntry) errorTo(sockEntry, "not_now", "No se puede elegir juego ahora.");
       return;
