@@ -5,6 +5,7 @@ import { renderLobby } from "./screens/lobby.js";
 import { renderWaiting } from "./screens/waiting.js";
 import { renderTextEntry } from "./screens/textEntry.js";
 import { renderVote } from "./screens/vote.js";
+import { renderVoteBinary } from "./screens/voteBinary.js";
 import { renderCharacterSelect } from "./screens/characterSelect.js";
 
 const SCREENS = {
@@ -15,6 +16,7 @@ const SCREENS = {
   character_select: renderCharacterSelect,
   text_entry: renderTextEntry,
   vote: renderVote,
+  vote_binary: renderVoteBinary,
 };
 
 let _current = null;

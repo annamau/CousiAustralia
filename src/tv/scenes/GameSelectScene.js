@@ -11,7 +11,7 @@ const T = theme("lobby");
 
 const GAMES = [
   { id: GAME.FIBBAGE, name: "Fibbage", ready: true },
-  { id: GAME.SPLIT, name: "Split the Room", ready: false },
+  { id: GAME.SPLIT, name: "Split the Room", ready: true },
   { id: GAME.QUIXORT, name: "Quixort", ready: false },
   { id: GAME.SURVIVE, name: "Survive the Internet", ready: false },
   { id: GAME.BRACKET, name: "Bracketeering", ready: false },

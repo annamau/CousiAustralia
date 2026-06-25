@@ -11,6 +11,7 @@ import { AudioManager } from "./audio/AudioManager.js";
 import { LobbyScene } from "./scenes/LobbyScene.js";
 import { GameSelectScene } from "./scenes/GameSelectScene.js";
 import { FibbageScene } from "./scenes/FibbageScene.js";
+import { SplitScene } from "./scenes/SplitScene.js";
 import { ScoreboardScene } from "./scenes/ScoreboardScene.js";
 import { PortalScene } from "./scenes/PortalScene.js";
 import { FibbageMockScene } from "./scenes/FibbageMockScene.js";
@@ -42,6 +43,7 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
   sm.register(SCENE.LOBBY, (c) => new LobbyScene(c));
   sm.register(SCENE.GAME_SELECT, (c) => new GameSelectScene(c));
   sm.register(SCENE.FIBBAGE, (c) => new FibbageScene(c));
+  sm.register(SCENE.SPLIT, (c) => new SplitScene(c));
   sm.register(SCENE.SCOREBOARD, (c) => new ScoreboardScene(c));
   sm.register(SCENE.PORTAL, (c) => new PortalScene(c));
 
@@ -100,6 +102,7 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
   window.addEventListener("keydown", (e) => {
     if (e.key === "s" || e.key === "S") ctx.send(HOST.START_GAME, {});
     else if (e.key === "1") ctx.send(HOST.PICK_GAME, { game: GAME.FIBBAGE });
+    else if (e.key === "2") ctx.send(HOST.PICK_GAME, { game: GAME.SPLIT });
     else if (e.key === "n" || e.key === "N") ctx.send(HOST.NEXT, {});
     else if (e.key === "Escape") ctx.send(HOST.SKIP, {});
   });
