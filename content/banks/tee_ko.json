@@ -4,15 +4,42 @@
   "nsfw": true,
   "description": "Banco de contenido para Tee K.O. (la final del CORAZÓN). Casi todo el contenido lo crean los jugadores en directo: dibujan en el lienzo del móvil + escriben eslóganes -> se barajan y se reparten -> cada uno monta una camiseta con el ARTE y los ESLÓGANES de OTROS -> votación de gauntlet. Lo único autorado es el banco de 'dame una idea': sugerencias en español para destrabar a quien se queda en blanco (ideas para dibujar + frases para eslóganes), más el microcopy de las fases del móvil/TV y las semillas de callback para la ceremonia de despedida. Todo pica a Pablo Couso con cariño. 18+.",
   "tokens_used": [
-    "{PABLO}", "{APODO}", "{APODO_2}", "{CIUDAD}", "{EQUIPO}",
-    "{PABLO_EX}", "{PABLO_EX_2}", "{LIGUE_RANDOM}", "{CITA_DESASTRE}",
-    "{TRABAJO}", "{TRABAJO_SOÑADO}", "{BORRACHERA}", "{VOMITO_LUGAR}",
-    "{DESPERTAR}", "{DECISION_TONTA}", "{COMPRA_ABSURDA}", "{TATUAJE}",
-    "{MOMENTO_CRINGE}", "{MENTIRA}", "{VICIO}", "{MANIA}", "{COMIDA_GUARRA}",
-    "{APP_MOVIL}", "{TACAÑO}", "{RAZON_AUSTRALIA}", "{RAZON_FALSA_AUS}",
-    "{CIUDAD_AUS}", "{CURRO_AUS}", "{PLAN_AUS}", "{TIEMPO_AUS}",
-    "{FRASE_PABLO}", "{FRASE_PABLO_2}", "{FRASE_LIGAR}",
-    "{AMIGO}", "{AMIGO_PAGANO}", "{AMIGO_MALA_INFLUENCIA}"
+    "{PABLO}",
+    "{APODO}",
+    "{APODO_2}",
+    "{CIUDAD}",
+    "{EQUIPO}",
+    "{PABLO_EX}",
+    "{PABLO_EX_2}",
+    "{LIGUE_RANDOM}",
+    "{CITA_DESASTRE}",
+    "{TRABAJO}",
+    "{TRABAJO_SOÑADO}",
+    "{BORRACHERA}",
+    "{VOMITO_LUGAR}",
+    "{DESPERTAR}",
+    "{DECISION_TONTA}",
+    "{COMPRA_ABSURDA}",
+    "{TATUAJE}",
+    "{MOMENTO_CRINGE}",
+    "{MENTIRA}",
+    "{VICIO}",
+    "{MANIA}",
+    "{COMIDA_GUARRA}",
+    "{APP_MOVIL}",
+    "{TACAÑO}",
+    "{RAZON_AUSTRALIA}",
+    "{RAZON_FALSA_AUS}",
+    "{CIUDAD_AUS}",
+    "{CURRO_AUS}",
+    "{PLAN_AUS}",
+    "{TIEMPO_AUS}",
+    "{FRASE_PABLO}",
+    "{FRASE_PABLO_2}",
+    "{FRASE_LIGAR}",
+    "{AMIGO}",
+    "{AMIGO_PAGANO}",
+    "{AMIGO_MALA_INFLUENCIA}"
   ],
   "_schema": {
     "_note": "items[] es heterogéneo: cada objeto tiene un 'kind' que dice de qué tipo es. El ContentLoader filtra por 'kind' y expande los {TOKEN}. Los {{BLANK}} aquí no se usan (en Tee K.O. el jugador escribe TODO en directo en el móvil); las sugerencias son texto fijo con tokens del partner.",
@@ -44,134 +71,1246 @@
     "note": "Tier de roast = HEART PEAK. Hard cutoff ~18 min; al pasarse -> muerte súbita de votos. La camiseta ganadora se congela y pasa a la ceremonia (souvenir + captura al chat del grupo)."
   },
   "items": [
-    { "id": "draw_001", "kind": "draw_idea", "text": "Dibuja a {PABLO} subiéndose a un avión cutre rumbo a {CIUDAD_AUS} con una sola maleta y cara de no saber lo que ha hecho.", "tier": "warm", "tags": ["australia", "viaje"] },
-    { "id": "draw_002", "kind": "draw_idea", "text": "Dibuja a {PABLO} surfeando fatal mientras un canguro le mira con pena desde la orilla.", "tier": "warm", "tags": ["australia", "surf", "canguro"] },
-    { "id": "draw_003", "kind": "draw_idea", "text": "Dibuja a un canguro robándole la cartera a {PABLO} (por una vez paga otro por él).", "tier": "warm", "tags": ["australia", "canguro", "tacaño"] },
-    { "id": "draw_004", "kind": "draw_idea", "text": "Dibuja a {PABLO} en {CIUDAD_AUS} intentando que le entiendan el acento y a todo el mundo flipando.", "tier": "warm", "tags": ["australia", "acento"] },
-    { "id": "draw_005", "kind": "draw_idea", "text": "Dibuja a {PABLO} de {CURRO_AUS} en Australia... y que se note que dura tres días.", "tier": "personal", "tags": ["australia", "curro"] },
-    { "id": "draw_006", "kind": "draw_idea", "text": "Dibuja a {PABLO} volviendo de Australia en {TIEMPO_AUS}, derrotado, con una camiseta de canguro y la maleta vacía.", "tier": "personal", "tags": ["australia", "vuelta"] },
-    { "id": "draw_007", "kind": "draw_idea", "text": "Dibuja el momento exacto en que {PABLO} descubre que en Australia TODO intenta matarte menos sus problemas, que se los lleva.", "tier": "personal", "tags": ["australia"] },
-    { "id": "draw_008", "kind": "draw_idea", "text": "Dibuja a {PABLO} huyendo de {RAZON_FALSA_AUS} y fingiendo que se va 'por la aventura'.", "tier": "peak", "tags": ["australia", "huida"] },
-    { "id": "draw_009", "kind": "draw_idea", "text": "Dibuja a {PABLO} abrazado a un canguro como si fuera la única relación estable de su vida.", "tier": "personal", "tags": ["australia", "canguro", "exes"] },
-    { "id": "draw_010", "kind": "draw_idea", "text": "Dibuja el retrato oficial de '{APODO}', leyenda viva, antes de irse al fin del mundo.", "tier": "warm", "tags": ["apodo", "retrato"] },
-    { "id": "draw_011", "kind": "draw_idea", "text": "Dibuja a {PABLO} potando épicamente en {VOMITO_LUGAR}. Que se vea el arte.", "tier": "peak", "tags": ["borrachera", "vomito"] },
-    { "id": "draw_012", "kind": "draw_idea", "text": "Dibuja a {PABLO} la mañana después de {BORRACHERA}, despertándose en {DESPERTAR}.", "tier": "peak", "tags": ["borrachera", "despertar"] },
-    { "id": "draw_013", "kind": "draw_idea", "text": "Dibuja a {PABLO} soltando su frase de ligar de manual: '{FRASE_LIGAR}'. Que se vea cómo le sale el tiro por la culata.", "tier": "peak", "tags": ["ligar", "frase"] },
-    { "id": "draw_014", "kind": "draw_idea", "text": "Dibuja a {PABLO} comiéndose su combo asqueroso favorito: {COMIDA_GUARRA}.", "tier": "personal", "tags": ["comida", "guarro"] },
-    { "id": "draw_015", "kind": "draw_idea", "text": "Dibuja a {PABLO} pegado al móvil dándole a {APP_MOVIL} en vez de hacer su vida.", "tier": "personal", "tags": ["vicio", "movil"] },
-    { "id": "draw_016", "kind": "draw_idea", "text": "Dibuja la escena de cómo {PABLO} se escaquea SIEMPRE de pagar: {TACAÑO}.", "tier": "personal", "tags": ["tacaño"] },
-    { "id": "draw_017", "kind": "draw_idea", "text": "Dibuja a {PABLO} estrenando su {COMPRA_ABSURDA}, la compra más inútil de su vida.", "tier": "personal", "tags": ["compra", "absurdo"] },
-    { "id": "draw_018", "kind": "draw_idea", "text": "Dibuja con todo lujo de detalle el {TATUAJE} de {PABLO}. Sin piedad.", "tier": "peak", "tags": ["tatuaje", "cringe"] },
-    { "id": "draw_019", "kind": "draw_idea", "text": "Dibuja el momento {MOMENTO_CRINGE} de {PABLO}. El que todos fingimos olvidar.", "tier": "peak", "tags": ["cringe"] },
-    { "id": "draw_020", "kind": "draw_idea", "text": "Dibuja a {PABLO} jurando que {MENTIRA}, con cara de que se lo cree él solo.", "tier": "personal", "tags": ["mentira", "trola"] },
-    { "id": "draw_021", "kind": "draw_idea", "text": "Dibuja a {PABLO} montando su {TRABAJO_SOÑADO}, ese curro que lleva años prometiendo y nunca llega.", "tier": "personal", "tags": ["trabajo", "fracaso"] },
-    { "id": "draw_022", "kind": "draw_idea", "text": "Dibuja el último día de {PABLO} en {TRABAJO}: que se note si lo echaron o salió corriendo.", "tier": "personal", "tags": ["trabajo"] },
-    { "id": "draw_023", "kind": "draw_idea", "text": "Dibuja la peor cita de {PABLO}: {CITA_DESASTRE}.", "tier": "peak", "tags": ["citas", "desastre"] },
-    { "id": "draw_024", "kind": "draw_idea", "text": "Dibuja a {PABLO} y {LIGUE_RANDOM} en la noche que se hizo leyenda en el grupo.", "tier": "peak", "tags": ["ligue", "leyenda"] },
-    { "id": "draw_025", "kind": "draw_idea", "text": "Dibuja a {PABLO} con su manía rarísima: {MANIA}. Como si fuera un superpoder.", "tier": "warm", "tags": ["mania"] },
-    { "id": "draw_026", "kind": "draw_idea", "text": "Dibuja a {PABLO} entregado a su vicio número uno: {VICIO}.", "tier": "personal", "tags": ["vicio"] },
-    { "id": "draw_027", "kind": "draw_idea", "text": "Dibuja a {AMIGO_MALA_INFLUENCIA} liando a {PABLO} para una más, justo antes de que todo se vaya a la mierda.", "tier": "personal", "tags": ["amigos", "lio"] },
-    { "id": "draw_028", "kind": "draw_idea", "text": "Dibuja a {AMIGO_PAGANO} pagando la cuenta otra vez mientras {PABLO} mira al techo silbando.", "tier": "warm", "tags": ["amigos", "tacaño"] },
-    { "id": "draw_029", "kind": "draw_idea", "text": "Dibuja la camiseta del {EQUIPO} de {PABLO} ardiendo. Sin contexto. Lo entenderá.", "tier": "warm", "tags": ["futbol", "equipo"] },
-    { "id": "draw_030", "kind": "draw_idea", "text": "Dibuja a {PABLO} como un héroe de anime cargando un ataque definitivo... que es soltar '{FRASE_PABLO}'.", "tier": "warm", "tags": ["anime", "frase"] },
-    { "id": "draw_031", "kind": "draw_idea", "text": "Dibuja el escudo de armas de la familia '{APODO_2}': un canguro, una birra y una excusa.", "tier": "warm", "tags": ["apodo", "escudo"] },
-    { "id": "draw_032", "kind": "draw_idea", "text": "Dibuja a {PABLO} llorando de morriña a la semana de llegar a {CIUDAD_AUS}, buscando un bar de {CIUDAD} en Google Maps.", "tier": "personal", "tags": ["australia", "morriña"] },
-    { "id": "draw_033", "kind": "draw_idea", "text": "Dibuja a {PABLO} explicándole muy serio a un canguro la razón real por la que se fue: {RAZON_AUSTRALIA}.", "tier": "warm", "tags": ["australia", "canguro"] },
-    { "id": "draw_034", "kind": "draw_idea", "text": "Dibuja la estatua que le pondremos a {PABLO} en {CIUDAD} cuando se vaya: él, una birra y un kebab.", "tier": "warm", "tags": ["ciudad", "estatua"] },
-    { "id": "draw_035", "kind": "draw_idea", "text": "Dibuja a {PABLO} mirando un tiburón a los ojos y el tiburón apartando la mirada el primero.", "tier": "warm", "tags": ["australia", "tiburon"] },
-    { "id": "draw_036", "kind": "draw_idea", "text": "Dibuja lo que {PABLO} cree que va a hacer en Australia VS lo que va a acabar haciendo: {PLAN_AUS}.", "tier": "personal", "tags": ["australia", "expectativa"] },
-    { "id": "draw_037", "kind": "draw_idea", "text": "Dibuja a {PABLO} guarro perdido: lo que tú quieras, pero que dé vergüenza enseñárselo a su madre.", "tier": "peak", "tags": ["guarro", "libre"] },
-    { "id": "draw_038", "kind": "draw_idea", "text": "Dibuja a {PABLO} dentro de 10 años en Australia: gorra cutre, chanclas con calcetín y acento que no es de ningún sitio.", "tier": "warm", "tags": ["australia", "futuro"] },
-    { "id": "draw_039", "kind": "draw_idea", "text": "Dibuja el carnet oficial de '{PABLO}, ciudadano honorario de Australia', con su peor foto.", "tier": "warm", "tags": ["australia", "carnet"] },
-    { "id": "draw_040", "kind": "draw_idea", "text": "Dibuja lo primero que se te pase por la cabeza al oír '{PABLO}'. No lo pienses. Eso. Dibújalo.", "tier": "warm", "tags": ["libre"] },
-
-    { "id": "slog_001", "kind": "slogan_idea", "text": "{APODO} se va a Australia y solo nos deja deudas", "tier": "warm", "tags": ["australia", "apodo"] },
-    { "id": "slog_002", "kind": "slogan_idea", "text": "Hecho en {CIUDAD}, devuelto por Australia", "tier": "warm", "tags": ["australia", "ciudad"] },
-    { "id": "slog_003", "kind": "slogan_idea", "text": "Vuelvo en {TIEMPO_AUS} (mentira)", "tier": "warm", "tags": ["australia", "tiempo"] },
-    { "id": "slog_004", "kind": "slogan_idea", "text": "No huyo de {RAZON_FALSA_AUS}, es 'crecimiento personal'", "tier": "peak", "tags": ["australia", "huida"] },
-    { "id": "slog_005", "kind": "slogan_idea", "text": "Mi único plan en Australia: {PLAN_AUS}", "tier": "personal", "tags": ["australia", "plan"] },
-    { "id": "slog_006", "kind": "slogan_idea", "text": "Carallo, ¿esto también está al revés en Australia?", "tier": "warm", "tags": ["australia", "galego"] },
-    { "id": "slog_007", "kind": "slogan_idea", "text": "El canguro pagó la última ronda. {PABLO} no.", "tier": "personal", "tags": ["tacaño", "canguro"] },
-    { "id": "slog_008", "kind": "slogan_idea", "text": "Pregúntame por mi {TRABAJO_SOÑADO} (no existe)", "tier": "personal", "tags": ["trabajo"] },
-    { "id": "slog_009", "kind": "slogan_idea", "text": "Sobreviví a {BORRACHERA} y solo me llevo esta camiseta", "tier": "peak", "tags": ["borrachera"] },
-    { "id": "slog_010", "kind": "slogan_idea", "text": "Yo estuve en {VOMITO_LUGAR} con {PABLO}", "tier": "peak", "tags": ["borrachera", "vomito"] },
-    { "id": "slog_011", "kind": "slogan_idea", "text": "'{FRASE_PABLO}' — {PABLO}, todos los días", "tier": "warm", "tags": ["frase"] },
-    { "id": "slog_012", "kind": "slogan_idea", "text": "'{FRASE_LIGAR}' y por eso está soltero", "tier": "peak", "tags": ["ligar"] },
-    { "id": "slog_013", "kind": "slogan_idea", "text": "Tranquilos, '{FRASE_PABLO_2}'", "tier": "warm", "tags": ["frase", "borracho"] },
-    { "id": "slog_014", "kind": "slogan_idea", "text": "{PABLO}: experto mundial en {VICIO}", "tier": "personal", "tags": ["vicio"] },
-    { "id": "slog_015", "kind": "slogan_idea", "text": "Más relaciones rotas que años en el {EQUIPO}", "tier": "personal", "tags": ["exes", "futbol"] },
-    { "id": "slog_016", "kind": "slogan_idea", "text": "Le duró menos que a {PABLO} con {PABLO_EX}", "tier": "peak", "tags": ["exes"] },
-    { "id": "slog_017", "kind": "slogan_idea", "text": "Pregúntame por {COMIDA_GUARRA}", "tier": "personal", "tags": ["comida"] },
-    { "id": "slog_018", "kind": "slogan_idea", "text": "Esto lo paga {AMIGO_PAGANO}", "tier": "warm", "tags": ["tacaño", "amigos"] },
-    { "id": "slog_019", "kind": "slogan_idea", "text": "Culpa de todo a {AMIGO_MALA_INFLUENCIA}", "tier": "warm", "tags": ["amigos"] },
-    { "id": "slog_020", "kind": "slogan_idea", "text": "Mi tatuaje tiene menos sentido que mi vida", "tier": "peak", "tags": ["tatuaje"] },
-    { "id": "slog_021", "kind": "slogan_idea", "text": "Hostia, ¿en serio me hicieron una camiseta?", "tier": "warm", "tags": ["meta"] },
-    { "id": "slog_022", "kind": "slogan_idea", "text": "Joven promesa de {CIUDAD} (la promesa era irse)", "tier": "personal", "tags": ["ciudad"] },
-    { "id": "slog_023", "kind": "slogan_idea", "text": "Galicia me parió, Australia me devuelve", "tier": "warm", "tags": ["galego", "australia"] },
-    { "id": "slog_024", "kind": "slogan_idea", "text": "{APODO_2} no necesita visado, necesita terapia", "tier": "personal", "tags": ["apodo"] },
-    { "id": "slog_025", "kind": "slogan_idea", "text": "Malo será que no me echen de Australia también", "tier": "warm", "tags": ["galego", "trabajo"] },
-    { "id": "slog_026", "kind": "slogan_idea", "text": "Gilipollas, pero NUESTRO gilipollas", "tier": "warm", "tags": ["cariño", "remate"] },
-    { "id": "slog_027", "kind": "slogan_idea", "text": "Te vas a {CIUDAD_AUS} y nadie te va a aguantar como nosotros", "tier": "warm", "tags": ["cariño", "australia"] },
-    { "id": "slog_028", "kind": "slogan_idea", "text": "27 años y la decisión más madura fue {DECISION_TONTA}", "tier": "personal", "tags": ["decision"] },
-    { "id": "slog_029", "kind": "slogan_idea", "text": "Frágil: contiene un {APODO} con morriña", "tier": "warm", "tags": ["morriña"] },
-    { "id": "slog_030", "kind": "slogan_idea", "text": "Si lees esto es que {PABLO} no pagó la cuenta", "tier": "warm", "tags": ["tacaño"] },
-    { "id": "slog_031", "kind": "slogan_idea", "text": "El último de {CIUDAD} en marcharse apaga la luz", "tier": "warm", "tags": ["despedida", "cariño"] },
-    { "id": "slog_032", "kind": "slogan_idea", "text": "Property of {PABLO} — devolver en {TIEMPO_AUS}", "tier": "warm", "tags": ["australia"] },
-
-    { "id": "cb_001", "kind": "callback_seed", "text": "No huyo de {RAZON_FALSA_AUS}, me voy 'por la aventura'", "role": "shirt_slogan", "tier": "peak", "callback_eligible": true, "fill_from_partner": false, "note": "Plan exp §3: la excusa de Australia (de Split/Survive) se convierte en eslogan de camiseta de Tee K.O. Es una de las semillas que el motor debe poder marcar como callback aterrizado." },
-    { "id": "cb_002", "kind": "callback_seed", "text": "Vuelvo en {TIEMPO_AUS}", "role": "shirt_slogan", "tier": "warm", "callback_eligible": true, "fill_from_partner": false, "note": "Cosecha del gag recurrente 'cuánto dura realmente en Australia' (Fibbage/Bracketeering)." },
-    { "id": "cb_003", "kind": "callback_seed", "text": "Lo que de verdad acaba haciendo en Australia: {PLAN_AUS}", "role": "shirt_slogan", "tier": "personal", "callback_eligible": true, "fill_from_partner": true, "note": "Si {PLAN_AUS} ganó voto/risa en Bracketeering, reaparece como eslogan ganador candidato." },
-    { "id": "cb_004", "kind": "callback_seed", "text": "{PABLO}, te echaremos de menos hasta cuando no pagues", "role": "ceremony_line", "tier": "warm", "callback_eligible": false, "fill_from_partner": false, "note": "Línea sincera/cariñosa para el love-beat de la ceremonia (cada colega una frase: savage o cariño). Tono de remate afectuoso." },
-    { "id": "cb_005", "kind": "callback_seed", "text": "Que te vaya bonito, {APODO}. Galicia te espera, Australia que aguante.", "role": "ceremony_line", "tier": "warm", "callback_eligible": false, "fill_from_partner": false, "note": "Línea sincera con retranca gallega para cerrar (morriña / volver a casa). Va antes del toast." },
-    { "id": "cb_006", "kind": "callback_seed", "text": "{PABLO} monigote se sube a un avión cutre rumbo a {CIUDAD_AUS} mientras suena la traca final", "role": "finale_draw", "tier": "warm", "callback_eligible": false, "fill_from_partner": false, "note": "Brief del momento estrella de la mascota (pablo_anim/australia_finale): es la animación, no un eslogan; aquí va como referencia de contenido para el equipo de arte/ceremonia." },
-
-    { "id": "house_001", "kind": "house_shirt", "draw_text": "{PABLO} surfeando fatal mientras un canguro le mira con pena", "slogan_text": "Vuelvo en {TIEMPO_AUS} (mentira)", "tier": "warm" },
-    { "id": "house_002", "kind": "house_shirt", "draw_text": "{PABLO} potando en {VOMITO_LUGAR}", "slogan_text": "Yo estuve en {VOMITO_LUGAR} con {PABLO}", "tier": "peak" },
-    { "id": "house_003", "kind": "house_shirt", "draw_text": "El {TATUAJE} de {PABLO} a tamaño gigante", "slogan_text": "Mi tatuaje tiene menos sentido que mi vida", "tier": "peak" },
-    { "id": "house_004", "kind": "house_shirt", "draw_text": "{PABLO} abrazado a un canguro como su relación más estable", "slogan_text": "Gilipollas, pero NUESTRO gilipollas", "tier": "warm" },
-
-    { "id": "ui_draw_title", "kind": "ui_string", "screen": "phone_draw", "role": "title", "text": "¡A DIBUJAR, ARTISTA!" },
-    { "id": "ui_draw_instr", "kind": "ui_string", "screen": "phone_draw", "role": "instruction", "text": "Dibuja algo de {PABLO}. Cuanto más cabrón, mejor. No tiene que ser bonito, tiene que doler." },
-    { "id": "ui_draw_hint", "kind": "ui_string", "screen": "phone_draw", "role": "hint", "text": "¿En blanco? Dale a 'Dame una idea'. Sin vergüenza, que esto es para la posteridad." },
-    { "id": "ui_draw_btn_idea", "kind": "ui_string", "screen": "phone_draw", "role": "button", "text": "🎲 Dame una idea" },
-    { "id": "ui_draw_btn_clear", "kind": "ui_string", "screen": "phone_draw", "role": "button", "text": "🧽 Borrar todo" },
-    { "id": "ui_draw_btn_send", "kind": "ui_string", "screen": "phone_draw", "role": "button", "text": "✅ Listo, lo mando" },
-    { "id": "ui_draw_timer", "kind": "ui_string", "screen": "phone_draw", "role": "timer", "text": "Tienes 2:30. Que no te pille el reloj, máquina." },
-    { "id": "ui_draw_sent", "kind": "ui_string", "screen": "phone_draw", "role": "toast", "text": "Obra maestra enviada. Picasso llora." },
-
-    { "id": "ui_slog_title", "kind": "ui_string", "screen": "phone_slogan", "role": "title", "text": "AHORA, EL ESLOGAN" },
-    { "id": "ui_slog_instr", "kind": "ui_string", "screen": "phone_slogan", "role": "instruction", "text": "Escribe una frase corta para una camiseta. Tiene que pegar a {PABLO} en una línea. Sin piedad." },
-    { "id": "ui_slog_hint", "kind": "ui_string", "screen": "phone_slogan", "role": "hint", "text": "Corta y al hueso. Si no cabe en una camiseta, no cabe." },
-    { "id": "ui_slog_btn_idea", "kind": "ui_string", "screen": "phone_slogan", "role": "button", "text": "🎲 Dame una frase" },
-    { "id": "ui_slog_placeholder", "kind": "ui_string", "screen": "phone_slogan", "role": "hint", "text": "Tu frase asesina aquí..." },
-    { "id": "ui_slog_btn_send", "kind": "ui_string", "screen": "phone_slogan", "role": "button", "text": "✅ Enviar frase" },
-    { "id": "ui_slog_sent", "kind": "ui_string", "screen": "phone_slogan", "role": "toast", "text": "Frase enviada. Que arda Troya." },
-
-    { "id": "ui_build_title", "kind": "ui_string", "screen": "phone_build", "role": "title", "text": "MONTA LA CAMISETA DEFINITIVA" },
-    { "id": "ui_build_instr", "kind": "ui_string", "screen": "phone_build", "role": "instruction", "text": "Estos dibujos y frases los hicieron OTROS. Júntalos como te salga del alma para destrozar a {PABLO}. Un dibujo + una frase." },
-    { "id": "ui_build_hint", "kind": "ui_string", "screen": "phone_build", "role": "hint", "text": "La mejor camiseta no es la más bonita: es la que hace que todos griten 'HOSTIA'." },
-    { "id": "ui_build_btn_shuffle", "kind": "ui_string", "screen": "phone_build", "role": "button", "text": "🔀 Otra mano" },
-    { "id": "ui_build_btn_send", "kind": "ui_string", "screen": "phone_build", "role": "button", "text": "✅ Esta es la buena" },
-    { "id": "ui_build_sent", "kind": "ui_string", "screen": "phone_build", "role": "toast", "text": "Camiseta lista para el ring. Suerte, la vas a necesitar." },
-
-    { "id": "ui_vote_title", "kind": "ui_string", "screen": "phone_vote", "role": "title", "text": "¿CUÁL GANA?" },
-    { "id": "ui_vote_instr", "kind": "ui_string", "screen": "phone_vote", "role": "instruction", "text": "Dos camisetas, un duelo. Vota la que más daño hace. Sin votarte a ti mismo, listillo." },
-    { "id": "ui_vote_hint", "kind": "ui_string", "screen": "phone_vote", "role": "hint", "text": "Si dudas, gana la que harías que {PABLO} llevara puesta en el avión." },
-    { "id": "ui_vote_waiting", "kind": "ui_string", "screen": "phone_vote", "role": "toast", "text": "Voto echado. A ver quién sobrevive al gauntlet." },
-
-    { "id": "ui_tv_intro", "kind": "ui_string", "screen": "tv_intro", "role": "title", "text": "TEE K.O. — LA FINAL DEL CORAZÓN" },
-    { "id": "ui_tv_intro_sub", "kind": "ui_string", "screen": "tv_intro", "role": "instruction", "text": "Dibujáis, escribís, y montáis la camiseta con la que despedir a {PABLO}. La ganadora se imprime en la memoria del grupo (y en el chat)." },
-    { "id": "ui_tv_draw", "kind": "ui_string", "screen": "tv_draw", "role": "title", "text": "DIBUJANDO A {PABLO}..." },
-    { "id": "ui_tv_slogan", "kind": "ui_string", "screen": "tv_slogan", "role": "title", "text": "ESCRIBIENDO LA SENTENCIA..." },
-    { "id": "ui_tv_build", "kind": "ui_string", "screen": "tv_build", "role": "title", "text": "MONTANDO CAMISETAS" },
-    { "id": "ui_tv_gauntlet", "kind": "ui_string", "screen": "tv_vote", "role": "title", "text": "¡EL GAUNTLET! ¿QUIÉN GANA?" },
-    { "id": "ui_tv_winner", "kind": "ui_string", "screen": "tv_winner", "role": "title", "text": "¡LA CAMISETA DE LA DESPEDIDA!" },
-    { "id": "ui_tv_winner_sub", "kind": "ui_string", "screen": "tv_winner", "role": "instruction", "text": "Esta es LA camiseta de {PABLO}. Captura al chat del grupo. Souvenir oficial de la despedida." },
-    { "id": "ui_empty_lobby", "kind": "ui_string", "screen": "phone_lobby", "role": "empty", "text": "Coge el móvil, prepara el dedo y reza. Empezamos cuando {PABLO} deje de hacerse el interesante." },
-
-    { "id": "drink_001", "kind": "drink_rule", "trigger": "shirt_loses_duel", "text": "¿Tu camiseta perdió el duelo? Trago. Y eliges quién bebe contigo para no sufrir solo." },
-    { "id": "drink_002", "kind": "drink_rule", "trigger": "shirt_wins_gauntlet", "text": "¿Camiseta ganadora? El autor NO bebe y nombra a dos que sí. El poder es así de feo." },
-    { "id": "drink_003", "kind": "drink_rule", "trigger": "pablo_shirt_wins", "text": "Si gana una camiseta y {PABLO} es el dibujante, beben todos los demás (es su despedida, hoy no se le castiga por ganar)." },
-    { "id": "drink_004", "kind": "drink_rule", "trigger": "australia_reference_on_shirt", "text": "Camiseta con canguro, surf, vegemite o 'crikey': el de la camiseta nombra a quien quiera para beber. Gag de Australia activado." }
+    {
+      "id": "draw_001",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} subiéndose a un avión cutre rumbo a {CIUDAD_AUS} con una sola maleta y cara de no saber lo que ha hecho.",
+      "tier": "warm",
+      "tags": [
+        "australia",
+        "viaje"
+      ]
+    },
+    {
+      "id": "draw_002",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} surfeando fatal mientras un canguro le mira con pena desde la orilla.",
+      "tier": "warm",
+      "tags": [
+        "australia",
+        "surf",
+        "canguro"
+      ]
+    },
+    {
+      "id": "draw_003",
+      "kind": "draw_idea",
+      "text": "Dibuja a un canguro robándole la cartera a {PABLO} (por una vez paga otro por él).",
+      "tier": "warm",
+      "tags": [
+        "australia",
+        "canguro",
+        "tacaño"
+      ]
+    },
+    {
+      "id": "draw_004",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} en {CIUDAD_AUS} intentando que le entiendan el acento y a todo el mundo flipando.",
+      "tier": "warm",
+      "tags": [
+        "australia",
+        "acento"
+      ]
+    },
+    {
+      "id": "draw_005",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} de {CURRO_AUS} en Australia... y que se note que dura tres días.",
+      "tier": "personal",
+      "tags": [
+        "australia",
+        "curro"
+      ]
+    },
+    {
+      "id": "draw_006",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} volviendo de Australia en {TIEMPO_AUS}, derrotado, con una camiseta de canguro y la maleta vacía.",
+      "tier": "personal",
+      "tags": [
+        "australia",
+        "vuelta"
+      ]
+    },
+    {
+      "id": "draw_007",
+      "kind": "draw_idea",
+      "text": "Dibuja el momento exacto en que {PABLO} descubre que en Australia TODO intenta matarte menos sus problemas, que se los lleva.",
+      "tier": "personal",
+      "tags": [
+        "australia"
+      ]
+    },
+    {
+      "id": "draw_008",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} huyendo de {RAZON_FALSA_AUS} y fingiendo que se va 'por la aventura'.",
+      "tier": "peak",
+      "tags": [
+        "australia",
+        "huida"
+      ]
+    },
+    {
+      "id": "draw_009",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} abrazado a un canguro como si fuera la única relación estable de su vida.",
+      "tier": "personal",
+      "tags": [
+        "australia",
+        "canguro",
+        "exes"
+      ]
+    },
+    {
+      "id": "draw_010",
+      "kind": "draw_idea",
+      "text": "Dibuja el retrato oficial de '{APODO}', leyenda viva, antes de irse al fin del mundo.",
+      "tier": "warm",
+      "tags": [
+        "apodo",
+        "retrato"
+      ]
+    },
+    {
+      "id": "draw_011",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} potando épicamente en {VOMITO_LUGAR}. Que se vea el arte.",
+      "tier": "peak",
+      "tags": [
+        "borrachera",
+        "vomito"
+      ]
+    },
+    {
+      "id": "draw_012",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} la mañana después de {BORRACHERA}, despertándose en {DESPERTAR}.",
+      "tier": "peak",
+      "tags": [
+        "borrachera",
+        "despertar"
+      ]
+    },
+    {
+      "id": "draw_013",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} soltando su frase de ligar de manual: '{FRASE_LIGAR}'. Que se vea cómo le sale el tiro por la culata.",
+      "tier": "peak",
+      "tags": [
+        "ligar",
+        "frase"
+      ]
+    },
+    {
+      "id": "draw_014",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} comiéndose su combo asqueroso favorito: {COMIDA_GUARRA}.",
+      "tier": "personal",
+      "tags": [
+        "comida",
+        "guarro"
+      ]
+    },
+    {
+      "id": "draw_015",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} pegado al móvil dándole a {APP_MOVIL} en vez de hacer su vida.",
+      "tier": "personal",
+      "tags": [
+        "vicio",
+        "movil"
+      ]
+    },
+    {
+      "id": "draw_016",
+      "kind": "draw_idea",
+      "text": "Dibuja la escena de cómo {PABLO} se escaquea SIEMPRE de pagar: {TACAÑO}.",
+      "tier": "personal",
+      "tags": [
+        "tacaño"
+      ]
+    },
+    {
+      "id": "draw_017",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} estrenando su {COMPRA_ABSURDA}, la compra más inútil de su vida.",
+      "tier": "personal",
+      "tags": [
+        "compra",
+        "absurdo"
+      ]
+    },
+    {
+      "id": "draw_018",
+      "kind": "draw_idea",
+      "text": "Dibuja con todo lujo de detalle el {TATUAJE} de {PABLO}. Sin piedad.",
+      "tier": "peak",
+      "tags": [
+        "tatuaje",
+        "cringe"
+      ]
+    },
+    {
+      "id": "draw_019",
+      "kind": "draw_idea",
+      "text": "Dibuja el momento {MOMENTO_CRINGE} de {PABLO}. El que todos fingimos olvidar.",
+      "tier": "peak",
+      "tags": [
+        "cringe"
+      ]
+    },
+    {
+      "id": "draw_020",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} jurando que {MENTIRA}, con cara de que se lo cree él solo.",
+      "tier": "personal",
+      "tags": [
+        "mentira",
+        "trola"
+      ]
+    },
+    {
+      "id": "draw_021",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} montando su {TRABAJO_SOÑADO}, ese curro que lleva años prometiendo y nunca llega.",
+      "tier": "personal",
+      "tags": [
+        "trabajo",
+        "fracaso"
+      ]
+    },
+    {
+      "id": "draw_022",
+      "kind": "draw_idea",
+      "text": "Dibuja el último día de {PABLO} en {TRABAJO}: que se note si lo echaron o salió corriendo.",
+      "tier": "personal",
+      "tags": [
+        "trabajo"
+      ]
+    },
+    {
+      "id": "draw_023",
+      "kind": "draw_idea",
+      "text": "Dibuja la peor cita de {PABLO}: {CITA_DESASTRE}.",
+      "tier": "peak",
+      "tags": [
+        "citas",
+        "desastre"
+      ]
+    },
+    {
+      "id": "draw_024",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} y {LIGUE_RANDOM} en la noche que se hizo leyenda en el grupo.",
+      "tier": "peak",
+      "tags": [
+        "ligue",
+        "leyenda"
+      ]
+    },
+    {
+      "id": "draw_025",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} con su manía rarísima: {MANIA}. Como si fuera un superpoder.",
+      "tier": "warm",
+      "tags": [
+        "mania"
+      ]
+    },
+    {
+      "id": "draw_026",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} entregado a su vicio número uno: {VICIO}.",
+      "tier": "personal",
+      "tags": [
+        "vicio"
+      ]
+    },
+    {
+      "id": "draw_027",
+      "kind": "draw_idea",
+      "text": "Dibuja a {AMIGO_MALA_INFLUENCIA} liando a {PABLO} para una más, justo antes de que todo se vaya a la mierda.",
+      "tier": "personal",
+      "tags": [
+        "amigos",
+        "lio"
+      ]
+    },
+    {
+      "id": "draw_028",
+      "kind": "draw_idea",
+      "text": "Dibuja a {AMIGO_PAGANO} pagando la cuenta otra vez mientras {PABLO} mira al techo silbando.",
+      "tier": "warm",
+      "tags": [
+        "amigos",
+        "tacaño"
+      ]
+    },
+    {
+      "id": "draw_029",
+      "kind": "draw_idea",
+      "text": "Dibuja la camiseta del {EQUIPO} de {PABLO} ardiendo. Sin contexto. Lo entenderá.",
+      "tier": "warm",
+      "tags": [
+        "futbol",
+        "equipo"
+      ]
+    },
+    {
+      "id": "draw_030",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} como un héroe de anime cargando un ataque definitivo... que es soltar '{FRASE_PABLO}'.",
+      "tier": "warm",
+      "tags": [
+        "anime",
+        "frase"
+      ]
+    },
+    {
+      "id": "draw_031",
+      "kind": "draw_idea",
+      "text": "Dibuja el escudo de armas de la familia '{APODO_2}': un canguro, una birra y una excusa.",
+      "tier": "warm",
+      "tags": [
+        "apodo",
+        "escudo"
+      ]
+    },
+    {
+      "id": "draw_032",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} llorando de morriña a la semana de llegar a {CIUDAD_AUS}, buscando un bar de {CIUDAD} en Google Maps.",
+      "tier": "personal",
+      "tags": [
+        "australia",
+        "morriña"
+      ]
+    },
+    {
+      "id": "draw_033",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} explicándole muy serio a un canguro la razón real por la que se fue: {RAZON_AUSTRALIA}.",
+      "tier": "warm",
+      "tags": [
+        "australia",
+        "canguro"
+      ]
+    },
+    {
+      "id": "draw_034",
+      "kind": "draw_idea",
+      "text": "Dibuja la estatua que le pondremos a {PABLO} en {CIUDAD} cuando se vaya: él, una birra y un kebab.",
+      "tier": "warm",
+      "tags": [
+        "ciudad",
+        "estatua"
+      ]
+    },
+    {
+      "id": "draw_035",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} mirando un tiburón a los ojos y el tiburón apartando la mirada el primero.",
+      "tier": "warm",
+      "tags": [
+        "australia",
+        "tiburon"
+      ]
+    },
+    {
+      "id": "draw_036",
+      "kind": "draw_idea",
+      "text": "Dibuja lo que {PABLO} cree que va a hacer en Australia VS lo que va a acabar haciendo: {PLAN_AUS}.",
+      "tier": "personal",
+      "tags": [
+        "australia",
+        "expectativa"
+      ]
+    },
+    {
+      "id": "draw_037",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} guarro perdido: lo que tú quieras, pero que dé vergüenza enseñárselo a su madre.",
+      "tier": "peak",
+      "tags": [
+        "guarro",
+        "libre"
+      ]
+    },
+    {
+      "id": "draw_038",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} dentro de 10 años en Australia: gorra cutre, chanclas con calcetín y acento que no es de ningún sitio.",
+      "tier": "warm",
+      "tags": [
+        "australia",
+        "futuro"
+      ]
+    },
+    {
+      "id": "draw_039",
+      "kind": "draw_idea",
+      "text": "Dibuja el carnet oficial de '{PABLO}, ciudadano honorario de Australia', con su peor foto.",
+      "tier": "warm",
+      "tags": [
+        "australia",
+        "carnet"
+      ]
+    },
+    {
+      "id": "draw_040",
+      "kind": "draw_idea",
+      "text": "Dibuja lo primero que se te pase por la cabeza al oír '{PABLO}'. No lo pienses. Eso. Dibújalo.",
+      "tier": "warm",
+      "tags": [
+        "libre"
+      ]
+    },
+    {
+      "id": "slog_001",
+      "kind": "slogan_idea",
+      "text": "{APODO} se va a Australia y solo nos deja deudas",
+      "tier": "warm",
+      "tags": [
+        "australia",
+        "apodo"
+      ]
+    },
+    {
+      "id": "slog_002",
+      "kind": "slogan_idea",
+      "text": "Hecho en {CIUDAD}, devuelto por Australia",
+      "tier": "warm",
+      "tags": [
+        "australia",
+        "ciudad"
+      ]
+    },
+    {
+      "id": "slog_003",
+      "kind": "slogan_idea",
+      "text": "Vuelvo en {TIEMPO_AUS} (mentira)",
+      "tier": "warm",
+      "tags": [
+        "australia",
+        "tiempo"
+      ]
+    },
+    {
+      "id": "slog_004",
+      "kind": "slogan_idea",
+      "text": "No huyo de {RAZON_FALSA_AUS}, es 'crecimiento personal'",
+      "tier": "peak",
+      "tags": [
+        "australia",
+        "huida"
+      ]
+    },
+    {
+      "id": "slog_005",
+      "kind": "slogan_idea",
+      "text": "Mi único plan en Australia: {PLAN_AUS}",
+      "tier": "personal",
+      "tags": [
+        "australia",
+        "plan"
+      ]
+    },
+    {
+      "id": "slog_006",
+      "kind": "slogan_idea",
+      "text": "Carallo, ¿esto también está al revés en Australia?",
+      "tier": "warm",
+      "tags": [
+        "australia",
+        "galego"
+      ]
+    },
+    {
+      "id": "slog_007",
+      "kind": "slogan_idea",
+      "text": "El canguro pagó la última ronda. {PABLO} no.",
+      "tier": "personal",
+      "tags": [
+        "tacaño",
+        "canguro"
+      ]
+    },
+    {
+      "id": "slog_008",
+      "kind": "slogan_idea",
+      "text": "Pregúntame por mi {TRABAJO_SOÑADO} (no existe)",
+      "tier": "personal",
+      "tags": [
+        "trabajo"
+      ]
+    },
+    {
+      "id": "slog_009",
+      "kind": "slogan_idea",
+      "text": "Sobreviví a {BORRACHERA} y solo me llevo esta camiseta",
+      "tier": "peak",
+      "tags": [
+        "borrachera"
+      ]
+    },
+    {
+      "id": "slog_010",
+      "kind": "slogan_idea",
+      "text": "Yo estuve en {VOMITO_LUGAR} con {PABLO}",
+      "tier": "peak",
+      "tags": [
+        "borrachera",
+        "vomito"
+      ]
+    },
+    {
+      "id": "slog_011",
+      "kind": "slogan_idea",
+      "text": "'{FRASE_PABLO}' — {PABLO}, todos los días",
+      "tier": "warm",
+      "tags": [
+        "frase"
+      ]
+    },
+    {
+      "id": "slog_012",
+      "kind": "slogan_idea",
+      "text": "'{FRASE_LIGAR}' y por eso está soltero",
+      "tier": "peak",
+      "tags": [
+        "ligar"
+      ]
+    },
+    {
+      "id": "slog_013",
+      "kind": "slogan_idea",
+      "text": "Tranquilos, '{FRASE_PABLO_2}'",
+      "tier": "warm",
+      "tags": [
+        "frase",
+        "borracho"
+      ]
+    },
+    {
+      "id": "slog_014",
+      "kind": "slogan_idea",
+      "text": "{PABLO}: experto mundial en {VICIO}",
+      "tier": "personal",
+      "tags": [
+        "vicio"
+      ]
+    },
+    {
+      "id": "slog_015",
+      "kind": "slogan_idea",
+      "text": "Más relaciones rotas que años en el {EQUIPO}",
+      "tier": "personal",
+      "tags": [
+        "exes",
+        "futbol"
+      ]
+    },
+    {
+      "id": "slog_016",
+      "kind": "slogan_idea",
+      "text": "Le duró menos que a {PABLO} con {PABLO_EX}",
+      "tier": "peak",
+      "tags": [
+        "exes"
+      ]
+    },
+    {
+      "id": "slog_017",
+      "kind": "slogan_idea",
+      "text": "Pregúntame por {COMIDA_GUARRA}",
+      "tier": "personal",
+      "tags": [
+        "comida"
+      ]
+    },
+    {
+      "id": "slog_018",
+      "kind": "slogan_idea",
+      "text": "Esto lo paga {AMIGO_PAGANO}",
+      "tier": "warm",
+      "tags": [
+        "tacaño",
+        "amigos"
+      ]
+    },
+    {
+      "id": "slog_019",
+      "kind": "slogan_idea",
+      "text": "Culpa de todo a {AMIGO_MALA_INFLUENCIA}",
+      "tier": "warm",
+      "tags": [
+        "amigos"
+      ]
+    },
+    {
+      "id": "slog_020",
+      "kind": "slogan_idea",
+      "text": "Mi tatuaje tiene menos sentido que mi vida",
+      "tier": "peak",
+      "tags": [
+        "tatuaje"
+      ]
+    },
+    {
+      "id": "slog_021",
+      "kind": "slogan_idea",
+      "text": "Hostia, ¿en serio me hicieron una camiseta?",
+      "tier": "warm",
+      "tags": [
+        "meta"
+      ]
+    },
+    {
+      "id": "slog_022",
+      "kind": "slogan_idea",
+      "text": "Joven promesa de {CIUDAD} (la promesa era irse)",
+      "tier": "personal",
+      "tags": [
+        "ciudad"
+      ]
+    },
+    {
+      "id": "slog_023",
+      "kind": "slogan_idea",
+      "text": "Galicia me parió, Australia me devuelve",
+      "tier": "warm",
+      "tags": [
+        "galego",
+        "australia"
+      ]
+    },
+    {
+      "id": "slog_024",
+      "kind": "slogan_idea",
+      "text": "{APODO_2} no necesita visado, necesita terapia",
+      "tier": "personal",
+      "tags": [
+        "apodo"
+      ]
+    },
+    {
+      "id": "slog_025",
+      "kind": "slogan_idea",
+      "text": "Malo será que no me echen de Australia también",
+      "tier": "warm",
+      "tags": [
+        "galego",
+        "trabajo"
+      ]
+    },
+    {
+      "id": "slog_026",
+      "kind": "slogan_idea",
+      "text": "Gilipollas, pero NUESTRO gilipollas",
+      "tier": "warm",
+      "tags": [
+        "cariño",
+        "remate"
+      ]
+    },
+    {
+      "id": "slog_027",
+      "kind": "slogan_idea",
+      "text": "Te vas a {CIUDAD_AUS} y nadie te va a aguantar como nosotros",
+      "tier": "warm",
+      "tags": [
+        "cariño",
+        "australia"
+      ]
+    },
+    {
+      "id": "slog_028",
+      "kind": "slogan_idea",
+      "text": "27 años y la decisión más madura fue {DECISION_TONTA}",
+      "tier": "personal",
+      "tags": [
+        "decision"
+      ]
+    },
+    {
+      "id": "slog_029",
+      "kind": "slogan_idea",
+      "text": "Frágil: contiene un {APODO} con morriña",
+      "tier": "warm",
+      "tags": [
+        "morriña"
+      ]
+    },
+    {
+      "id": "slog_030",
+      "kind": "slogan_idea",
+      "text": "Si lees esto es que {PABLO} no pagó la cuenta",
+      "tier": "warm",
+      "tags": [
+        "tacaño"
+      ]
+    },
+    {
+      "id": "slog_031",
+      "kind": "slogan_idea",
+      "text": "El último de {CIUDAD} en marcharse apaga la luz",
+      "tier": "warm",
+      "tags": [
+        "despedida",
+        "cariño"
+      ]
+    },
+    {
+      "id": "slog_032",
+      "kind": "slogan_idea",
+      "text": "Property of {PABLO} — devolver en {TIEMPO_AUS}",
+      "tier": "warm",
+      "tags": [
+        "australia"
+      ]
+    },
+    {
+      "id": "cb_001",
+      "kind": "callback_seed",
+      "text": "No huyo de {RAZON_FALSA_AUS}, me voy 'por la aventura'",
+      "role": "shirt_slogan",
+      "tier": "peak",
+      "callback_eligible": true,
+      "fill_from_partner": false,
+      "note": "Plan exp §3: la excusa de Australia (de Split/Survive) se convierte en eslogan de camiseta de Tee K.O. Es una de las semillas que el motor debe poder marcar como callback aterrizado."
+    },
+    {
+      "id": "cb_002",
+      "kind": "callback_seed",
+      "text": "Vuelvo en {TIEMPO_AUS}",
+      "role": "shirt_slogan",
+      "tier": "warm",
+      "callback_eligible": true,
+      "fill_from_partner": false,
+      "note": "Cosecha del gag recurrente 'cuánto dura realmente en Australia' (Fibbage/Bracketeering)."
+    },
+    {
+      "id": "cb_003",
+      "kind": "callback_seed",
+      "text": "Lo que de verdad acaba haciendo en Australia: {PLAN_AUS}",
+      "role": "shirt_slogan",
+      "tier": "personal",
+      "callback_eligible": true,
+      "fill_from_partner": true,
+      "note": "Si {PLAN_AUS} ganó voto/risa en Bracketeering, reaparece como eslogan ganador candidato."
+    },
+    {
+      "id": "cb_004",
+      "kind": "callback_seed",
+      "text": "{PABLO}, te echaremos de menos hasta cuando no pagues",
+      "role": "ceremony_line",
+      "tier": "warm",
+      "callback_eligible": false,
+      "fill_from_partner": false,
+      "note": "Línea sincera/cariñosa para el love-beat de la ceremonia (cada colega una frase: savage o cariño). Tono de remate afectuoso."
+    },
+    {
+      "id": "cb_005",
+      "kind": "callback_seed",
+      "text": "Que te vaya bonito, {APODO}. Galicia te espera, Australia que aguante.",
+      "role": "ceremony_line",
+      "tier": "warm",
+      "callback_eligible": false,
+      "fill_from_partner": false,
+      "note": "Línea sincera con retranca gallega para cerrar (morriña / volver a casa). Va antes del toast."
+    },
+    {
+      "id": "cb_006",
+      "kind": "callback_seed",
+      "text": "{PABLO} monigote se sube a un avión cutre rumbo a {CIUDAD_AUS} mientras suena la traca final",
+      "role": "finale_draw",
+      "tier": "warm",
+      "callback_eligible": false,
+      "fill_from_partner": false,
+      "note": "Brief del momento estrella de la mascota (pablo_anim/australia_finale): es la animación, no un eslogan; aquí va como referencia de contenido para el equipo de arte/ceremonia."
+    },
+    {
+      "id": "house_001",
+      "kind": "house_shirt",
+      "draw_text": "{PABLO} surfeando fatal mientras un canguro le mira con pena",
+      "slogan_text": "Vuelvo en {TIEMPO_AUS} (mentira)",
+      "tier": "warm"
+    },
+    {
+      "id": "house_002",
+      "kind": "house_shirt",
+      "draw_text": "{PABLO} potando en {VOMITO_LUGAR}",
+      "slogan_text": "Yo estuve en {VOMITO_LUGAR} con {PABLO}",
+      "tier": "peak"
+    },
+    {
+      "id": "house_003",
+      "kind": "house_shirt",
+      "draw_text": "El {TATUAJE} de {PABLO} a tamaño gigante",
+      "slogan_text": "Mi tatuaje tiene menos sentido que mi vida",
+      "tier": "peak"
+    },
+    {
+      "id": "house_004",
+      "kind": "house_shirt",
+      "draw_text": "{PABLO} abrazado a un canguro como su relación más estable",
+      "slogan_text": "Gilipollas, pero NUESTRO gilipollas",
+      "tier": "warm"
+    },
+    {
+      "id": "ui_draw_title",
+      "kind": "ui_string",
+      "screen": "phone_draw",
+      "role": "title",
+      "text": "¡A DIBUJAR, ARTISTA!"
+    },
+    {
+      "id": "ui_draw_instr",
+      "kind": "ui_string",
+      "screen": "phone_draw",
+      "role": "instruction",
+      "text": "Dibuja algo de {PABLO}. Cuanto más cabrón, mejor. No tiene que ser bonito, tiene que doler."
+    },
+    {
+      "id": "ui_draw_hint",
+      "kind": "ui_string",
+      "screen": "phone_draw",
+      "role": "hint",
+      "text": "¿En blanco? Dale a 'Dame una idea'. Sin vergüenza, que esto es para la posteridad."
+    },
+    {
+      "id": "ui_draw_btn_idea",
+      "kind": "ui_string",
+      "screen": "phone_draw",
+      "role": "button",
+      "text": "🎲 Dame una idea"
+    },
+    {
+      "id": "ui_draw_btn_clear",
+      "kind": "ui_string",
+      "screen": "phone_draw",
+      "role": "button",
+      "text": "🧽 Borrar todo"
+    },
+    {
+      "id": "ui_draw_btn_send",
+      "kind": "ui_string",
+      "screen": "phone_draw",
+      "role": "button",
+      "text": "✅ Listo, lo mando"
+    },
+    {
+      "id": "ui_draw_timer",
+      "kind": "ui_string",
+      "screen": "phone_draw",
+      "role": "timer",
+      "text": "Tienes 2:30. Que no te pille el reloj, máquina."
+    },
+    {
+      "id": "ui_draw_sent",
+      "kind": "ui_string",
+      "screen": "phone_draw",
+      "role": "toast",
+      "text": "Obra maestra enviada. Picasso llora."
+    },
+    {
+      "id": "ui_slog_title",
+      "kind": "ui_string",
+      "screen": "phone_slogan",
+      "role": "title",
+      "text": "AHORA, EL ESLOGAN"
+    },
+    {
+      "id": "ui_slog_instr",
+      "kind": "ui_string",
+      "screen": "phone_slogan",
+      "role": "instruction",
+      "text": "Escribe una frase corta para una camiseta. Tiene que pegar a {PABLO} en una línea. Sin piedad."
+    },
+    {
+      "id": "ui_slog_hint",
+      "kind": "ui_string",
+      "screen": "phone_slogan",
+      "role": "hint",
+      "text": "Corta y al hueso. Si no cabe en una camiseta, no cabe."
+    },
+    {
+      "id": "ui_slog_btn_idea",
+      "kind": "ui_string",
+      "screen": "phone_slogan",
+      "role": "button",
+      "text": "🎲 Dame una frase"
+    },
+    {
+      "id": "ui_slog_placeholder",
+      "kind": "ui_string",
+      "screen": "phone_slogan",
+      "role": "hint",
+      "text": "Tu frase asesina aquí..."
+    },
+    {
+      "id": "ui_slog_btn_send",
+      "kind": "ui_string",
+      "screen": "phone_slogan",
+      "role": "button",
+      "text": "✅ Enviar frase"
+    },
+    {
+      "id": "ui_slog_sent",
+      "kind": "ui_string",
+      "screen": "phone_slogan",
+      "role": "toast",
+      "text": "Frase enviada. Que arda Troya."
+    },
+    {
+      "id": "ui_build_title",
+      "kind": "ui_string",
+      "screen": "phone_build",
+      "role": "title",
+      "text": "MONTA LA CAMISETA DEFINITIVA"
+    },
+    {
+      "id": "ui_build_instr",
+      "kind": "ui_string",
+      "screen": "phone_build",
+      "role": "instruction",
+      "text": "Estos dibujos y frases los hicieron OTROS. Júntalos como te salga del alma para destrozar a {PABLO}. Un dibujo + una frase."
+    },
+    {
+      "id": "ui_build_hint",
+      "kind": "ui_string",
+      "screen": "phone_build",
+      "role": "hint",
+      "text": "La mejor camiseta no es la más bonita: es la que hace que todos griten 'HOSTIA'."
+    },
+    {
+      "id": "ui_build_btn_shuffle",
+      "kind": "ui_string",
+      "screen": "phone_build",
+      "role": "button",
+      "text": "🔀 Otra mano"
+    },
+    {
+      "id": "ui_build_btn_send",
+      "kind": "ui_string",
+      "screen": "phone_build",
+      "role": "button",
+      "text": "✅ Esta es la buena"
+    },
+    {
+      "id": "ui_build_sent",
+      "kind": "ui_string",
+      "screen": "phone_build",
+      "role": "toast",
+      "text": "Camiseta lista para el ring. Suerte, la vas a necesitar."
+    },
+    {
+      "id": "ui_vote_title",
+      "kind": "ui_string",
+      "screen": "phone_vote",
+      "role": "title",
+      "text": "¿CUÁL GANA?"
+    },
+    {
+      "id": "ui_vote_instr",
+      "kind": "ui_string",
+      "screen": "phone_vote",
+      "role": "instruction",
+      "text": "Dos camisetas, un duelo. Vota la que más daño hace. Sin votarte a ti mismo, listillo."
+    },
+    {
+      "id": "ui_vote_hint",
+      "kind": "ui_string",
+      "screen": "phone_vote",
+      "role": "hint",
+      "text": "Si dudas, gana la que harías que {PABLO} llevara puesta en el avión."
+    },
+    {
+      "id": "ui_vote_waiting",
+      "kind": "ui_string",
+      "screen": "phone_vote",
+      "role": "toast",
+      "text": "Voto echado. A ver quién sobrevive al gauntlet."
+    },
+    {
+      "id": "ui_tv_intro",
+      "kind": "ui_string",
+      "screen": "tv_intro",
+      "role": "title",
+      "text": "TEE K.O. — LA FINAL DEL CORAZÓN"
+    },
+    {
+      "id": "ui_tv_intro_sub",
+      "kind": "ui_string",
+      "screen": "tv_intro",
+      "role": "instruction",
+      "text": "Dibujáis, escribís, y montáis la camiseta con la que despedir a {PABLO}. La ganadora se imprime en la memoria del grupo (y en el chat)."
+    },
+    {
+      "id": "ui_tv_draw",
+      "kind": "ui_string",
+      "screen": "tv_draw",
+      "role": "title",
+      "text": "DIBUJANDO A {PABLO}..."
+    },
+    {
+      "id": "ui_tv_slogan",
+      "kind": "ui_string",
+      "screen": "tv_slogan",
+      "role": "title",
+      "text": "ESCRIBIENDO LA SENTENCIA..."
+    },
+    {
+      "id": "ui_tv_build",
+      "kind": "ui_string",
+      "screen": "tv_build",
+      "role": "title",
+      "text": "MONTANDO CAMISETAS"
+    },
+    {
+      "id": "ui_tv_gauntlet",
+      "kind": "ui_string",
+      "screen": "tv_vote",
+      "role": "title",
+      "text": "¡EL GAUNTLET! ¿QUIÉN GANA?"
+    },
+    {
+      "id": "ui_tv_winner",
+      "kind": "ui_string",
+      "screen": "tv_winner",
+      "role": "title",
+      "text": "¡LA CAMISETA DE LA DESPEDIDA!"
+    },
+    {
+      "id": "ui_tv_winner_sub",
+      "kind": "ui_string",
+      "screen": "tv_winner",
+      "role": "instruction",
+      "text": "Esta es LA camiseta de {PABLO}. Captura al chat del grupo. Souvenir oficial de la despedida."
+    },
+    {
+      "id": "ui_empty_lobby",
+      "kind": "ui_string",
+      "screen": "phone_lobby",
+      "role": "empty",
+      "text": "Coge el móvil, prepara el dedo y reza. Empezamos cuando {PABLO} deje de hacerse el interesante."
+    },
+    {
+      "id": "drink_001",
+      "kind": "drink_rule",
+      "trigger": "shirt_loses_duel",
+      "text": "¿Tu camiseta perdió el duelo? Trago. Y eliges quién bebe contigo para no sufrir solo."
+    },
+    {
+      "id": "drink_002",
+      "kind": "drink_rule",
+      "trigger": "shirt_wins_gauntlet",
+      "text": "¿Camiseta ganadora? El autor NO bebe y nombra a dos que sí. El poder es así de feo."
+    },
+    {
+      "id": "drink_003",
+      "kind": "drink_rule",
+      "trigger": "pablo_shirt_wins",
+      "text": "Si gana una camiseta y {PABLO} es el dibujante, beben todos los demás (es su despedida, hoy no se le castiga por ganar)."
+    },
+    {
+      "id": "drink_004",
+      "kind": "drink_rule",
+      "trigger": "australia_reference_on_shirt",
+      "text": "Camiseta con canguro, surf, vegemite o 'crikey': el de la camiseta nombra a quien quiera para beber. Gag de Australia activado."
+    },
+    {
+      "id": "draw_041",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} en una playa nudista, tapándose con las manos sin saber dónde mirar.",
+      "tier": "peak",
+      "tags": [
+        "playa",
+        "desnudo",
+        "verguenza"
+      ],
+      "real_partner": true
+    },
+    {
+      "id": "draw_042",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} en un mitin del PSOE con el puño en alto y cara de creérselo.",
+      "tier": "personal",
+      "tags": [
+        "politica",
+        "psoe"
+      ],
+      "real_partner": true
+    },
+    {
+      "id": "draw_043",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} en el instante en que ve algo que se parece remotamente a una mujer y se le va la cabeza.",
+      "tier": "personal",
+      "tags": [
+        "mujeres",
+        "obsesion"
+      ],
+      "real_partner": true
+    },
+    {
+      "id": "draw_044",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} de capitán anunciando 'llegaremos a las Islas de las Especias' con total seguridad.",
+      "tier": "warm",
+      "tags": [
+        "frase",
+        "epico",
+        "viaje"
+      ],
+      "real_partner": true
+    },
+    {
+      "id": "draw_045",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} a las 8 de la mañana todavía de fiesta sin haberse 'comido' a nadie, en ruina total.",
+      "tier": "peak",
+      "tags": [
+        "fiesta",
+        "ligar",
+        "resaca"
+      ],
+      "real_partner": true
+    },
+    {
+      "id": "draw_046",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} en moto, convencido de que mola, a punto de tener un problema.",
+      "tier": "warm",
+      "tags": [
+        "moto",
+        "peligro"
+      ],
+      "real_partner": true
+    },
+    {
+      "id": "draw_047",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} haciendo el salto del tigre y aterrizando fatal.",
+      "tier": "warm",
+      "tags": [
+        "fisico",
+        "ridiculo"
+      ],
+      "real_partner": true
+    },
+    {
+      "id": "draw_048",
+      "kind": "draw_idea",
+      "text": "Dibuja la cara de {PABLO} cuando alguien grita 'Wrong hole, wrong hole, wrong hole!'.",
+      "tier": "peak",
+      "tags": [
+        "sexo",
+        "wrong-hole"
+      ],
+      "real_partner": true
+    },
+    {
+      "id": "draw_049",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} como un superhéroe llamado 'M de Mouso'.",
+      "tier": "personal",
+      "tags": [
+        "apodo",
+        "mouso"
+      ],
+      "real_partner": true
+    },
+    {
+      "id": "draw_050",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} en clase sin enterarse absolutamente de nada.",
+      "tier": "warm",
+      "tags": [
+        "clase",
+        "despiste"
+      ],
+      "real_partner": true
+    },
+    {
+      "id": "draw_051",
+      "kind": "draw_idea",
+      "text": "Dibuja la cara de {PABLO} viendo tetas por primera vez en su vida.",
+      "tier": "peak",
+      "tags": [
+        "tetas",
+        "primera-vez"
+      ],
+      "real_partner": true
+    },
+    {
+      "id": "draw_052",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} y la peña metiéndose caramelos jugando al Pokémon.",
+      "tier": "personal",
+      "tags": [
+        "drogas",
+        "pokemon"
+      ],
+      "real_partner": true
+    },
+    {
+      "id": "draw_053",
+      "kind": "draw_idea",
+      "text": "Dibuja a {PABLO} intentando hablar con una mujer y muriéndose por dentro.",
+      "tier": "personal",
+      "tags": [
+        "mujeres",
+        "social"
+      ],
+      "real_partner": true
+    },
+    {
+      "id": "draw_054",
+      "kind": "draw_idea",
+      "text": "Dibuja a Braña enfadado sin hablarle a {PABLO} durante 6 meses, y al reencontrarse pillando el Covid.",
+      "tier": "personal",
+      "tags": [
+        "braña",
+        "covid",
+        "amistad"
+      ],
+      "real_partner": true
+    },
+    {
+      "id": "slog_033",
+      "kind": "slogan_idea",
+      "text": "WRONG HOLE WRONG HOLE WRONG HOLE",
+      "tier": "peak",
+      "tags": [
+        "sexo",
+        "wrong-hole"
+      ],
+      "real_partner": true
+    },
+    {
+      "id": "slog_034",
+      "kind": "slogan_idea",
+      "text": "M DE MOUSO",
+      "tier": "personal",
+      "tags": [
+        "apodo",
+        "mouso"
+      ],
+      "real_partner": true
+    },
+    {
+      "id": "slog_035",
+      "kind": "slogan_idea",
+      "text": "LLEGAREMOS A LAS ISLAS DE LAS ESPECIAS",
+      "tier": "warm",
+      "tags": [
+        "frase",
+        "epico"
+      ],
+      "real_partner": true
+    }
   ]
 }
