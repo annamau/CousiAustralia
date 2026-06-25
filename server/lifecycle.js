@@ -138,8 +138,11 @@ export function onJoin(rm, socketId, d, hooks) {
 
   const token = makeToken();
   const player = room.addPlayer({ token, name });
-  // late join (mid-game) → spectator, activates next GAME_SELECT
-  player.spectator = room.phase !== PHASE.LOBBY;
+  // You can JOIN AND PLAY from the global lobby (LOBBY), the board (GAME_SELECT), or a
+  // per-game lobby (GAME_LOBBY) — those are all "waiting to start" states. Only a join
+  // while a game is actively running becomes a spectator (activates next GAME_SELECT).
+  const JOINABLE = new Set([PHASE.LOBBY, PHASE.GAME_SELECT, PHASE.GAME_LOBBY]);
+  player.spectator = !JOINABLE.has(room.phase);
   rm.bindPlayer(socketId, player.id);
 
   toSocket(sockEntry, S2C.WELCOME, {

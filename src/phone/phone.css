@@ -93,6 +93,8 @@ html, body {
 
 /* waiting — drawn TV glyph instead of emoji */
 .waiting { justify-content: center; align-items: center; text-align: center; gap: 14px; }
+/* tutorial VIP skip button (centered screen → give it a comfortable tap width) */
+.waiting .big-btn { width: min(86%, 360px); padding: 0 22px; }
 .tv-glyph {
   width: 130px; height: 96px; border: 6px solid var(--cream); border-radius: 16px;
   background: var(--surface); position: relative; animation: bob 2.6s ease-in-out infinite;

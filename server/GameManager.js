@@ -1,7 +1,7 @@
 // GameManager.js — the PHASE state machine per SERVER_PHONE_SPEC §10.
 // Drives the game registry, the active module, and all between-phase transitions.
 import {
-  PHASE, GAME, HOST, SCREEN, SCENE, LIMITS, CUE,
+  PHASE, GAME, HOST, SCREEN, SCENE, LIMITS, CUE, TIMING,
 } from "../src/shared/protocol.js";
 import {
   broadcast, broadcastRoster, toTV, cue as sendCue, errorTo, toPlayer,
@@ -9,12 +9,19 @@ import {
 import { makeContext } from "./context.js";
 import { registry } from "./games/index.js";
 import { pushCharacterSelect } from "./characterFlow.js";
+import { tutorialSteps } from "./tutorials.js";
+import { DINO_ANIM } from "../src/shared/characters.js";
 import { S2C } from "../src/shared/protocol.js";
 
-// How long to hold INTRO before starting the game (title sting)
-const INTRO_HOLD_SEC = 4;
+// How long to hold INTRO before stepping into the tutorial (shortened title sting)
+const INTRO_HOLD_SEC = TIMING.INTRO_SEC; // 2s
+// How long the tutorial how-to card holds before auto-starting the game
+const TUTORIAL_SEC = TIMING.TUTORIAL_SEC; // 12s
 // PORTAL auto-advance (matches TIMING.PORTAL_SEC = 7)
 const PORTAL_HOLD_SEC = 7;
+// Which emote a freshly-joined / freshly-picked Pablo plays in the game lobby.
+const JOIN_EMOTE = DINO_ANIM.kick ? "kick" : "move";
+const EMOTE_WATCHDOG_MS = 3000; // force-dequeue a head if the TV never ACKs (lost msg / frozen tab)
 
 export class GameManager {
   constructor(rm) {
@@ -24,8 +31,61 @@ export class GameManager {
     this._tick = null;   // setInterval handle for the tick loop
     this._lastTick = Date.now();
     this._introTimer = null;
+    this._tutorialTimer = null;
     this._portalTimer = null;
     this._phase = null;  // mirrors rm.room.phase for convenience
+    // ── game-lobby emote queue (server-driven; one emote plays at a time) ──────
+    // Each entry: {playerId, emote, seq}. The HEAD rides in the GAME_LOBBY TV
+    // payload as `emote`; the TV ACKs with HOST.EMOTE_DONE {seq} and we dequeue.
+    this._emoteQueue = [];
+    this._emoteSeq = 0;  // monotonic; never reset on re-push, only per game-lobby entry
+  }
+
+  // ── EMOTE QUEUE (game lobby) ───────────────────────────────────────────────
+
+  /** Enqueue a Pablo-dino emote for a player; returns true if it became the head. */
+  _enqueueEmote(playerId, emote = JOIN_EMOTE) {
+    if (!playerId) return false;
+    const seq = ++this._emoteSeq;
+    this._emoteQueue.push({ playerId, emote, seq });
+    return this._emoteQueue.length === 1;
+  }
+
+  /** The current head emote (or null) — included in every GAME_LOBBY TV payload. */
+  _emoteHead() {
+    return this._emoteQueue[0] || null;
+  }
+
+  /** Arm a watchdog for the current head: if the TV never ACKs (dropped message,
+   *  backgrounded tab that froze the one-shot clip), force-dequeue after a grace so
+   *  later emotes never stall for the whole lobby session. Re-armed per head. */
+  _armEmoteWatchdog() {
+    if (this._emoteWatchdog) { clearTimeout(this._emoteWatchdog); this._emoteWatchdog = null; }
+    const head = this._emoteQueue[0];
+    if (!head) return;
+    this._emoteWatchdog = setTimeout(() => {
+      this._emoteWatchdog = null;
+      // force-complete this exact head (no-op if it already advanced)
+      this.emoteDone(head.seq);
+    }, EMOTE_WATCHDOG_MS);
+  }
+
+  /** TV reports the head animation finished. Dequeue iff `seq` matches the head
+   *  (stale/out-of-order ACKs are ignored), then re-push so the next one releases. */
+  emoteDone(seq) {
+    const head = this._emoteQueue[0];
+    if (!head || head.seq !== seq) return; // stale ACK — ignore
+    this._emoteQueue.shift();
+    if (this._emoteWatchdog) { clearTimeout(this._emoteWatchdog); this._emoteWatchdog = null; }
+    // Re-push the lobby so the new head (or null) reaches the TV; arm its watchdog.
+    this.refreshGameLobby();
+    this._armEmoteWatchdog();
+  }
+
+  /** Reset the queue (NOT the seq) when leaving the game-lobby runway entirely. */
+  _clearEmoteQueue() {
+    this._emoteQueue = [];
+    if (this._emoteWatchdog) { clearTimeout(this._emoteWatchdog); this._emoteWatchdog = null; }
   }
 
   // ── TICK LOOP ─────────────────────────────────────────────────────────────
@@ -115,7 +175,9 @@ export class GameManager {
   /** Open the per-game lobby for `gameId`. (NEW phase between board and the game.) */
   _enterGameLobby(gameId) {
     if (this._introTimer) { clearTimeout(this._introTimer); this._introTimer = null; }
+    if (this._tutorialTimer) { clearTimeout(this._tutorialTimer); this._tutorialTimer = null; }
     this._teardownModule(); // any previous game's timers gone
+    this._clearEmoteQueue(); // fresh lobby: drop any stale queued emotes (seq is preserved)
     this._pendingGame = gameId;
     this._setPhase(PHASE.GAME_LOBBY, gameId);
     this._startTick();
@@ -142,8 +204,20 @@ export class GameManager {
       minPlayers,
       connected,
       enough: connected >= minPlayers, // can the VIP start yet?
+      // HEAD of the emote queue (or null): {playerId, emote, seq}. The TV plays it,
+      // then ACKs with HOST.EMOTE_DONE {seq}; we dequeue and re-push the next head.
+      emote: this._emoteHead(),
       ...extra,
     });
+    // arm the watchdog for the current head (re-arm only when the head changes, so
+    // re-pushes from roster updates don't keep resetting the grace window).
+    const head = this._emoteHead();
+    if (head && head.seq !== this._watchedSeq) {
+      this._watchedSeq = head.seq;
+      this._armEmoteWatchdog();
+    } else if (!head) {
+      this._watchedSeq = null;
+    }
   }
 
   /** Re-push the per-game lobby TV (roster/readiness changed). */
@@ -172,7 +246,46 @@ export class GameManager {
     toTV(this.rm, SCENE[gameId.toUpperCase()] || gameId, { state: "intro" });
     this._parkAll("¡Empieza el juego! Mira la tele.");
     if (this._introTimer) clearTimeout(this._introTimer);
-    this._introTimer = setTimeout(() => { this._introTimer = null; this._startGame(mod, gameId); }, INTRO_HOLD_SEC * 1000);
+    // INTRO is now a short sting; after it, step into the TUTORIAL beat (not the game).
+    this._introTimer = setTimeout(() => { this._introTimer = null; this._enterTutorial(mod, gameId); }, INTRO_HOLD_SEC * 1000);
+  }
+
+  /** TUTORIAL beat: show per-game how-to steps + countdown, then auto-start the game.
+   *  The VIP may SALTAR (HOST.SKIP_TUTORIAL) to start immediately. */
+  _enterTutorial(mod, gameId) {
+    const room = this.rm.room;
+    this._setPhase(PHASE.TUTORIAL, gameId);
+    const vip = (room.pablo() || {}).id || null;
+    toTV(this.rm, SCENE.TUTORIAL, {
+      game: gameId,
+      steps: tutorialSteps(gameId),
+      seconds: TUTORIAL_SEC,
+      vip,
+    });
+    // Phones wait; only the VIP gets the SALTAR affordance.
+    for (const p of room.connectedPlayers()) {
+      const canSkip = !!p.isPablo;
+      const data = { message: canSkip ? "Pulsa SALTAR para empezar ya." : "Mira la tele: cómo se juega.", tutorial: true, canSkip };
+      p.currentPrompt = { screen: SCREEN.WAIT, data };
+      toPlayer(this.rm, p.id, S2C.PROMPT, { screen: SCREEN.WAIT, data });
+    }
+    if (this._tutorialTimer) clearTimeout(this._tutorialTimer);
+    this._tutorialTimer = setTimeout(() => {
+      this._tutorialTimer = null;
+      this._startGame(mod, gameId);
+    }, TUTORIAL_SEC * 1000);
+  }
+
+  /** VIP pressed SALTAR — clear the tutorial timer and start the game now. */
+  skipTutorial(player) {
+    const room = this.rm.room;
+    if (room.phase !== PHASE.TUTORIAL) return;
+    if (!player || !player.isPablo) return; // VIP-only; non-VIP ignored
+    const gameId = this._pendingGame;
+    const mod = registry.get(gameId);
+    if (!mod) return;
+    if (this._tutorialTimer) { clearTimeout(this._tutorialTimer); this._tutorialTimer = null; }
+    this._startGame(mod, gameId);
   }
 
   _startGame(mod, gameId) {
@@ -272,14 +385,16 @@ export class GameManager {
   /** Volver al tablero — abort from a game / game-lobby / intro / scoreboard → board. */
   skip(sockEntry) {
     const room = this.rm.room;
-    const ok = [PHASE.GAME, PHASE.INTRO, PHASE.GAME_LOBBY, PHASE.SCOREBOARD, PHASE.PORTAL];
+    const ok = [PHASE.GAME, PHASE.INTRO, PHASE.TUTORIAL, PHASE.GAME_LOBBY, PHASE.SCOREBOARD, PHASE.PORTAL];
     if (!ok.includes(room.phase)) {
       if (sockEntry) errorTo(sockEntry, "not_now", "Ya estás en el tablero.");
       return;
     }
     if (this._introTimer) { clearTimeout(this._introTimer); this._introTimer = null; }
+    if (this._tutorialTimer) { clearTimeout(this._tutorialTimer); this._tutorialTimer = null; }
     if (this._portalTimer) { clearTimeout(this._portalTimer); this._portalTimer = null; }
     this._teardownModule();
+    this._clearEmoteQueue();
     this._pendingGame = null;
     this._setPhase(PHASE.GAME_SELECT);
     toTV(this.rm, SCENE.GAME_SELECT, { games: Object.values(GAME) });
@@ -289,6 +404,7 @@ export class GameManager {
   /** Host: jump to ceremony (terminal). */
   toCeremony() {
     if (this._introTimer) { clearTimeout(this._introTimer); this._introTimer = null; }
+    if (this._tutorialTimer) { clearTimeout(this._tutorialTimer); this._tutorialTimer = null; }
     if (this._portalTimer) { clearTimeout(this._portalTimer); this._portalTimer = null; }
     this._teardownModule();
     this._setPhase(PHASE.CEREMONY);
@@ -309,6 +425,10 @@ export class GameManager {
         break;
       case HOST.EMPEZAR:
         this.empezar(sockEntry);
+        break;
+      case HOST.EMOTE_DONE:
+        // TV ACK that the current game-lobby emote finished; release the next.
+        this.emoteDone(payload?.seq);
         break;
       case HOST.NEXT:
         this.next(sockEntry);
@@ -364,12 +484,25 @@ export class GameManager {
     // TV (roster + "enough players" readiness updates live as people arrive).
     if (this.rm.room.phase === PHASE.GAME_LOBBY) {
       if (!player.spectator) pushCharacterSelect(this.rm, player, { title: "Elige tu Pablo para este juego", inGameLobby: true });
+      // A fresh joiner emotes only if they ALREADY have a character (e.g. a resume
+      // that kept it, or a pre-pick). The normal join→pick flow emotes on the PICK
+      // (onCharacterPicked), so an unpicked "?" placeholder dino never kicks.
+      if (!isResume && !player.spectator && player.character) this._enqueueEmote(player.id);
       this._pushGameLobby();
     }
     if (!this._module || !this._ctx) return;
     try {
       this._module.onPlayerJoin?.(player, this._ctx);
     } catch {}
+  }
+
+  /** Called from index.js when a player PICKS a character (intent), so a fresh pick
+   *  in the game-lobby triggers that Pablo-dino's emote. Safe to call any phase. */
+  onCharacterPicked(player) {
+    if (this.rm.room.phase !== PHASE.GAME_LOBBY) return;
+    if (!player || player.spectator) return;
+    this._enqueueEmote(player.id);
+    this._pushGameLobby();
   }
 
   /** Called from lifecycle hooks when a player's grace expires. */

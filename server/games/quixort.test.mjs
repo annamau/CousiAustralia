@@ -60,14 +60,17 @@ for (const item of BANK.items) {
 console.log("\n-- real_pablo lists --");
 
 const realPabloItems = BANK.items.filter((i) => i.real_pablo);
-ok(realPabloItems.length === 4,
-  `exactly 4 real_pablo items (got ${realPabloItems.length})`);
+ok(realPabloItems.length >= 4,
+  `at least 4 real_pablo items (got ${realPabloItems.length})`);
 
 for (const item of realPabloItems) {
   ok(item.items.length === 9,
     `real_pablo item ${item.id} has 9 blocks (got ${item.items.length})`);
   ok(item.correct_order.length === 9,
     `real_pablo item ${item.id} correct_order has 9 entries`);
+  // each real list is authored pre-sorted → correct_order must be the identity perm
+  ok(JSON.stringify(item.correct_order) === JSON.stringify([0,1,2,3,4,5,6,7,8]),
+    `real_pablo item ${item.id} correct_order is identity [0..8]`);
 }
 
 // ─── correctSequence ─────────────────────────────────────────────────────────

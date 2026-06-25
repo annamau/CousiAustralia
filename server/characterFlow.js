@@ -41,10 +41,12 @@ export function refreshAllSelects(rm) {
   }
 }
 
-/** Handle a select_character intent. Returns true if handled (consumed). */
+/** Handle a select_character intent. Returns true iff the pick actually landed
+ *  (so callers can react — e.g. trigger the game-lobby emote only on a real pick;
+ *  a rejected "taken" pick or empty payload returns false). */
 export function handleSelectCharacter(rm, player, payload) {
   const id = payload?.characterId;
-  if (!id) return true;
+  if (!id) return false;
   const res = rm.room.selectCharacter(player.id, id);
   if (res.ok) {
     // confirm to the picker (updated taken set) + refresh others so the taken
@@ -56,9 +58,11 @@ export function handleSelectCharacter(rm, player, payload) {
     pushCharacterSelect(rm, player, { title });
     refreshAllSelects(rm);
     broadcastRoster(rm);
-  } else if (res.reason === "taken") {
+    return true;
+  }
+  if (res.reason === "taken") {
     // someone grabbed it first — re-push so they pick another
     pushCharacterSelect(rm, player, { title: "¡Ese ya está cogido! Elige otro." });
   }
-  return true;
+  return false;
 }

@@ -220,6 +220,105 @@
       "tokens_used": []
     },
     {
+      "id": "qx_real_traumas",
+      "title": "LOS TRAUMAS DE COUSO, DE MENOS A MÁS",
+      "prompt": "Ordenad los eventos traumáticos de Pablo Couso: del que menos le marcó al que más. Todos son reales. Reza por él.",
+      "axis": "de MENOS trauma a MÁS trauma",
+      "items": [
+        "María Valentín llamándole machista desde el vestuario",
+        "Coger el Covid y quedarse aislado en casa solo sin que nadie le hable",
+        "Que la hermana le robase el coche y encima lo reventase contra una columna",
+        "No hacer el amor con Amandi después de estar tocándole el culo en su sofá porque estaba Alba, la amiga de Amandi",
+        "El pincho caducado de Pruden",
+        "Estar condenado a que nadie viva en la misma ciudad que él",
+        "Que su hermana Marta haga el delicioso con Mike",
+        "Rancaño diciendo 'a ver si quedamos algún día'",
+        "El puñetazo de Moris"
+      ],
+      "callback_seed": "traumas_couso",
+      "host_note": "ORDEN REAL del grupo, de menos a más trauma. Reveal con retranca: el puñetazo de Moris gana por goleada.",
+      "correct_order": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "category": "roast-pablo",
+      "real_pablo": true,
+      "tokens_used": []
+    },
+    {
+      "id": "qx_real_odio",
+      "title": "A QUIÉN ODIA COUSO, DE MENOS A MÁS",
+      "prompt": "Ordenad a las personas que odia Pablo Couso: de las que menos odia a las que más. Sí, su padre está en la lista.",
+      "axis": "de MENOS odio a MÁS odio",
+      "items": [
+        "Su padre",
+        "Sanpedro",
+        "Claudia",
+        "Elon Musk",
+        "Tato (el ex-profesor de la Inmaculada)",
+        "Netanyahu",
+        "Carlos Escandón",
+        "Lupita Nyong'o",
+        "Rancaño"
+      ],
+      "callback_seed": "odio_couso",
+      "host_note": "ORDEN REAL del grupo, de menos a más odio. Reveal: empieza por su padre y acaba en Rancaño, todo un viaje.",
+      "correct_order": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "category": "roast-pablo",
+      "real_pablo": true,
+      "tokens_used": []
+    },
+    {
+      "id": "qx_real_enfermedades",
+      "title": "LAS ENFERMEDADES DE COUSO, DE MENOS A MÁS CONFIRMADAS",
+      "prompt": "Ordenad las enfermedades que (supuestamente) contrajo Pablo Couso: de las menos confirmadas a las más confirmadas. Salud.",
+      "axis": "de MENOS confirmadas a MÁS confirmadas",
+      "items": [
+        "Clamidia",
+        "Herpes en los huevos",
+        "Esclerosis múltiple",
+        "Ébola",
+        "Balanitis (inflamación en el glande)",
+        "Mononucleosis",
+        "Apertura de lengua tras golpe de hombro",
+        "Acné severo",
+        "Conjuntivitis vírica"
+      ],
+      "callback_seed": "enfermedades_couso",
+      "host_note": "ORDEN REAL del grupo, de menos a más confirmadas. Reveal con guasa médica.",
+      "correct_order": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "category": "roast-pablo",
+      "real_pablo": true,
+      "tokens_used": []
+    },
+    {
       "id": "qx_01",
       "title": "LAS EX DE {PABLO}, POR LO QUE DURARON",
       "prompt": "El historial amoroso de {PABLO} es un curro temporal detrás de otro. Ordenad sus relaciones por lo que aguantaron antes de salir corriendo.",

@@ -36,13 +36,35 @@ export class DinoSprite extends Container {
     this._i = 0; this._t = 0; this._fps = 8;
     frameTextures(sheet).then((fr) => { this._frames = fr; this.sprite.texture = fr[this._anim[0]]; });
   }
-  setAnim(name) { this._anim = DINO_ANIM[name] || DINO_ANIM.idle; this._i = 0; }
+  /** Switch animation. By default it loops. Pass {once, onComplete} to play the
+   *  clip a single time through and then fire onComplete (the scene uses this to
+   *  return the dino to idle and ACK the emote to the server). */
+  setAnim(name, { once = false, onComplete = null } = {}) {
+    this._anim = DINO_ANIM[name] || DINO_ANIM.idle;
+    this._i = 0; this._t = 0;
+    this._once = once;
+    this._onComplete = onComplete;
+    if (this._frames) this.sprite.texture = this._frames[this._anim[0]];
+  }
   update(dt) {
     if (!this._frames) return;
     this._t += dt;
     if (this._t >= 1 / this._fps) {
       this._t = 0;
-      this._i = (this._i + 1) % this._anim.length;
+      const next = this._i + 1;
+      if (next >= this._anim.length) {
+        // reached the end of the clip
+        if (this._once) {
+          // one-shot: hold the last frame, fire onComplete exactly once
+          const cb = this._onComplete;
+          this._once = false; this._onComplete = null;
+          if (cb) cb();
+          return;
+        }
+        this._i = 0; // loop
+      } else {
+        this._i = next;
+      }
       this.sprite.texture = this._frames[this._anim[this._i]];
     }
   }

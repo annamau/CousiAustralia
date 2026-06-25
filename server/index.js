@@ -90,15 +90,22 @@ const hooks = {
   onIntent: (player, action, payload) => {
     // platform-level: character selection is handled here, not by a game module
     if (action === ACTION.SELECT_CHARACTER) {
-      handleSelectCharacter(rm, player, payload);
+      const picked = handleSelectCharacter(rm, player, payload);
       if (rm.room.phase === PHASE.LOBBY) safeLobby();
-      // refresh the per-game lobby TV so picked Pablos show on the roster live
-      else if (rm.room.phase === PHASE.GAME_LOBBY) gm.refreshGameLobby();
+      // refresh the per-game lobby TV so picked Pablos show on the roster live, and
+      // trigger this Pablo-dino's emote on the TV (server-queued, one at a time).
+      // Only on a pick that actually landed (a rejected "taken" pick changes nothing).
+      else if (picked && rm.room.phase === PHASE.GAME_LOBBY) gm.onCharacterPicked(player);
       return;
     }
     // VIP (first joiner) presses EMPEZAR in the per-game lobby to start round 1
     if (action === HOST.EMPEZAR) {
       if (player.isPablo && rm.room.phase === PHASE.GAME_LOBBY) gm.empezar(player);
+      return;
+    }
+    // VIP presses SALTAR during the tutorial to start the game now (non-VIP ignored)
+    if (action === HOST.SKIP_TUTORIAL) {
+      if (player.isPablo && rm.room.phase === PHASE.TUTORIAL) gm.skipTutorial(player);
       return;
     }
     gm.onIntent(player, action, payload);

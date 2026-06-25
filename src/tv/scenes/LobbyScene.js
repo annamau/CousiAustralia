@@ -123,10 +123,18 @@ export class LobbyScene extends Scene {
     const desc = label(meta.desc, { size: 34, fill: gt.text, weight: "800" });
     desc.style.wordWrap = true; desc.style.wordWrapWidth = pw - 88; desc.style.lineHeight = 46;
     desc.x = 44; desc.y = 36 + (nm._fitSize || 88) + 28; card.addChild(desc);
-    // sneak-peek strip — placed BELOW the description (measure desc height)
+    // sneak-peek strip — a WIDE horizontal band that breaks out of the left card and
+    // reaches toward the carousel, stopping a margin short of the box column. It's
+    // parented to the PANEL (not the card) so it can extend past the card's right edge.
+    // Geometry (all panel-local; panel origin is at LEFT_X): left edge tracks the card's
+    // inner content (x=44); right edge = carousel mask left (BOX_X - BOX/2 - 30) minus a
+    // ~40px breathing margin, brought into panel-local space by subtracting LEFT_X.
+    const PEEK_X = 44;
+    const PEEK_RIGHT = (BOX_X - BOX / 2 - 30) - 40 - LEFT_X; // stop ~40px short of the boxes
+    const peekW = PEEK_RIGHT - PEEK_X;
     const peekY = Math.min(ph - 320, desc.y + desc.height + 36);
-    const peek = this._sneakPeek(gt, pw - 88, 150);
-    peek.x = 44; peek.y = peekY; card.addChild(peek);
+    const peek = this._sneakPeek(gt, peekW, 150);
+    peek.x = PEEK_X; peek.y = peekY; this.panel.addChild(peek);
     // JUGAR — per-game press effect (see JugarButton.js)
     const btn = makeJugarButton(gt, {
       track: (t) => this.track(t),
@@ -140,6 +148,9 @@ export class LobbyScene extends Scene {
     card.alpha = 0; card.scale.set(0.96);
     this.track(Tweens.to(card, { alpha: 1 }, { duration: 0.18 }));
     this.track(Tweens.to(card.scale, { x: 1, y: 1 }, { duration: 0.28, ease: "back.out" }));
+    // the breakout preview strip fades in alongside the card
+    peek.alpha = 0;
+    this.track(Tweens.to(peek, { alpha: 1 }, { duration: 0.22, delay: 0.04 }));
 
     // roll the box reel to this game + morph the whole-screen bg + dots
     const idx = BOARD_ORDER.indexOf(gid);
@@ -153,9 +164,15 @@ export class LobbyScene extends Scene {
     const frame = new Graphics();
     frame.roundRect(0, 0, w, h, 14).fill({ color: hex(gt.surface) }).stroke({ color: hex(NEUTRAL.ink), width: 4 });
     c.addChild(frame);
-    for (let i = 0; i < 4; i++) {
+    // Filmstrip tiles. The strip is now a WIDE horizontal band, so scale the tile
+    // count with width (~150px per tile) instead of a fixed 4 — keeps the preview
+    // reading as a row of frames rather than a few stretched blocks.
+    const pad = 24, gap = 16;
+    const tiles = Math.max(4, Math.round((w - pad * 2 + gap) / 166));
+    const tw = (w - pad * 2 - gap * (tiles - 1)) / tiles;
+    for (let i = 0; i < tiles; i++) {
       const g = new Graphics();
-      g.roundRect(24 + i * (w / 4 - 6), 24, w / 4 - 40, h - 48, 10).fill({ color: hex([gt.a, gt.b, gt.c][i % 3]), alpha: 0.85 }).stroke({ color: hex(NEUTRAL.ink), width: 3 });
+      g.roundRect(pad + i * (tw + gap), 24, tw, h - 48, 10).fill({ color: hex([gt.a, gt.b, gt.c][i % 3]), alpha: 0.85 }).stroke({ color: hex(NEUTRAL.ink), width: 3 });
       c.addChild(g);
     }
     const lbl = label("vista previa", { size: 20, fill: gt.c });

@@ -34,6 +34,7 @@ export const PHASE = Object.freeze({
   GAME_SELECT: "game_select", // the BOARD — host picks the next game (free menu)
   GAME_LOBBY: "game_lobby", // a game is chosen: its own lobby (QR/join/char-select/intro); VIP presses EMPEZAR
   INTRO: "intro", // title sting for the chosen game
+  TUTORIAL: "tutorial", // per-game how-to steps + countdown, between INTRO and GAME (VIP may SALTAR)
   GAME: "game", // a game is running (sub-state lives in the game module)
   SCOREBOARD: "scoreboard", // between-round / between-game scores
   PORTAL: "portal", // home-base interstitial between games
@@ -151,6 +152,7 @@ export const SCENE = Object.freeze({
   LOBBY: "lobby",
   GAME_SELECT: "game_select",
   GAME_LOBBY: "game_lobby", // the per-game lobby (QR/roster/char-select/intro/EMPEZAR)
+  TUTORIAL: "tutorial", // per-game how-to card: {game, steps:[str], seconds, vip}
   PORTAL: "portal",
   CEREMONY: "ceremony",
   SCOREBOARD: "scoreboard",
@@ -188,6 +190,8 @@ export const HOST = Object.freeze({
   START_GAME: "start_game", // {}              lobby → first game-select
   PICK_GAME: "pick_game", // {game}            board → that game's GAME_LOBBY
   EMPEZAR: "empezar", // {}                     VIP (or host) starts round 1 from GAME_LOBBY
+  EMOTE_DONE: "emote_done", // {seq}            TV → server: the game-lobby emote `seq` finished; release next
+  SKIP_TUTORIAL: "skip_tutorial", // {}         VIP-only (SALTAR): skip the tutorial, start the game now
   NEXT: "next", // {}                          advance a held beat / continue final scoreboard
   SKIP: "skip", // {}                          abort current game → board (Volver al tablero)
   TO_BOARD: "to_board", // {}                  Escape menu → main board (alias of skip-to-select)
@@ -209,4 +213,7 @@ export const TIMING = Object.freeze({
   PORTAL_SEC: 7.0,
   WIPE_SEC: 0.5,
   MAX_STATIC_SEC: 3.0,
+  // flow constants for the game-lobby → game runway
+  INTRO_SEC: 2.0, // shortened title sting before the tutorial
+  TUTORIAL_SEC: 12.0, // how-to card hold; VIP may SALTAR early
 });
