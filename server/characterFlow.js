@@ -1,18 +1,23 @@
 // Platform-level character selection: push the picker to a player, handle their
 // pick (no-dupes), and broadcast roster. Used on join and per-game. (Player model:
 // every player is a Pablo-dino; first joiner = VIP.)
-import { SCREEN, ACTION } from "../src/shared/protocol.js";
+import { SCREEN, ACTION, PHASE } from "../src/shared/protocol.js";
 import { CHARACTERS } from "../src/shared/characters.js";
 import { toPlayer, broadcastRoster } from "./send.js";
 
 /** Build the character_select prompt data for a given player (marks taken ones). */
-export function selectPromptData(room, player, { title = "Elige tu Pablo" } = {}) {
+export function selectPromptData(room, player, { title = "Elige tu Pablo", inGameLobby } = {}) {
   const taken = room.takenCharacters(player.id);
+  // derive from phase if not explicitly passed (so refreshes stay lobby-aware)
+  const lobby = inGameLobby ?? (room.phase === PHASE.GAME_LOBBY);
   return {
     title,
     action: ACTION.SELECT_CHARACTER,
     current: player.character,
     isVip: player.isPablo,
+    // the VIP can start the game once they've picked a character (game-lobby only)
+    canStart: lobby && player.isPablo && !!player.character,
+    waitingForVip: lobby && !player.isPablo,
     characters: CHARACTERS.map((c) => ({
       id: c.id, name: c.name, sheet: c.sheet, tint: c.tint,
       taken: taken.has(c.id) && c.id !== player.character,
@@ -44,7 +49,11 @@ export function handleSelectCharacter(rm, player, payload) {
   if (res.ok) {
     // confirm to the picker (updated taken set) + refresh others so the taken
     // character greys out live + update the roster (TV avatars).
-    pushCharacterSelect(rm, player, { title: "¡Listo! Espera al resto." });
+    const inLobby = rm.room.phase === PHASE.GAME_LOBBY;
+    const title = inLobby
+      ? (player.isPablo ? "¡Listo! Pulsa EMPEZAR cuando estéis todos." : "¡Listo! Espera a que el VIP empiece.")
+      : "¡Listo! Espera al resto.";
+    pushCharacterSelect(rm, player, { title });
     refreshAllSelects(rm);
     broadcastRoster(rm);
   } else if (res.reason === "taken") {

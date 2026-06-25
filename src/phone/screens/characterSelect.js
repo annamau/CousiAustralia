@@ -2,15 +2,21 @@
 // taken ones grey out. (Player model: every player is a Pablo; 1st joiner = VIP.)
 import { store } from "../store.js";
 import { dinoThumb } from "../widgets/dinoThumb.js";
+import { HOST } from "../../shared/protocol.js";
 
 export function renderCharacterSelect(app, data, net) {
-  const { title = "Elige tu Pablo", characters = [], current, action, isVip } = data;
+  const { title = "Elige tu Pablo", characters = [], current, action, isVip, canStart, waitingForVip } = data;
   app.innerHTML = `
     <div class="screen charsel">
       ${isVip ? '<div class="vip-badge">★ Eres el Pablo de honor</div>' : ""}
       <h2>${esc(title)}</h2>
       <div class="char-grid"></div>
+      ${canStart ? '<button id="empezar" class="big-btn gold">EMPEZAR</button>' : ""}
+      ${waitingForVip ? '<div class="wait-vip">Esperando a que el VIP pulse EMPEZAR…</div>' : ""}
     </div>`;
+
+  const startBtn = app.querySelector("#empezar");
+  if (startBtn) startBtn.addEventListener("click", () => net.intent(HOST.EMPEZAR, {}));
 
   const grid = app.querySelector(".char-grid");
   characters.forEach((c) => {

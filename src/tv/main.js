@@ -9,6 +9,7 @@ import { Particles } from "./core/Particles.js";
 import { SceneManager } from "./core/SceneManager.js";
 import { AudioManager } from "./audio/AudioManager.js";
 import { LobbyScene } from "./scenes/LobbyScene.js";
+import { GameLobbyScene } from "./scenes/GameLobbyScene.js";
 import { FibbageScene } from "./scenes/FibbageScene.js";
 import { SplitScene } from "./scenes/SplitScene.js";
 import { QuixortScene } from "./scenes/QuixortScene.js";
@@ -16,6 +17,7 @@ import { SurviveScene } from "./scenes/SurviveScene.js";
 import { ScoreboardScene } from "./scenes/ScoreboardScene.js";
 import { PortalScene } from "./scenes/PortalScene.js";
 import { FibbageMockScene } from "./scenes/FibbageMockScene.js";
+import { PauseMenu } from "./core/PauseMenu.js";
 import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
 
 (async () => {
@@ -44,6 +46,7 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
   // the board IS both the initial lobby AND the between-games selection
   sm.register(SCENE.LOBBY, (c) => new LobbyScene(c));
   sm.register(SCENE.GAME_SELECT, (c) => new LobbyScene(c));
+  sm.register(SCENE.GAME_LOBBY, (c) => new GameLobbyScene(c));
   sm.register(SCENE.FIBBAGE, (c) => new FibbageScene(c));
   sm.register(SCENE.SPLIT, (c) => new SplitScene(c));
   sm.register(SCENE.QUIXORT, (c) => new QuixortScene(c));
@@ -71,6 +74,9 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
   // cache the latest TV payload per scene key so a payload that arrives DURING a
   // scene's entry transition isn't lost — replay it once the scene has entered.
   const lastTV = new Map(); // sceneKey -> data
+  // after ANY scene swap settles, replay the latest cached TV payload for it (covers
+  // payloads that arrived mid-swap and back-to-back phase msgs that re-queue the swap).
+  sm.onSettled = (key) => { const pending = lastTV.get(key); if (pending) applyTV(key, pending); };
   function applyTV(sceneKey, data) {
     if (sceneKey === SCENE.LOBBY) {
       if (data.qr) sm.current?.setQR?.(data.qr);
@@ -91,21 +97,16 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
     onPhase: (d) => {
       const key = keyFor(d.phase, d.game);
       if (key !== sm.current?.key) {
-        sm.goTo(key, d.state, { transition: true }).then(() => {
-          // replay any TV payload that arrived for this scene during the swap
-          const pending = lastTV.get(sm.current?.key);
-          if (pending) applyTV(sm.current.key, pending);
-        });
+        // swap; sm.onSettled replays this scene's cached TV once it lands
+        sm.goTo(key, d.state, { transition: true });
       } else {
         sm.onPhase(d.state);
       }
     },
     onTV: (scene, data) => {
-      lastTV.set(scene, data); // cache for replay
-      // only apply now if the matching scene is already current (not mid-swap)
-      if (sm.current?.key === scene || (scene === SCENE.LOBBY && sm.current?.key === SCENE.LOBBY)) {
-        applyTV(scene, data);
-      }
+      lastTV.set(scene, data); // cache so onSettled can replay after a swap
+      // apply immediately only if that scene is already current (not mid-swap)
+      if (sm.current?.key === scene) applyTV(scene, data);
     },
     onCue: (cue, args) => sm.onCue(cue, args),
     onError: (d) => console.warn("server error:", d),
@@ -115,16 +116,28 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
   // let scenes issue host actions (GameSelect tiles, etc.)
   ctx.send = (action, payload) => net.send("c2s/host", { action, payload });
 
+  // Escape pause menu — a TV overlay above all scenes
+  const pause = new PauseMenu(ctx.send);
+  world.sortableChildren = true;
+  pause.zIndex = 99999;
+  world.addChild(pause);
+  pause._onSettings = () => sm.current?.openSettings?.();
+  const BOARD_KEYS = new Set([SCENE.LOBBY, SCENE.GAME_SELECT]);
+  const isBoard = () => BOARD_KEYS.has(sm.current?.key);
+  // "inGame" = somewhere a per-game lobby exists to return to (a game / its lobby / its scoreboard)
+  const inGame = () => !isBoard() && sm.current?.key !== SCENE.CEREMONY;
+
   // host keyboard controls (the TV is the host surface)
   window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { pause.toggle({ onBoard: isBoard(), inGame: inGame() }); return; }
+    if (pause.visible) return; // menu open swallows hotkeys
     if (e.key === "s" || e.key === "S") ctx.send(HOST.START_GAME, {});
     else if (e.key === "1") ctx.send(HOST.PICK_GAME, { game: GAME.FIBBAGE });
     else if (e.key === "2") ctx.send(HOST.PICK_GAME, { game: GAME.SPLIT });
     else if (e.key === "3") ctx.send(HOST.PICK_GAME, { game: GAME.QUIXORT });
     else if (e.key === "4") ctx.send(HOST.PICK_GAME, { game: GAME.SURVIVE });
     else if (e.key === "n" || e.key === "N") ctx.send(HOST.NEXT, {});
-    else if (e.key === "Escape") ctx.send(HOST.SKIP, {});
   });
 
-  window.__despedida = { app, net, sm, audio: AudioManager, send: ctx.send, Tweens };
+  window.__despedida = { app, net, sm, audio: AudioManager, send: ctx.send, Tweens, pause };
 })();

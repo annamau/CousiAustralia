@@ -8,6 +8,7 @@ import {
 } from "./send.js";
 import { makeContext } from "./context.js";
 import { registry } from "./games/index.js";
+import { pushCharacterSelect } from "./characterFlow.js";
 import { S2C } from "../src/shared/protocol.js";
 
 // How long to hold INTRO before starting the game (title sting)
@@ -112,16 +113,55 @@ export class GameManager {
       return;
     }
 
+    // → that game's OWN lobby (QR/join/character-select/intro). The VIP presses
+    // EMPEZAR to actually start. minPlayers is checked at EMPEZAR (people join here).
+    this._enterGameLobby(gameId);
+  }
+
+  /** Open the per-game lobby for `gameId`. (NEW phase between board and the game.) */
+  _enterGameLobby(gameId) {
+    if (this._introTimer) { clearTimeout(this._introTimer); this._introTimer = null; }
+    this._teardownModule(); // any previous game's timers gone
+    this._pendingGame = gameId;
+    this._setPhase(PHASE.GAME_LOBBY, gameId);
+    this._startTick();
+    // fresh character pick for THIS game; push the picker to everyone
+    this.rm.room.clearCharacters();
+    for (const p of this.rm.room.connectedPlayers()) {
+      if (!p.spectator) pushCharacterSelect(this.rm, p, { title: "Elige tu Pablo para este juego", inGameLobby: true });
+    }
+    this._pushGameLobby();
+  }
+
+  /** TV payload for the per-game lobby (QR + roster + intro). */
+  async _pushGameLobby() {
+    const gid = this._pendingGame;
+    const { dataUrl, url } = await this.rm.room.qr().catch(() => ({}));
+    toTV(this.rm, SCENE.GAME_LOBBY, {
+      game: gid,
+      qr: dataUrl, url, code: this.rm.room.code,
+      players: this.rm.room.roster().players,
+      vip: (this.rm.room.pablo() || {}).id || null,
+    });
+  }
+
+  /** VIP (or host) starts round 1 from the per-game lobby. */
+  empezar(sockEntry) {
+    const room = this.rm.room;
+    if (room.phase !== PHASE.GAME_LOBBY) return;
+    const gameId = this._pendingGame;
+    const mod = registry.get(gameId);
+    if (!mod) return;
+    const connected = room.connectedPlayers().length;
+    if (connected < (mod.minPlayers || LIMITS.MIN_PLAYERS)) {
+      if (sockEntry) errorTo(sockEntry, "min_players", `Este juego necesita al menos ${mod.minPlayers} jugadores.`);
+      return;
+    }
     this._setPhase(PHASE.INTRO, gameId);
     toTV(this.rm, SCENE[gameId.toUpperCase()] || gameId, { state: "intro" });
-    this._parkAll("¡Nuevo juego! Mira la tele.");
-
-    // After INTRO hold, start the game
+    this._parkAll("¡Empieza el juego! Mira la tele.");
     if (this._introTimer) clearTimeout(this._introTimer);
-    this._introTimer = setTimeout(() => {
-      this._introTimer = null;
-      this._startGame(mod, gameId);
-    }, INTRO_HOLD_SEC * 1000);
+    this._introTimer = setTimeout(() => { this._introTimer = null; this._startGame(mod, gameId); }, INTRO_HOLD_SEC * 1000);
   }
 
   _startGame(mod, gameId) {
@@ -218,18 +258,21 @@ export class GameManager {
     this._parkAll("Espera al anfitrión para elegir el siguiente juego.");
   }
 
-  /** Host: skip (abort current game → GAME_SELECT immediately). */
+  /** Volver al tablero — abort from a game / game-lobby / intro / scoreboard → board. */
   skip(sockEntry) {
     const room = this.rm.room;
-    if (room.phase !== PHASE.GAME && room.phase !== PHASE.INTRO) {
-      if (sockEntry) errorTo(sockEntry, "not_now", "Nada que saltar ahora.");
+    const ok = [PHASE.GAME, PHASE.INTRO, PHASE.GAME_LOBBY, PHASE.SCOREBOARD, PHASE.PORTAL];
+    if (!ok.includes(room.phase)) {
+      if (sockEntry) errorTo(sockEntry, "not_now", "Ya estás en el tablero.");
       return;
     }
     if (this._introTimer) { clearTimeout(this._introTimer); this._introTimer = null; }
+    if (this._portalTimer) { clearTimeout(this._portalTimer); this._portalTimer = null; }
     this._teardownModule();
+    this._pendingGame = null;
     this._setPhase(PHASE.GAME_SELECT);
     toTV(this.rm, SCENE.GAME_SELECT, { games: Object.values(GAME) });
-    this._parkAll("Juego cancelado. Espera al anfitrión.");
+    this._parkAll("Vuelta al tablero. El anfitrión elige otro juego.");
   }
 
   /** Host: jump to ceremony (terminal). */
@@ -253,11 +296,19 @@ export class GameManager {
       case HOST.PICK_GAME:
         this.pickGame(payload.game, sockEntry);
         break;
+      case HOST.EMPEZAR:
+        this.empezar(sockEntry);
+        break;
       case HOST.NEXT:
         this.next(sockEntry);
         break;
       case HOST.SKIP:
-        this.skip(sockEntry);
+      case HOST.TO_BOARD:
+        this.skip(sockEntry); // abort current game/lobby → the board
+        break;
+      case HOST.TO_GAME_LOBBY:
+        // back to THIS game's per-game lobby (from mid-game/scoreboard)
+        if (this._pendingGame) this._enterGameLobby(this._pendingGame);
         break;
       case HOST.TO_CEREMONY:
         this.toCeremony();

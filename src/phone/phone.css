@@ -64,6 +64,8 @@ html, body {
 .big-btn:disabled { filter: saturate(.5) brightness(.92); }
 .big-btn.coral { background: var(--coral); color: var(--cream); }
 .big-btn.sage { background: var(--sage); }
+.big-btn.gold { background: var(--gold); color: var(--ink); margin-top: 18px; }
+.wait-vip { margin-top: 18px; text-align: center; font-weight: 800; color: var(--sage); font-size: 18px; }
 
 .err { color: #ffb4a6; font-weight: 800; text-align: center; margin: 2px 0 0; }
 .hidden { display: none !important; }

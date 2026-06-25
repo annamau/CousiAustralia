@@ -94,6 +94,11 @@ const hooks = {
       if (rm.room.phase === PHASE.LOBBY) safeLobby();
       return;
     }
+    // VIP (first joiner) presses EMPEZAR in the per-game lobby to start round 1
+    if (action === HOST.EMPEZAR) {
+      if (player.isPablo && rm.room.phase === PHASE.GAME_LOBBY) gm.empezar();
+      return;
+    }
     gm.onIntent(player, action, payload);
   },
 };

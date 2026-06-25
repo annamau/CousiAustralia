@@ -35,6 +35,7 @@ export class SceneManager {
       this._busy = false;
       // apply any target that arrived mid-swap
       if (this._pending) { const p = this._pending; this._pending = null; this.goTo(p.key, p.data, { transition: p.transition }); }
+      else { this.onSettled?.(this.current?.key); } // scene settled: let main replay cached TV
     }
   }
 

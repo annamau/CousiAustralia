@@ -311,6 +311,7 @@ export class LobbyScene extends Scene {
   _toggleSettings() {
     this.settingsLayer.visible = !this.settingsLayer.visible;
   }
+  openSettings() { this.settingsLayer.visible = true; }
 
   // server still broadcasts roster; show the count in settings
   setRoster(players) {

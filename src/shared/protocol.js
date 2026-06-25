@@ -31,7 +31,8 @@ export const GAME = Object.freeze({
 /** The high-level phase the whole room is in. The TV swaps scenes on these. */
 export const PHASE = Object.freeze({
   LOBBY: "lobby", // joining, waiting for host to start
-  GAME_SELECT: "game_select", // host picks the next game (free menu)
+  GAME_SELECT: "game_select", // the BOARD — host picks the next game (free menu)
+  GAME_LOBBY: "game_lobby", // a game is chosen: its own lobby (QR/join/char-select/intro); VIP presses EMPEZAR
   INTRO: "intro", // title sting for the chosen game
   GAME: "game", // a game is running (sub-state lives in the game module)
   SCOREBOARD: "scoreboard", // between-round / between-game scores
@@ -149,6 +150,7 @@ export const SCREEN = Object.freeze({
 export const SCENE = Object.freeze({
   LOBBY: "lobby",
   GAME_SELECT: "game_select",
+  GAME_LOBBY: "game_lobby", // the per-game lobby (QR/roster/char-select/intro/EMPEZAR)
   PORTAL: "portal",
   CEREMONY: "ceremony",
   SCOREBOARD: "scoreboard",
@@ -184,9 +186,12 @@ export const CUE = Object.freeze({
  *  the callback-harvest affordance the experience plan needs (review note #6). */
 export const HOST = Object.freeze({
   START_GAME: "start_game", // {}              lobby → first game-select
-  PICK_GAME: "pick_game", // {game}            free game-select menu
-  NEXT: "next", // {}                          advance a held beat
-  SKIP: "skip", // {}                          skip an optional beat (not reveals)
+  PICK_GAME: "pick_game", // {game}            board → that game's GAME_LOBBY
+  EMPEZAR: "empezar", // {}                     VIP (or host) starts round 1 from GAME_LOBBY
+  NEXT: "next", // {}                          advance a held beat / continue final scoreboard
+  SKIP: "skip", // {}                          abort current game → board (Volver al tablero)
+  TO_BOARD: "to_board", // {}                  Escape menu → main board (alias of skip-to-select)
+  TO_GAME_LOBBY: "to_game_lobby", // {}        Escape menu → back to this game's lobby
   SET_PABLO: "set_pablo", // {playerId}        host-set Pablo flag (never name-match)
   FLAG_CALLBACK: "flag_callback", // {text}    mark a line that landed, for harvest
   PICK_CALLBACK: "pick_callback", // {text}    inject a harvested line into a {{BLANK}}
