@@ -106,6 +106,46 @@ html, body {
 }
 @keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
 
+/* small chip variant (in-game header) */
+.me-chip.small { align-self: flex-start; font-size: 16px; padding: 8px 16px; }
+
+/* prompt text (question/dilemma) */
+.prompt {
+  font-family: var(--body); font-weight: 800; font-size: 24px; line-height: 1.25;
+  color: var(--cream); background: var(--surface); border: 4px solid var(--ink);
+  border-radius: 16px; padding: 16px 18px; box-shadow: 4px 4px 0 rgba(28,26,38,.4); margin: 4px 0;
+}
+
+/* text entry */
+.entry textarea {
+  font-family: var(--body); font-weight: 800; font-size: 22px; color: var(--ink);
+  background: var(--paper); border: 4px solid var(--ink); border-radius: 16px;
+  padding: 14px 16px; outline: none; resize: none; box-shadow: 4px 4px 0 rgba(28,26,38,.45);
+}
+.entry textarea:focus { border-color: var(--coral); }
+.counter { text-align: right; font-size: 15px; color: var(--cream2); font-weight: 800; }
+
+/* vote options */
+.options { display: flex; flex-direction: column; gap: 14px; margin-top: 4px; }
+.opt-btn {
+  min-height: 64px; font-family: var(--body); font-weight: 800; font-size: 21px; text-align: left;
+  color: var(--ink); background: var(--paper); border: 4px solid var(--ink); border-radius: 16px;
+  padding: 14px 18px; box-shadow: 0 6px 0 var(--ink); cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.opt-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--ink); }
+.opt-btn.disabled { opacity: .5; box-shadow: none; cursor: default; background: var(--cream2); }
+.opt-btn .mine { font-size: 13px; color: var(--coral); font-weight: 800; white-space: nowrap; }
+
+/* locked "sent" state */
+.locked { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
+.locked .check {
+  width: 96px; height: 96px; border-radius: 50%; background: var(--sage); color: var(--ink);
+  border: 5px solid var(--ink); display: flex; align-items: center; justify-content: center;
+  font-size: 56px; font-weight: 900; box-shadow: 5px 5px 0 rgba(28,26,38,.4);
+}
+.locked h2 { font-family: var(--display); font-weight: 400; font-size: 34px; color: var(--cream); margin: 6px 0 0; }
+
 /* reconnect banner + toast */
 .reconnect {
   position: fixed; top: 0; left: 0; right: 0; z-index: 50;

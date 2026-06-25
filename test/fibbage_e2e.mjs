@@ -1,0 +1,114 @@
+// E2E: a full Fibbage round over real sockets — TV + 3 phones.
+// start → pick Fibbage → write lies → vote → reveal → scoreboard.
+import WebSocket from "ws";
+import { msg, parse, C2S, S2C, ROLE, HOST } from "../src/shared/protocol.js";
+
+const URL = "ws://127.0.0.1:8080/ws";
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) { pass++; console.log("  ✓", m); } else { fail++; console.log("  ✗ FAIL:", m); } };
+
+function client() {
+  const ws = new WebSocket(URL);
+  const inbox = [];
+  ws.on("message", (r) => { const m = parse(r.toString()); if (m) inbox.push(m); });
+  const send = (t, d) => ws.send(msg(t, d));
+  const open = () => new Promise((r) => ws.on("open", r));
+  // NON-destructive: poll the whole inbox; never discards. `until` returns the first
+  // message of type t matching pred that has EVER arrived (idempotent — fine for our
+  // monotonic phase flow). This is the approach that proved reliable in smoke tests.
+  const until = async (t, pred = () => true, timeout = 9000) => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < timeout) {
+      const m = inbox.find((x) => x.t === t && pred(x));
+      if (m) return m;
+      await wait(25);
+    }
+    return null;
+  };
+  return { ws, send, open, until, inbox };
+}
+
+console.log("\n=== Fibbage E2E: full round over real sockets ===\n");
+
+// TV
+const tv = client(); await tv.open();
+tv.send(C2S.HELLO, { role: ROLE.TV });
+const tvw = await tv.until(S2C.WELCOME);
+const CODE = tvw.d.roomCode;
+ok(CODE, "TV welcome, code " + CODE);
+
+// 3 phones join
+const phones = [];
+for (const name of ["Javi", "Marta", "Nacho"]) {
+  const p = client(); await p.open();
+  p.send(C2S.HELLO, { role: ROLE.PLAYER });
+  await p.until(S2C.WELCOME);
+  p.send(C2S.JOIN, { name, roomCode: CODE });
+  const w = await p.until(S2C.WELCOME, (m) => m.d.you);
+  p.id = w.d.you.id; p.name = name;
+  phones.push(p);
+}
+ok(phones.length === 3, "3 phones joined");
+
+// host starts the night → GAME_SELECT
+tv.send(C2S.HOST, { action: HOST.START_GAME, payload: {} });
+const gsPhase = await tv.until(S2C.PHASE, (m) => m.d.phase === "game_select");
+ok(gsPhase, "START_GAME → phase game_select");
+
+// host picks Fibbage → INTRO → GAME (intro hold is ~4s)
+await wait(150);
+tv.send(C2S.HOST, { action: HOST.PICK_GAME, payload: { game: "fibbage" } });
+const introP = await tv.until(S2C.PHASE, (m) => m.d.phase === "intro");
+ok(introP, "PICK_GAME fibbage → phase intro");
+const gamePhase = await tv.until(S2C.PHASE, (m) => m.d.phase === "game", () => true, 8000);
+ok(gamePhase, "intro hold → phase game");
+if (!gamePhase) {
+  console.log("    DEBUG tv inbox PHASE:", tv.inbox.filter((m) => m.t === S2C.PHASE).map((m) => m.d.phase + "/" + (m.d.state || "")).join(" | "));
+  console.log("    DEBUG tv inbox all types:", tv.inbox.map((m) => m.t).join(", "));
+}
+
+// WRITE: each phone should get a text_entry prompt (collect in parallel)
+const writePrompts = await Promise.all(
+  phones.map((p) => p.until(S2C.PROMPT, (m) => m.d.screen === "text_entry", () => true, 8000))
+);
+phones.forEach((p, i) => ok(writePrompts[i], `${p.name} got a text_entry (write) prompt`));
+ok(writePrompts[0]?.d.data.action === "submit_lie", "write prompt action is submit_lie");
+
+// each submits a distinct lie
+const lies = { Javi: "Una deuda con Hacienda", Marta: "Su ex de Vigo", Nacho: "El club de pádel" };
+for (const p of phones) p.send(C2S.INTENT, { action: "submit_lie", payload: { text: lies[p.name] } });
+
+// VOTE: each phone gets a vote prompt with options (collect in parallel)
+const votePrompts = await Promise.all(
+  phones.map((p) => p.until(S2C.PROMPT, (m) => m.d.screen === "vote", () => true, 8000))
+);
+phones.forEach((p, i) => { p.voteOpts = votePrompts[i]?.d.data.options; ok(votePrompts[i], `${p.name} got a vote prompt`); });
+const voteOpts = votePrompts[0]?.d.data.options;
+ok(Array.isArray(voteOpts) && voteOpts.length >= 3, "vote options include lies + truth (+decoy)");
+// at least one option should be disabled for its author (own lie)
+const someDisabled = phones.some((p) => (p.voteOpts || []).some((o) => o.disabled));
+ok(someDisabled, "a player's own lie is disabled in their options");
+
+// TV gets a vote scene payload
+const tvVote = await tv.until(S2C.TV, (m) => m.d.data?.state === "vote", () => true, 4000);
+ok(tvVote, "TV got fibbage vote scene payload");
+
+// each votes for the first ENABLED option (not their own lie)
+for (const p of phones) {
+  const pick = (p.voteOpts || []).find((o) => !o.disabled);
+  if (pick) p.send(C2S.INTENT, { action: "vote", payload: { choiceId: pick.id } });
+}
+
+// REVEAL: TV gets a reveal payload
+const tvReveal = await tv.until(S2C.TV, (m) => m.d.data?.state === "reveal", () => true, 6000);
+ok(tvReveal, "TV got fibbage reveal payload");
+ok(Array.isArray(tvReveal?.d.data.reveals), "reveal payload has reveals[]");
+
+// eventually a SCOREBOARD (after the configured questions, or each question)
+const sb = await tv.until(S2C.TV, (m) => m.d.scene === "scoreboard", () => true, 12000)
+        || await tv.until(S2C.PHASE, (m) => m.d.phase === "scoreboard", () => true, 1000);
+ok(sb, "round progressed toward a scoreboard");
+
+console.log(`\n=== RESULT: ${pass} passed, ${fail} failed ===\n`);
+process.exit(fail ? 1 : 0);

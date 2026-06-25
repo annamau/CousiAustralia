@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 
 import { serveStatic } from "./http.js";
 import { RoomManager } from "./RoomManager.js";
+import { GameManager } from "./GameManager.js";
 import { startWS } from "./ws.js";
 import { loadContent } from "./content.js";
 import { toTV, broadcastRoster } from "./send.js";
@@ -39,6 +40,7 @@ const IP = process.env.HOST_IP || lanIP();
 loadContent(); // banks + token_values (absent → drafts read literal)
 
 const rm = new RoomManager({ ip: IP, port: PORT });
+const gm = new GameManager(rm);
 
 // Push the lobby scene to the TV (QR + roster). Used on TV connect + roster changes.
 async function pushLobby() {
@@ -53,19 +55,36 @@ async function pushLobby() {
 
 const safeLobby = () => pushLobby().catch((e) => console.error("pushLobby failed:", e));
 const hooks = {
-  onTvConnected: () => { safeLobby(); },
-  onPlayerJoin: () => { safeLobby(); },
-  onPlayerLeave: () => { safeLobby(); },
-  onPlayerDrop: () => { safeLobby(); },
-  onHost: (action, payload) => {
+  onTvConnected: () => {
+    // Always push lobby on TV connect so they see the QR immediately
+    if (rm.room.phase === "lobby") safeLobby();
+  },
+  onPlayerJoin: (player, isResume) => {
+    if (rm.room.phase === "lobby") safeLobby();
+    gm.onPlayerJoin(player, isResume);
+  },
+  onPlayerLeave: (player) => {
+    if (rm.room.phase === "lobby") safeLobby();
+    gm.onPlayerLeave(player);
+  },
+  onPlayerDrop: (player) => {
+    if (rm.room.phase === "lobby") safeLobby();
+    gm.onPlayerDrop(player);
+  },
+  onHost: (action, payload, sockEntry) => {
+    // SET_PABLO: always valid in lobby + game_select; also handled inside GameManager
     if (action === HOST.SET_PABLO && payload.playerId) {
       rm.room.setPablo(payload.playerId);
       broadcastRoster(rm);
-      safeLobby();
+      if (rm.room.phase === "lobby") safeLobby();
+      return;
     }
-    // start_game / pick_game / etc. — wired in P2 (GameManager). No-op for now.
+    // All other host actions go through the GameManager
+    gm.onHost(action, payload, sockEntry);
   },
-  // onIntent: wired in P2 (no game running in P0)
+  onIntent: (player, action, payload) => {
+    gm.onIntent(player, action, payload);
+  },
 };
 
 const server = createServer(async (req, res) => {

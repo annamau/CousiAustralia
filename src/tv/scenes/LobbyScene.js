@@ -3,24 +3,24 @@
 // player pills. NO neon, NO emoji.
 import { Container, Graphics, Sprite, Assets } from "pixi.js";
 import { DESIGN } from "../core/App.js";
+import { Scene } from "../core/Scene.js";
 import { theme, hex, NEUTRAL } from "../../shared/theme.js";
 import { stickerCard, heading, label, playerPill } from "../core/ui.js";
 
 const T = theme("lobby");
 
-export class LobbyScene {
-  constructor(world) {
-    this.world = world;
-    this.root = new Container();
-    this.root.sortableChildren = true;
-    world.addChild(this.root);
+export class LobbyScene extends Scene {
+  constructor(ctx) {
+    super(ctx);
+    this.key = "lobby";
     this._t = 0;
-
     this._bg();
     this._wordmark();
     this._qrPanel();
     this._rosterPanel();
   }
+
+  async enter() {}
 
   _bg() {
     const g = new Graphics();
@@ -136,6 +136,4 @@ export class LobbyScene {
     const s = 1 + Math.sin(this._t * 1.3) * 0.015;
     this.title.scale.set(s);
   }
-
-  destroy() { this.root.destroy({ children: true }); }
 }
