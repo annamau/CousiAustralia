@@ -48,6 +48,13 @@ export function fitHeading(text, opts = {}, maxW = 400, minSize = 28) {
   return h;
 }
 
+/** A single Text anchored at its true center — for perfectly centered button labels. */
+export function centeredLabel(text, { font = "Nunito", size = 40, fill = NEUTRAL.ink, weight = "400" } = {}) {
+  const t = new Text({ text, style: new TextStyle({ fontFamily: font, fontSize: size, fontWeight: weight, fill: hex(fill) }) });
+  t.anchor.set(0.5);
+  return t;
+}
+
 /** Plain label text (body font). */
 export function label(text, { font = "Nunito", size = 30, fill = NEUTRAL.cream, weight = "800" } = {}) {
   return new Text({ text, style: new TextStyle({ fontFamily: font, fontSize: size, fontWeight: weight, fill: hex(fill) }) });

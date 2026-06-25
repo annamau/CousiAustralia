@@ -6,16 +6,23 @@ import { Container, Graphics } from "pixi.js";
 import { DESIGN } from "../core/App.js";
 import { Scene } from "../core/Scene.js";
 import { theme, hex, NEUTRAL, THEMES } from "../../shared/theme.js";
-import { stickerCard, heading, fitHeading, label } from "../core/ui.js";
+import { stickerCard, heading, fitHeading, label, centeredLabel } from "../core/ui.js";
 import { Tweens } from "../core/tween.js";
 import { AudioManager } from "../audio/AudioManager.js";
+import { GameBox } from "../core/GameBox.js";
 import { GAME_META, BOARD_ORDER } from "../../shared/gameMeta.js";
 import { HOST } from "../../shared/protocol.js";
 
 const T = theme("lobby");
-const LEFT_W = 760;          // left panel width
-const RIGHT_X = LEFT_W + 40; // carousel x
-const RIGHT_W = DESIGN.w - RIGHT_X - 60;
+const LEFT_W = 720;            // left panel width
+const BOX = 480;              // square box size
+const BOX_X = DESIGN.w - 360; // carousel center x (boxes centered here)
+const BOX_GAP = 540;         // vertical spacing between boxes (selected→peek)
+
+// hex string -> {r,g,b}, and lerp+back, for the whole-screen bg morph
+function toRGB(h) { const n = parseInt(h.replace("#", ""), 16); return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 }; }
+function rgbHex(c) { return (Math.round(c.r) << 16) | (Math.round(c.g) << 8) | Math.round(c.b); }
+function mix(a, b, t) { return { r: a.r + (b.r - a.r) * t, g: a.g + (b.g - a.g) * t, b: a.b + (b.b - a.b) * t }; }
 
 export class LobbyScene extends Scene {
   constructor(ctx) {
@@ -34,13 +41,30 @@ export class LobbyScene extends Scene {
   async enter() { AudioManager.hubMusic(); }
 
   _bg() {
+    // a solid color rect we recolor on game change (whole-screen morph) + a dot layer
+    this.bgRect = new Graphics();
+    this._bgRGB = toRGB(THEMES[this._selected]?.bg || T.bg);
+    this.bgRect.rect(0, 0, DESIGN.w, DESIGN.h).fill({ color: rgbHex(this._bgRGB) });
+    this.root.addChild(this.bgRect);
     const g = new Graphics();
-    g.rect(0, 0, DESIGN.w, DESIGN.h).fill({ color: hex(T.bg) });
     for (let i = 0; i < 50; i++) {
       const x = (i * 137.5) % DESIGN.w, y = ((i * 89) % (DESIGN.h - 60)) + 30, r = 5 + (i % 3) * 5;
       g.circle(x, y, r).fill({ color: hex([T.a, T.b, T.c][i % 3]), alpha: 0.09 });
     }
     this.root.addChild(g);
+  }
+
+  _morphBg(gid) {
+    const target = toRGB(THEMES[gid]?.bg || T.bg);
+    const from = { ...this._bgRGB };
+    this.track(Tweens.to({ k: 0 }, { k: 1 }, {
+      duration: 0.5, ease: "power2.out",
+      onUpdate: (e) => {
+        this._bgRGB = mix(from, target, e);
+        this.bgRect.clear();
+        this.bgRect.rect(0, 0, DESIGN.w, DESIGN.h).fill({ color: rgbHex(this._bgRGB) });
+      },
+    }));
   }
 
   _titleBar() {
@@ -73,28 +97,34 @@ export class LobbyScene extends Scene {
     AudioManager.music(gid); // preview this game's music
     this.panel.removeChildren().forEach((c) => c.destroy());
 
-    const pw = LEFT_W - 56, ph = 540;
+    const pw = LEFT_W - 56, ph = 620;
     const card = stickerCard(pw, ph, { fill: gt.bg, radius: 26, outlineW: 7 });
     this.panel.addChild(card);
     const nm = fitHeading(meta.name, { font: gt.display, size: 76, fill: gt.a, shadow: NEUTRAL.ink, shadowOffset: 5 }, pw - 80);
-    nm.x = 40; nm.y = 30; card.addChild(nm);
+    nm.x = 40; nm.y = 28; card.addChild(nm);
     const orig = label("antes " + meta.original, { size: 26, fill: gt.c, weight: "800" });
-    orig.x = 42; orig.y = 30 + (nm._fitSize || 76) + 16; card.addChild(orig);
-    const desc = label(meta.desc, { size: 32, fill: gt.text, weight: "800" });
-    desc.style.wordWrap = true; desc.style.wordWrapWidth = pw - 80; desc.style.lineHeight = 42;
+    orig.x = 42; orig.y = 28 + (nm._fitSize || 76) + 14; card.addChild(orig);
+    const desc = label(meta.desc, { size: 30, fill: gt.text, weight: "800" });
+    desc.style.wordWrap = true; desc.style.wordWrapWidth = pw - 80; desc.style.lineHeight = 40;
     desc.x = 40; desc.y = orig.y + 44; card.addChild(desc);
-    // sneak-peek strip
-    const peek = this._sneakPeek(gt, pw - 80, 130);
-    peek.x = 40; peek.y = ph - 280; card.addChild(peek);
+    // sneak-peek strip — placed BELOW the description (measure desc height)
+    const peekY = Math.min(ph - 280, desc.y + desc.height + 24);
+    const peek = this._sneakPeek(gt, pw - 80, 120);
+    peek.x = 40; peek.y = peekY; card.addChild(peek);
     // JUGAR
     const btn = this._jugarButton(gt);
-    btn.x = (pw - 320) / 2; btn.y = ph - 124; card.addChild(btn);
+    btn.x = (pw - 320) / 2; btn.y = ph - 120; card.addChild(btn);
 
     // morph-in pop
     card.alpha = 0; card.scale.set(0.96);
     this.track(Tweens.to(card, { alpha: 1 }, { duration: 0.18 }));
     this.track(Tweens.to(card.scale, { x: 1, y: 1 }, { duration: 0.28, ease: "back.out" }));
-    this._highlightCard(gid);
+
+    // roll the box reel to this game + morph the whole-screen bg + dots
+    const idx = BOARD_ORDER.indexOf(gid);
+    if (this._boxes) this._layoutReel(idx);
+    if (this.bgRect) this._morphBg(gid);
+    if (this._dotG) this._drawDots(idx);
   }
 
   _sneakPeek(gt, w, h) {
@@ -116,50 +146,101 @@ export class LobbyScene extends Scene {
     const c = new Container(); const w = 320, h = 96;
     const sh = new Graphics(); sh.roundRect(0, 8, w, h, 18).fill({ color: hex(NEUTRAL.ink) });
     const body = new Graphics(); body.roundRect(0, 0, w, h, 18).fill({ color: hex(gt.a) }).stroke({ color: hex(NEUTRAL.ink), width: 5 });
-    const txt = heading("JUGAR", { font: gt.display, size: 56, fill: NEUTRAL.ink, shadow: gt.a, shadowOffset: 0 });
-    txt.x = (w - txt.width) / 2; txt.y = (h - 56) / 2 - 4;
-    c.addChild(sh, body, txt);
+    c.addChild(sh, body);
+    // a single Text, anchored at its true center → perfectly centered both axes
+    const txt = centeredLabel("JUGAR", { font: gt.display, size: 56, fill: NEUTRAL.ink });
+    txt.x = w / 2; txt.y = h / 2;
+    c.addChild(txt);
     c.eventMode = "static"; c.cursor = "pointer";
     c.on("pointertap", () => this.ctx.send?.(HOST.PICK_GAME, { game: this._selected }));
-    c.on("pointerdown", () => { body.y = 6; txt.y += 6; });
-    c.on("pointerup", () => { body.y = 0; txt.y -= 6; });
+    c.on("pointerdown", () => { body.y = 6; txt.y = h / 2 + 6; });
+    c.on("pointerup", () => { body.y = 0; txt.y = h / 2; });
     return c;
   }
 
   _carousel() {
-    this.carousel = new Container();
-    this.carousel.x = RIGHT_X; this.carousel.y = 120;
-    this.root.addChild(this.carousel);
-    const n = BOARD_ORDER.length, ch = 120, gap = 16;
-    this._cards = [];
+    // a vertical reel of square board-boxes centered at BOX_X; the selected one is big
+    // & centered, neighbors peek above/below. Scroll/click rolls the reel.
+    this.reel = new Container();
+    this.reel.x = BOX_X; this.reel.y = DESIGN.h / 2;
+    this.root.addChild(this.reel);
+    this._boxes = [];
     BOARD_ORDER.forEach((gid, i) => {
-      const meta = GAME_META[gid], gt = THEMES[gid] || T;
-      const card = stickerCard(RIGHT_W, ch, { fill: gt.bg, radius: 18, outlineW: 5 });
-      card.y = i * (ch + gap); card._homeY = card.y;
-      const nm = fitHeading(meta.name, { font: gt.display, size: 50, fill: gt.a, shadow: NEUTRAL.ink, shadowOffset: 3 }, RIGHT_W - 220);
-      nm.x = 30; nm.y = (ch - (nm._fitSize || 50)) / 2 - 8; card.addChild(nm);
-      const orig = label("antes " + meta.original, { size: 20, fill: gt.c, weight: "800" });
-      orig.x = 32; orig.y = ch - 36; card.addChild(orig);
-      // accent chevron on the right
-      const chev = new Graphics();
-      chev.roundRect(RIGHT_W - 80, ch / 2 - 30, 50, 60, 12).fill({ color: hex(gt.a) }).stroke({ color: hex(NEUTRAL.ink), width: 3 });
-      card.addChild(chev);
-      card.eventMode = "static"; card.cursor = "pointer";
-      card.on("pointertap", () => this._loadGame(gid));
-      card.on("pointerover", () => { if (gid !== this._selected) card.x = 14; });
-      card.on("pointerout", () => { if (gid !== this._selected) card.x = 0; });
-      this.carousel.addChild(card);
-      this._cards.push({ gid, card });
+      const box = new GameBox(gid, BOX);
+      box.pivot.set(BOX / 2, BOX / 2); // center the box on its position
+      box._slot = i;
+      box.eventMode = "static"; box.cursor = "pointer";
+      box.on("pointertap", () => this._loadGame(gid));
+      this.reel.addChild(box);
+      this._boxes.push({ gid, box });
     });
+    this._reelY = 0; // target reel offset
+    this._layoutReel(BOARD_ORDER.indexOf(this._selected), true);
+
+    // ▲▼ buttons + scroll wheel to roll
+    this._arrow("up", -1, -DESIGN.h / 2 + 70);
+    this._arrow("down", 1, DESIGN.h / 2 - 70);
+    this.root.eventMode = "static";
+    this.root.on("wheel", (e) => {
+      const dir = (e.deltaY || e.nativeEvent?.deltaY || 0) > 0 ? 1 : -1;
+      this._roll(dir);
+    });
+
+    // breadcrumb dots (left of the boxes)
+    this.dots = new Container();
+    this.dots.x = BOX_X - BOX / 2 - 60; this.dots.y = DESIGN.h / 2 - (BOARD_ORDER.length - 1) * 30 / 2;
+    this.root.addChild(this.dots);
+    this._dotG = [];
+    BOARD_ORDER.forEach((gid, i) => {
+      const d = new Graphics(); d.y = i * 30;
+      this.dots.addChild(d); this._dotG.push(d);
+    });
+    this._drawDots(BOARD_ORDER.indexOf(this._selected));
   }
 
-  _highlightCard(gid) {
-    if (!this._cards) return;
-    this._cards.forEach(({ gid: g, card }) => {
-      const sel = g === gid;
-      card._card.tint = sel ? 0xffffff : 0xcfcfcf;
-      card.x = sel ? 22 : 0;
-      card.alpha = sel ? 1 : 0.82;
+  _arrow(name, dir, y) {
+    const c = new Container(); c.x = BOX_X; c.y = DESIGN.h / 2 + y;
+    const g = new Graphics();
+    g.roundRect(-44, -32, 88, 64, 14).fill({ color: hex(T.surface) }).stroke({ color: hex(T.a), width: 4 });
+    const tri = new Graphics();
+    if (dir < 0) tri.moveTo(0, -12).lineTo(-16, 10).lineTo(16, 10).closePath().fill({ color: hex(T.a) });
+    else tri.moveTo(0, 12).lineTo(-16, -10).lineTo(16, -10).closePath().fill({ color: hex(T.a) });
+    c.addChild(g, tri);
+    c.eventMode = "static"; c.cursor = "pointer";
+    c.on("pointertap", () => this._roll(dir));
+    this.root.addChild(c);
+  }
+
+  _roll(dir) {
+    const cur = BOARD_ORDER.indexOf(this._selected);
+    const next = Math.max(0, Math.min(BOARD_ORDER.length - 1, cur + dir));
+    if (next !== cur) this._loadGame(BOARD_ORDER[next]);
+  }
+
+  // position each box relative to the selected index; selected = big+center.
+  _layoutReel(selIdx, instant = false) {
+    this._boxes.forEach(({ box }, i) => {
+      const rel = i - selIdx;               // -1 above, 0 center, +1 below
+      const targetY = rel * BOX_GAP;
+      const sel = rel === 0;
+      const targetScale = sel ? 1 : 0.62;
+      const targetAlpha = Math.abs(rel) <= 1 ? (sel ? 1 : 0.5) : 0; // only neighbors peek
+      if (instant) {
+        box.y = targetY; box.scale.set(targetScale); box.alpha = targetAlpha;
+      } else {
+        this.track(Tweens.to(box, { y: targetY, alpha: targetAlpha }, { duration: 0.45, ease: "back.out" }));
+        this.track(Tweens.to(box.scale, { x: targetScale, y: targetScale }, { duration: 0.45, ease: "back.out" }));
+      }
+      box.zIndex = sel ? 10 : 1;
+    });
+    this.reel.sortableChildren = true;
+  }
+
+  _drawDots(selIdx) {
+    this._dotG.forEach((d, i) => {
+      d.clear();
+      const sel = i === selIdx;
+      d.circle(0, 0, sel ? 11 : 7).fill({ color: hex(sel ? THEMES[BOARD_ORDER[i]].a : NEUTRAL.cream2), alpha: sel ? 1 : 0.5 });
     });
   }
 
@@ -243,5 +324,7 @@ export class LobbyScene extends Scene {
     const s = 1 + Math.sin(this._t * 1.3) * 0.01;
     this.title.scale.set(s); this.title2.scale.set(s);
     if (this._cog) this._cog.rotation += dt * 0.4;
+    // animate the selected box's dino (and peeking neighbors)
+    if (this._boxes) for (const { box } of this._boxes) if (box.alpha > 0.1) box.update(dt);
   }
 }

@@ -4,12 +4,22 @@
 import { store } from "../store.js";
 
 export function renderTextEntry(app, data, net) {
-  const { prompt, promptShort, placeholder = "Escribe aquí…", maxLen = 80, seconds, action } = data;
+  const { prompt, promptShort, placeholder = "Escribe aquí…", maxLen = 80, seconds, action,
+    originalAnswer, author, platformLabel } = data;
   const you = store.you;
+  // Survive twist: show the original answer + which fake platform you're faking
+  const context = originalAnswer
+    ? `<div class="twist-ctx">
+         <div class="twist-by">${esc(author || "Alguien")} escribió:</div>
+         <div class="twist-orig">“${esc(originalAnswer)}”</div>
+         ${platformLabel ? `<div class="twist-plat">en ${esc(platformLabel)}</div>` : ""}
+       </div>`
+    : "";
   app.innerHTML = `
     <div class="screen entry">
       ${chip(you)}
       <p class="prompt">${esc(promptShort || prompt || "")}</p>
+      ${context}
       <textarea id="te-input" maxlength="${maxLen}" rows="3"
         placeholder="${esc(placeholder)}" autocomplete="off" autocapitalize="sentences"></textarea>
       <div class="counter"><span id="te-count">0</span>/${maxLen}</div>
