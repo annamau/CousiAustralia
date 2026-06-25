@@ -31,7 +31,8 @@ export class Room {
       margin: 1,
       width: 512,
       errorCorrectionLevel: "M",
-      color: { dark: "#111111", light: "#00FFCC" },
+      // warm ink on paper to match the cream QR card (no neon)
+      color: { dark: "#1c1a26", light: "#fffdf7" },
     });
     this._qr = { dataUrl, url };
     return this._qr;

@@ -1,11 +1,13 @@
 // TV entry: boot Pixi, connect to the server, render the lobby. (P0)
 // P1 swaps the single LobbyScene for the full SceneManager + themes.
 import { createApp, enableFullscreenKey } from "./core/App.js";
+import { loadFonts } from "./core/fonts.js";
 import { TvNet } from "./core/net.js";
 import { LobbyScene } from "./scenes/LobbyScene.js";
 import { SCENE } from "../shared/protocol.js";
 
 (async () => {
+  await loadFonts(); // bundled OFL fonts ready before Pixi draws text
   const { app, world } = await createApp();
   enableFullscreenKey();
 

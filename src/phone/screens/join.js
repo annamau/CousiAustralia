@@ -9,7 +9,7 @@ export function renderJoin(app, data, net) {
   app.innerHTML = `
     <div class="screen join">
       <h1 class="brand">DESPEDIDA<br><span>DE PABLO</span></h1>
-      <p class="tag">Entra desde el móvil para destrozar a Couso 🇦🇺</p>
+      <p class="tag">Entra desde el móvil para despedir a Couso como se merece</p>
       <label class="fld">
         <span>Tu nombre</span>
         <input id="j-name" type="text" maxlength="14" inputmode="text"

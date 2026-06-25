@@ -1,11 +1,12 @@
-// LOBBY scene — neon title, QR + room code, roster cards as players join.
-// P0 minimal but spec-shaped (extends to the full Portal/theme system in P1).
-import { Container, Graphics, Text, Sprite, Assets, TextStyle } from "pixi.js";
+// LOBBY scene — Jackbox-style warm "party foyer" (docs/DESIGN_SYSTEM.md lobby theme):
+// deep plum world, gold/coral/sage accents, Lilita One wordmark, flat sticker cards,
+// player pills. NO neon, NO emoji.
+import { Container, Graphics, Sprite, Assets } from "pixi.js";
 import { DESIGN } from "../core/App.js";
+import { theme, hex, NEUTRAL } from "../../shared/theme.js";
+import { stickerCard, heading, label, playerPill } from "../core/ui.js";
 
-const PINK = 0xff0055;
-const CYAN = 0x00ffcc;
-const INK = 0xf1f1f1;
+const T = theme("lobby");
 
 export class LobbyScene {
   constructor(world) {
@@ -13,138 +14,128 @@ export class LobbyScene {
     this.root = new Container();
     this.root.sortableChildren = true;
     world.addChild(this.root);
+    this._t = 0;
 
     this._bg();
-    this._title();
-    this.qrSprite = null;
-    this.rosterBox = new Container();
-    this.rosterBox.x = 120;
-    this.rosterBox.y = 560;
-    this.root.addChild(this.rosterBox);
-
-    this.codeText = new Text({
-      text: "----",
-      style: new TextStyle({
-        fontFamily: "ui-monospace, monospace", fontSize: 96, fontWeight: "900",
-        fill: CYAN, letterSpacing: 12,
-      }),
-    });
-    this.codeText.anchor.set(0.5);
-    this.codeText.x = DESIGN.w - 360;
-    this.codeText.y = 760;
-    this.root.addChild(this.codeText);
-
-    this.codeLabel = this._label("CÓDIGO DE SALA", DESIGN.w - 360, 690, CYAN, 28);
-    this.scanLabel = this._label("Escanea con el móvil 📱", DESIGN.w - 360, 250, INK, 32);
-
-    this._t = 0;
+    this._wordmark();
+    this._qrPanel();
+    this._rosterPanel();
   }
 
   _bg() {
     const g = new Graphics();
-    g.rect(0, 0, DESIGN.w, DESIGN.h).fill(0x111111);
-    // subtle neon edge glow strips
-    g.rect(0, 0, DESIGN.w, 8).fill(PINK);
-    g.rect(0, DESIGN.h - 8, DESIGN.w, 8).fill(CYAN);
+    g.rect(0, 0, DESIGN.w, DESIGN.h).fill({ color: hex(T.bg) });
+    // soft repeating confetti-dot motif in accents (flat, low alpha) — texture not glow
+    const dots = [T.a, T.b, T.c];
+    for (let i = 0; i < 46; i++) {
+      const x = (i * 137.5) % DESIGN.w;
+      const y = ((i * 89) % (DESIGN.h - 80)) + 40;
+      const r = 6 + (i % 3) * 5;
+      g.circle(x, y, r).fill({ color: hex(dots[i % 3]), alpha: 0.10 });
+    }
     this.root.addChild(g);
   }
 
-  _title() {
-    this.title = new Text({
-      text: "DESPEDIDA DE PABLO",
-      style: new TextStyle({
-        fontFamily: "ui-sans-serif, system-ui, sans-serif", fontSize: 92, fontWeight: "900",
-        fill: PINK, stroke: { color: CYAN, width: 6 }, letterSpacing: 4,
-      }),
+  _wordmark() {
+    this.title = heading("DESPEDIDA DE PABLO", {
+      font: "Lilita One", size: 104, fill: T.a, shadow: T.b, shadowOffset: 6, letterSpacing: 2,
     });
-    this.title.anchor.set(0.5);
+    this.title.pivot.set(this.title.width / 2, 0);
     this.title.x = DESIGN.w / 2;
-    this.title.y = 120;
+    this.title.y = 78;
     this.root.addChild(this.title);
 
-    this.sub = this._label("18+ · una noche para destrozar a Couso con cariño", DESIGN.w / 2, 200, INK, 30);
-    this.sub.anchor.set(0.5);
+    const sub = label("Una noche para despedir a Couso como se merece. 18+.", {
+      size: 32, fill: NEUTRAL.cream2,
+    });
+    sub.x = (DESIGN.w - sub.width) / 2;
+    sub.y = 210;
+    this.root.addChild(sub);
   }
 
-  _label(text, x, y, fill, size) {
-    const t = new Text({
-      text,
-      style: new TextStyle({
-        fontFamily: "ui-sans-serif, system-ui, sans-serif", fontSize: size, fontWeight: "700", fill,
-      }),
-    });
-    t.anchor.set(0.5);
-    t.x = x; t.y = y;
-    this.root.addChild(t);
-    return t;
+  _qrPanel() {
+    // cream sticker card on the right holding the QR + room code
+    const cardW = 460, cardH = 620;
+    this.qrCard = stickerCard(cardW, cardH, { fill: NEUTRAL.paper, radius: 24 });
+    this.qrCard.x = DESIGN.w - cardW - 130;
+    this.qrCard.y = 300;
+    this.root.addChild(this.qrCard);
+
+    const scanLbl = label("ESCANEA PARA ENTRAR", { size: 30, fill: NEUTRAL.ink, font: "Lilita One" });
+    scanLbl.x = (cardW - scanLbl.width) / 2; scanLbl.y = 34;
+    this.qrCard.addChild(scanLbl);
+
+    this.qrHolder = new Container();
+    this.qrHolder.x = (cardW - 320) / 2; this.qrHolder.y = 92;
+    this.qrCard.addChild(this.qrHolder);
+
+    const codeLbl = label("CÓDIGO", { size: 26, fill: hex(T.b) === undefined ? NEUTRAL.ink : "#9a6a3a" });
+    codeLbl.x = (cardW - codeLbl.width) / 2; codeLbl.y = 452;
+    this.qrCard.addChild(codeLbl);
+
+    this.codeTxt = heading("----", { font: "Lilita One", size: 96, fill: T.b, shadow: NEUTRAL.ink, shadowOffset: 4, letterSpacing: 10 });
+    this.codeTxt.x = (cardW - this.codeTxt.width) / 2; this.codeTxt.y = 486;
+    this.qrCard.addChild(this.codeTxt);
+  }
+
+  _rosterPanel() {
+    const cardW = 980, cardH = 560;
+    this.rosterCard = stickerCard(cardW, cardH, { fill: T.surface, radius: 24 });
+    this.rosterCard.x = 130; this.rosterCard.y = 300;
+    this.root.addChild(this.rosterCard);
+
+    this.rosterTitle = label("JUGADORES", { size: 38, fill: T.a, font: "Lilita One" });
+    this.rosterTitle.x = 36; this.rosterTitle.y = 28;
+    this.rosterCard.addChild(this.rosterTitle);
+
+    this.rosterBox = new Container();
+    this.rosterBox.x = 36; this.rosterBox.y = 96;
+    this.rosterCard.addChild(this.rosterBox);
+
+    this.emptyHint = label("Esperando jugadores…", { size: 32, fill: NEUTRAL.cream2, weight: "400" });
+    this.emptyHint.x = 0; this.emptyHint.y = 8;
+    this.rosterBox.addChild(this.emptyHint);
   }
 
   async setQR(dataUrl) {
     if (!dataUrl) return;
     const tex = await Assets.load({ src: dataUrl, loadParser: "loadTextures" }).catch(() => null);
     if (!tex) return;
-    if (this.qrSprite) this.qrSprite.destroy();
-    this.qrSprite = new Sprite(tex);
-    this.qrSprite.width = 360;
-    this.qrSprite.height = 360;
-    this.qrSprite.anchor.set(0.5);
-    this.qrSprite.x = DESIGN.w - 360;
-    this.qrSprite.y = 470;
-    this.root.addChild(this.qrSprite);
+    if (this._qrSprite) this._qrSprite.destroy();
+    this._qrSprite = new Sprite(tex);
+    this._qrSprite.width = 320; this._qrSprite.height = 320;
+    this.qrHolder.addChild(this._qrSprite);
   }
 
   setCode(code) {
-    if (code) this.codeText.text = code;
+    if (!code) return;
+    this.codeTxt._main.text = code; this.codeTxt._shadow.text = code;
+    this.codeTxt.x = (460 - this.codeTxt.width) / 2;
   }
 
   setRoster(players) {
     this.rosterBox.removeChildren().forEach((c) => c.destroy());
-    const list = (players || []).filter((p) => !p.spectator || true);
+    const list = players || [];
     if (list.length === 0) {
-      const empty = new Text({
-        text: "Esperando jugadores…",
-        style: new TextStyle({ fontFamily: "ui-sans-serif, system-ui, sans-serif", fontSize: 36, fill: 0x888888 }),
-      });
-      this.rosterBox.addChild(empty);
+      this.emptyHint = label("Esperando jugadores…", { size: 32, fill: NEUTRAL.cream2, weight: "400" });
+      this.rosterBox.addChild(this.emptyHint);
       return;
     }
+    const colW = 460, rowH = 84;
     list.forEach((p, i) => {
-      const col = i % 2;
-      const row = Math.floor(i / 2);
-      const card = this._playerCard(p);
-      card.x = col * 540;
-      card.y = row * 86;
-      this.rosterBox.addChild(card);
+      const pill = playerPill(p.name, p.color, { connected: p.connected, isPablo: p.isPablo });
+      pill.x = (i % 2) * colW;
+      pill.y = Math.floor(i / 2) * rowH;
+      this.rosterBox.addChild(pill);
     });
   }
 
-  _playerCard(p) {
-    const c = new Container();
-    const color = parseInt((p.color || "#888888").replace("#", "0x"));
-    const g = new Graphics();
-    g.roundRect(0, 0, 500, 72, 14).fill({ color: 0x1c1c22 }).stroke({ color, width: 3 });
-    g.circle(40, 36, 18).fill({ color, alpha: p.connected ? 1 : 0.35 });
-    c.addChild(g);
-    const name = new Text({
-      text: (p.isPablo ? "👑 " : "") + p.name + (p.connected ? "" : "  (reconectando…)"),
-      style: new TextStyle({
-        fontFamily: "ui-sans-serif, system-ui, sans-serif", fontSize: 34, fontWeight: "700",
-        fill: p.connected ? INK : 0x999999,
-      }),
-    });
-    name.x = 76; name.y = 18;
-    c.addChild(name);
-    return c;
-  }
-
-  // never-static: gentle breathing on the title
   update(dt) {
     this._t += dt;
-    const s = 1 + Math.sin(this._t * 1.4) * 0.02;
+    // gentle breathing on the wordmark — never-static, no glow
+    const s = 1 + Math.sin(this._t * 1.3) * 0.015;
     this.title.scale.set(s);
   }
 
-  destroy() {
-    this.root.destroy({ children: true });
-  }
+  destroy() { this.root.destroy({ children: true }); }
 }

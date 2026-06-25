@@ -1,0 +1,56 @@
+/* Bundled OFL fonts (latin + latin-ext for Spanish accents). Used by the phone CSS
+   and the TV (Pixi loads the same families via the FontFace API / document.fonts).
+   Paths are absolute (/assets/...) so they resolve from both / and /tv. */
+
+@font-face { font-family: "Lilita One"; font-weight: 400; font-display: block;
+  src: url("/assets/fonts/LilitaOne.woff2") format("woff2"); }
+@font-face { font-family: "Lilita One"; font-weight: 400; font-display: block;
+  src: url("/assets/fonts/LilitaOne-ext.woff2") format("woff2");
+  unicode-range: U+0100-024F, U+1E00-1EFF, U+20A0-20AB, U+20AD-20CF, U+2C60-2C7F, U+A720-A7FF; }
+
+@font-face { font-family: "Shrikhand"; font-weight: 400; font-display: block;
+  src: url("/assets/fonts/Shrikhand.woff2") format("woff2"); }
+@font-face { font-family: "Shrikhand"; font-weight: 400; font-display: block;
+  src: url("/assets/fonts/Shrikhand-ext.woff2") format("woff2");
+  unicode-range: U+0100-024F, U+1E00-1EFF, U+20A0-20AB, U+20AD-20CF, U+2C60-2C7F, U+A720-A7FF; }
+
+@font-face { font-family: "Fredoka"; font-weight: 600; font-display: block;
+  src: url("/assets/fonts/Fredoka.woff2") format("woff2"); }
+@font-face { font-family: "Fredoka"; font-weight: 600; font-display: block;
+  src: url("/assets/fonts/Fredoka-ext.woff2") format("woff2");
+  unicode-range: U+0100-024F, U+1E00-1EFF, U+20A0-20AB, U+20AD-20CF, U+2C60-2C7F, U+A720-A7FF; }
+
+@font-face { font-family: "Bungee"; font-weight: 400; font-display: block;
+  src: url("/assets/fonts/Bungee.woff2") format("woff2"); }
+@font-face { font-family: "Bungee"; font-weight: 400; font-display: block;
+  src: url("/assets/fonts/Bungee-ext.woff2") format("woff2");
+  unicode-range: U+0100-024F, U+1E00-1EFF, U+20A0-20AB, U+20AD-20CF, U+2C60-2C7F, U+A720-A7FF; }
+
+@font-face { font-family: "Anton"; font-weight: 400; font-display: block;
+  src: url("/assets/fonts/Anton.woff2") format("woff2"); }
+@font-face { font-family: "Anton"; font-weight: 400; font-display: block;
+  src: url("/assets/fonts/Anton-ext.woff2") format("woff2");
+  unicode-range: U+0100-024F, U+1E00-1EFF, U+20A0-20AB, U+20AD-20CF, U+2C60-2C7F, U+A720-A7FF; }
+
+@font-face { font-family: "Bangers"; font-weight: 400; font-display: block;
+  src: url("/assets/fonts/Bangers.woff2") format("woff2"); }
+@font-face { font-family: "Bangers"; font-weight: 400; font-display: block;
+  src: url("/assets/fonts/Bangers-ext.woff2") format("woff2");
+  unicode-range: U+0100-024F, U+1E00-1EFF, U+20A0-20AB, U+20AD-20CF, U+2C60-2C7F, U+A720-A7FF; }
+
+@font-face { font-family: "Nunito"; font-weight: 400; font-display: swap;
+  src: url("/assets/fonts/Nunito-Regular.woff2") format("woff2"); }
+@font-face { font-family: "Nunito"; font-weight: 400; font-display: swap;
+  src: url("/assets/fonts/Nunito-Regular-ext.woff2") format("woff2");
+  unicode-range: U+0100-024F, U+1E00-1EFF, U+20A0-20AB, U+20AD-20CF, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Nunito"; font-weight: 800; font-display: swap;
+  src: url("/assets/fonts/Nunito-Bold.woff2") format("woff2"); }
+@font-face { font-family: "Nunito"; font-weight: 800; font-display: swap;
+  src: url("/assets/fonts/Nunito-Bold-ext.woff2") format("woff2");
+  unicode-range: U+0100-024F, U+1E00-1EFF, U+20A0-20AB, U+20AD-20CF, U+2C60-2C7F, U+A720-A7FF; }
+
+@font-face { font-family: "Space Mono"; font-weight: 700; font-display: swap;
+  src: url("/assets/fonts/SpaceMono.woff2") format("woff2"); }
+@font-face { font-family: "Space Mono"; font-weight: 700; font-display: swap;
+  src: url("/assets/fonts/SpaceMono-ext.woff2") format("woff2");
+  unicode-range: U+0100-024F, U+1E00-1EFF, U+20A0-20AB, U+20AD-20CF, U+2C60-2C7F, U+A720-A7FF; }

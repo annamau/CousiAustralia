@@ -4,17 +4,17 @@ import { store } from "../store.js";
 
 export function renderWaiting(app, data, net) {
   const you = store.you;
-  const msg = data.message || "Mira la tele 📺";
+  const msg = data.message || "Mira la tele";
   const chip = you
     ? `<div class="me-chip" style="--c:${you.color}">
-         <span class="dot"></span>${you.isPablo ? "👑 " : ""}${esc(you.name)}
+         <span class="dot"></span>${you.isPablo ? "★ " : ""}${esc(you.name)}
          <span class="score">${you.score ?? 0}</span>
        </div>`
     : "";
   app.innerHTML = `
     <div class="screen waiting">
       ${chip}
-      <div class="big-emoji">📺</div>
+      <div class="tv-glyph"></div>
       <h2>${esc(msg)}</h2>
     </div>`;
 }

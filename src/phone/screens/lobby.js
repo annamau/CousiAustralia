@@ -6,7 +6,7 @@ export function renderLobby(app, data, net) {
   const players = store.roster.players || [];
   const chip = you
     ? `<div class="me-chip" style="--c:${you.color}">
-         <span class="dot"></span>${you.isPablo ? "👑 " : ""}${esc(you.name)}
+         <span class="dot"></span>${you.isPablo ? "★ " : ""}${esc(you.name)}
        </div>`
     : "";
 
@@ -14,11 +14,11 @@ export function renderLobby(app, data, net) {
     <div class="screen lobby">
       ${chip}
       <h2>¡Estás dentro!</h2>
-      <p class="tag">Mira la tele 📺 — el anfitrión empieza en breve.</p>
+      <p class="tag">Mira la tele — el anfitrión empieza en breve.</p>
       <div class="roster">
         ${players.map((p) => `
           <div class="rrow ${p.connected ? "" : "off"}" style="--c:${p.color}">
-            <span class="dot"></span>${p.isPablo ? "👑 " : ""}${esc(p.name)}
+            <span class="dot"></span>${p.isPablo ? "★ " : ""}${esc(p.name)}
           </div>`).join("")}
       </div>
     </div>`;
