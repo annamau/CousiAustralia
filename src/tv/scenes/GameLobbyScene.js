@@ -56,7 +56,7 @@ export class GameLobbyScene extends Scene {
 
     const title = fitHeading(meta.name, { font: gt.display, size: 78, fill: gt.a, shadow: NEUTRAL.ink, shadowOffset: 5 }, 620);
     title.x = 510; title.y = 150; this._content.addChild(title);
-    const tag = label(meta.tagline || ("antes " + meta.original), { size: 30, fill: gt.c, weight: "800" });
+    const tag = label(meta.tagline || meta.desc || "", { size: 30, fill: gt.c, weight: "800" });
     tag.x = 512; tag.y = 150 + (title._fitSize || 78) + 12; this._content.addChild(tag);
 
     // how-to card

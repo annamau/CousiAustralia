@@ -6,18 +6,32 @@ import { Container, Graphics } from "pixi.js";
 import { DESIGN } from "../core/App.js";
 import { Scene } from "../core/Scene.js";
 import { theme, hex, NEUTRAL, THEMES } from "../../shared/theme.js";
-import { stickerCard, heading, fitHeading, label, centeredLabel } from "../core/ui.js";
+import { stickerCard, heading, fitHeading, label } from "../core/ui.js";
 import { Tweens } from "../core/tween.js";
 import { AudioManager } from "../audio/AudioManager.js";
 import { GameBox } from "../core/GameBox.js";
 import { GAME_META, BOARD_ORDER } from "../../shared/gameMeta.js";
 import { HOST } from "../../shared/protocol.js";
+import { makeJugarButton } from "../core/JugarButton.js";
 
 const T = theme("lobby");
-const LEFT_W = 720;            // left panel width
-const BOX = 480;              // square box size
-const BOX_X = DESIGN.w - 360; // carousel center x (boxes centered here)
-const BOX_GAP = 540;         // vertical spacing between boxes (selected→peek)
+const N = BOARD_ORDER.length;       // 6 games
+// One-line wordmark across the top now frees vertical room — lay the board out
+// relative to DESIGN.h so the panel + carousel fill the screen (no big gutters).
+const TITLE_Y = 40;                  // wordmark top
+const TITLE_H = 150;                 // reserved band for title + underline
+const CONTENT_TOP = TITLE_Y + TITLE_H + 28; // everything below the title starts here
+const CONTENT_BOT = DESIGN.h - 48;   // bottom margin
+const REEL_CY = (CONTENT_TOP + CONTENT_BOT) / 2; // vertical center of the board area
+
+const LEFT_X = 56;                    // left panel x
+const LEFT_W = 760;                   // left panel width
+const PANEL_H = CONTENT_BOT - CONTENT_TOP; // left panel fills the content band
+
+const BOX = 480;                     // square box size (fits the content band w/ peeks)
+const BOX_X = DESIGN.w - 440;        // carousel center x (boxes centered here)
+const BOX_GAP = 560;                 // vertical spacing between boxes (selected→peek)
+const DOTS_X = Math.min(DESIGN.w - 44, BOX_X + BOX / 2 + 56); // breadcrumbs RIGHT of boxes
 
 // hex string -> {r,g,b}, and lerp+back, for the whole-screen bg morph
 function toRGB(h) { const n = parseInt(h.replace("#", ""), 16); return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 }; }
@@ -68,26 +82,28 @@ export class LobbyScene extends Scene {
   }
 
   _titleBar() {
-    // improved wordmark: stacked, bold, with an accent underline bar
-    this.title = heading("DESPEDIDA", { font: "Lilita One", size: 96, fill: T.a, shadow: T.b, shadowOffset: 6, letterSpacing: 2 });
-    this.title.x = 56; this.title.y = 44; this.root.addChild(this.title);
-    this.title2 = heading("DE PABLO", { font: "Lilita One", size: 96, fill: NEUTRAL.cream, shadow: T.b, shadowOffset: 6, letterSpacing: 2 });
-    this.title2.x = 56; this.title2.y = 138; this.root.addChild(this.title2);
-    // accent underline
+    // one-line wide wordmark: "DESPEDIDA DE PABLO". fitHeading auto-shrinks it to span
+    // the left region without overlapping the box column on the right; bar matches width.
+    const MAXW = (BOX_X - BOX / 2 - 30) - LEFT_X - 24; // stop before the carousel mask
+    this.title = fitHeading("DESPEDIDA DE PABLO",
+      { font: "Lilita One", size: 132, fill: T.a, shadow: T.b, shadowOffset: 6, letterSpacing: 2 },
+      MAXW, 64);
+    this.title.x = LEFT_X; this.title.y = TITLE_Y; this.root.addChild(this.title);
+    // accent underline sized to the fitted GLYPH width (the _main text, not the
+    // shadow-padded container) so it tracks the visible letters tightly.
+    const glyphW = this.title._main ? this.title._main.width : this.title.width;
     const bar = new Graphics();
-    bar.roundRect(60, 244, 540, 14, 7).fill({ color: hex(T.c) });
+    bar.roundRect(LEFT_X + 4, TITLE_Y + (this.title._fitSize || 132) * 0.96 + 8, glyphW - 8, 14, 7).fill({ color: hex(T.c) });
     this.root.addChild(bar);
-    const sub = label("Elige un juego y empieza a destrozar a Couso", { size: 28, fill: NEUTRAL.cream2 });
-    sub.x = 60; sub.y = 268; this.root.addChild(sub);
-    // a settings cog button (top-left corner of the right area)
+    // a settings cog button (top-right corner)
     this._cog = this._cogButton();
-    this._cog.x = DESIGN.w - 90; this._cog.y = 40;
+    this._cog.x = DESIGN.w - 90; this._cog.y = 56;
     this.root.addChild(this._cog);
   }
 
   _leftPanel() {
     this.panel = new Container();
-    this.panel.x = 56; this.panel.y = 330;
+    this.panel.x = LEFT_X; this.panel.y = CONTENT_TOP;
     this.root.addChild(this.panel);
   }
 
@@ -97,23 +113,28 @@ export class LobbyScene extends Scene {
     AudioManager.music(gid); // preview this game's music
     this.panel.removeChildren().forEach((c) => c.destroy());
 
-    const pw = LEFT_W - 56, ph = 620;
+    // panel fills the whole content band now that the title is one line
+    const pw = LEFT_W, ph = PANEL_H;
     const card = stickerCard(pw, ph, { fill: gt.bg, radius: 26, outlineW: 7 });
     this.panel.addChild(card);
-    const nm = fitHeading(meta.name, { font: gt.display, size: 76, fill: gt.a, shadow: NEUTRAL.ink, shadowOffset: 5 }, pw - 80);
-    nm.x = 40; nm.y = 28; card.addChild(nm);
-    const orig = label("antes " + meta.original, { size: 26, fill: gt.c, weight: "800" });
-    orig.x = 42; orig.y = 28 + (nm._fitSize || 76) + 14; card.addChild(orig);
-    const desc = label(meta.desc, { size: 30, fill: gt.text, weight: "800" });
-    desc.style.wordWrap = true; desc.style.wordWrapWidth = pw - 80; desc.style.lineHeight = 40;
-    desc.x = 40; desc.y = orig.y + 44; card.addChild(desc);
+    const nm = fitHeading(meta.name, { font: gt.display, size: 88, fill: gt.a, shadow: NEUTRAL.ink, shadowOffset: 5 }, pw - 80);
+    nm.x = 44; nm.y = 36; card.addChild(nm);
+    // (no "antes <original>" line — removed per LOBBY rework §2)
+    const desc = label(meta.desc, { size: 34, fill: gt.text, weight: "800" });
+    desc.style.wordWrap = true; desc.style.wordWrapWidth = pw - 88; desc.style.lineHeight = 46;
+    desc.x = 44; desc.y = 36 + (nm._fitSize || 88) + 28; card.addChild(desc);
     // sneak-peek strip — placed BELOW the description (measure desc height)
-    const peekY = Math.min(ph - 280, desc.y + desc.height + 24);
-    const peek = this._sneakPeek(gt, pw - 80, 120);
-    peek.x = 40; peek.y = peekY; card.addChild(peek);
-    // JUGAR
-    const btn = this._jugarButton(gt);
-    btn.x = (pw - 320) / 2; btn.y = ph - 120; card.addChild(btn);
+    const peekY = Math.min(ph - 320, desc.y + desc.height + 36);
+    const peek = this._sneakPeek(gt, pw - 88, 150);
+    peek.x = 44; peek.y = peekY; card.addChild(peek);
+    // JUGAR — per-game press effect (see JugarButton.js)
+    const btn = makeJugarButton(gt, {
+      track: (t) => this.track(t),
+      particles: this.ctx.particles,
+      onFire: (g) => this.ctx.send?.(HOST.PICK_GAME, { game: g }),
+      gid,
+    });
+    btn.x = (pw - 320) / 2; btn.y = ph - 132; card.addChild(btn);
 
     // morph-in pop
     card.alpha = 0; card.scale.set(0.96);
@@ -142,28 +163,18 @@ export class LobbyScene extends Scene {
     return c;
   }
 
-  _jugarButton(gt) {
-    const c = new Container(); const w = 320, h = 96;
-    const sh = new Graphics(); sh.roundRect(0, 8, w, h, 18).fill({ color: hex(NEUTRAL.ink) });
-    const body = new Graphics(); body.roundRect(0, 0, w, h, 18).fill({ color: hex(gt.a) }).stroke({ color: hex(NEUTRAL.ink), width: 5 });
-    c.addChild(sh, body);
-    // a single Text, anchored at its true center → perfectly centered both axes
-    const txt = centeredLabel("JUGAR", { font: gt.display, size: 56, fill: NEUTRAL.ink });
-    txt.x = w / 2; txt.y = h / 2;
-    c.addChild(txt);
-    c.eventMode = "static"; c.cursor = "pointer";
-    c.on("pointertap", () => this.ctx.send?.(HOST.PICK_GAME, { game: this._selected }));
-    c.on("pointerdown", () => { body.y = 6; txt.y = h / 2 + 6; });
-    c.on("pointerup", () => { body.y = 0; txt.y = h / 2; });
-    return c;
-  }
-
   _carousel() {
     // a vertical reel of square board-boxes centered at BOX_X; the selected one is big
-    // & centered, neighbors peek above/below. Scroll/click rolls the reel.
+    // & centered, neighbors peek above/below. Scroll/click rolls the reel. The reel is
+    // an ENDLESS wheel: boxes are positioned by shortest signed ring-distance (§4).
     this.reel = new Container();
-    this.reel.x = BOX_X; this.reel.y = DESIGN.h / 2;
+    this.reel.x = BOX_X; this.reel.y = REEL_CY;
     this.root.addChild(this.reel);
+    // clip the reel to the content band so peek boxes never bleed into the title above
+    const mask = new Graphics();
+    mask.rect(BOX_X - BOX / 2 - 30, CONTENT_TOP - 10, BOX + 60, CONTENT_BOT - CONTENT_TOP + 20).fill(0xffffff);
+    this.root.addChild(mask);
+    this.reel.mask = mask;
     this._boxes = [];
     BOARD_ORDER.forEach((gid, i) => {
       const box = new GameBox(gid, BOX);
@@ -174,32 +185,31 @@ export class LobbyScene extends Scene {
       this.reel.addChild(box);
       this._boxes.push({ gid, box });
     });
-    this._reelY = 0; // target reel offset
     this._layoutReel(BOARD_ORDER.indexOf(this._selected), true);
 
     // ▲▼ buttons + scroll wheel to roll
-    this._arrow("up", -1, -DESIGN.h / 2 + 70);
-    this._arrow("down", 1, DESIGN.h / 2 - 70);
+    this._arrow("up", -1, -(BOX_GAP / 2 + 40));
+    this._arrow("down", 1, BOX_GAP / 2 + 40);
     this.root.eventMode = "static";
     this.root.on("wheel", (e) => {
       const dir = (e.deltaY || e.nativeEvent?.deltaY || 0) > 0 ? 1 : -1;
       this._roll(dir);
     });
 
-    // breadcrumb dots (left of the boxes)
+    // breadcrumb dots (RIGHT of the boxes now — §5)
     this.dots = new Container();
-    this.dots.x = BOX_X - BOX / 2 - 60; this.dots.y = DESIGN.h / 2 - (BOARD_ORDER.length - 1) * 30 / 2;
+    this.dots.x = DOTS_X; this.dots.y = REEL_CY - (N - 1) * 34 / 2;
     this.root.addChild(this.dots);
     this._dotG = [];
     BOARD_ORDER.forEach((gid, i) => {
-      const d = new Graphics(); d.y = i * 30;
+      const d = new Graphics(); d.y = i * 34;
       this.dots.addChild(d); this._dotG.push(d);
     });
     this._drawDots(BOARD_ORDER.indexOf(this._selected));
   }
 
   _arrow(name, dir, y) {
-    const c = new Container(); c.x = BOX_X; c.y = DESIGN.h / 2 + y;
+    const c = new Container(); c.x = BOX_X; c.y = REEL_CY + y;
     const g = new Graphics();
     g.roundRect(-44, -32, 88, 64, 14).fill({ color: hex(T.surface) }).stroke({ color: hex(T.a), width: 4 });
     const tri = new Graphics();
@@ -212,15 +222,22 @@ export class LobbyScene extends Scene {
   }
 
   _roll(dir) {
+    // infinite both ways: modular index so up past first → last, down past last → first
     const cur = BOARD_ORDER.indexOf(this._selected);
-    const next = Math.max(0, Math.min(BOARD_ORDER.length - 1, cur + dir));
-    if (next !== cur) this._loadGame(BOARD_ORDER[next]);
+    const next = ((cur + dir) % N + N) % N;
+    this._loadGame(BOARD_ORDER[next]);
   }
 
-  // position each box relative to the selected index; selected = big+center.
+  // Endless-wheel layout: each box sits at its SHORTEST signed distance from the
+  // selected index around the ring of N. So the box just "before" the selected one
+  // (which may be the last game) peeks ABOVE at the seam, and the one "after" peeks
+  // BELOW — the wheel has no start/end. selected = big+center; ±1 neighbors peek.
   _layoutReel(selIdx, instant = false) {
     this._boxes.forEach(({ box }, i) => {
-      const rel = i - selIdx;               // -1 above, 0 center, +1 below
+      let rel = i - selIdx;                 // raw offset
+      // wrap into [-N/2, N/2] → shortest way around the ring (e.g. with N=6, rel 5→-1)
+      rel = ((rel % N) + N) % N;
+      if (rel > N / 2) rel -= N;            // 5→-1, 4→-2, ... so wrapped neighbor peeks
       const targetY = rel * BOX_GAP;
       const sel = rel === 0;
       const targetScale = sel ? 1 : 0.62;
@@ -228,6 +245,10 @@ export class LobbyScene extends Scene {
       if (instant) {
         box.y = targetY; box.scale.set(targetScale); box.alpha = targetAlpha;
       } else {
+        // seam fix: a box entering the visible band (e.g. wrapping from below to the
+        // top peek) is hidden, so snap it just beyond the entry edge first — it pops
+        // in from the right side instead of streaking across the whole reel.
+        if (box.alpha < 0.05 && targetAlpha > 0) box.y = Math.sign(rel || 1) * BOX_GAP * 2;
         this.track(Tweens.to(box, { y: targetY, alpha: targetAlpha }, { duration: 0.45, ease: "back.out" }));
         this.track(Tweens.to(box.scale, { x: targetScale, y: targetScale }, { duration: 0.45, ease: "back.out" }));
       }
@@ -323,7 +344,7 @@ export class LobbyScene extends Scene {
   update(dt) {
     this._t += dt;
     const s = 1 + Math.sin(this._t * 1.3) * 0.01;
-    this.title.scale.set(s); this.title2.scale.set(s);
+    this.title.scale.set(s);
     if (this._cog) this._cog.rotation += dt * 0.4;
     // animate the selected box's dino (and peeking neighbors)
     if (this._boxes) for (const { box } of this._boxes) if (box.alpha > 0.1) box.update(dt);

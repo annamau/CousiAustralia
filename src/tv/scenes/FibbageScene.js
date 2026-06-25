@@ -6,6 +6,7 @@ import { Scene } from "../core/Scene.js";
 import { theme, hex, NEUTRAL } from "../../shared/theme.js";
 import { stickerCard, heading, label } from "../core/ui.js";
 import { titleSting, answerReveal } from "../beats/index.js";
+import { enterSequence } from "../beats/enterReveals.js";
 import { AudioManager } from "../audio/AudioManager.js";
 import { CUE } from "../../shared/protocol.js";
 
@@ -28,6 +29,8 @@ export class FibbageScene extends Scene {
 
   async enter() {
     AudioManager.music("fibbage");
+    // open-the-box morph → spotlight/curtain reveal, non-blocking alongside the sting
+    this.track(enterSequence("fibbage", { root: this.root, ctx: this.ctx, theme: T }));
     this.track(titleSting({ logo: this.title, particles: this.ctx.particles, accent: T.a }));
   }
 

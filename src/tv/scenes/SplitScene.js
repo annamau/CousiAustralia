@@ -6,6 +6,7 @@ import { Scene } from "../core/Scene.js";
 import { theme, hex, NEUTRAL } from "../../shared/theme.js";
 import { stickerCard, heading, label } from "../core/ui.js";
 import { titleSting, drumroll } from "../beats/index.js";
+import { enterSequence } from "../beats/enterReveals.js";
 import { Needle } from "../games/split/Needle.js";
 import { Shake } from "../core/Shake.js";
 import { AudioManager } from "../audio/AudioManager.js";
@@ -29,6 +30,8 @@ export class SplitScene extends Scene {
 
   async enter() {
     AudioManager.music("split_the_room");
+    // open-the-box morph → needle-swing-and-break reveal, non-blocking alongside the sting
+    this.track(enterSequence("split_the_room", { root: this.root, ctx: this.ctx, theme: T }));
     this.track(titleSting({ logo: this.title, particles: this.ctx.particles, accent: T.a }));
   }
 

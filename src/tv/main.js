@@ -97,8 +97,11 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
     onPhase: (d) => {
       const key = keyFor(d.phase, d.game);
       if (key !== sm.current?.key) {
-        // swap; sm.onSettled replays this scene's cached TV once it lands
-        sm.goTo(key, d.state, { transition: true });
+        // The per-game gameplay scenes play their OWN themed box-morph reveal in
+        // enter(); skip the generic black wipe for them so the reveal is visible.
+        const GAME_SCENES = new Set([SCENE.FIBBAGE, SCENE.SPLIT, SCENE.QUIXORT, SCENE.SURVIVE, SCENE.BRACKET, SCENE.TEEKO]);
+        const transition = !GAME_SCENES.has(key);
+        sm.goTo(key, d.state, { transition });
       } else {
         sm.onPhase(d.state);
       }

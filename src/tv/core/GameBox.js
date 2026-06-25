@@ -3,7 +3,7 @@
 import { Container, Graphics } from "pixi.js";
 import { THEMES, hex, NEUTRAL } from "../../shared/theme.js";
 import { GAME_META } from "../../shared/gameMeta.js";
-import { fitHeading, label } from "./ui.js";
+import { fitHeading } from "./ui.js";
 import { DinoSprite } from "./DinoSprite.js";
 import { CHARACTERS } from "../../shared/characters.js";
 
@@ -51,13 +51,7 @@ export class GameBox extends Container {
     // platform under the dino
     const plat = new Graphics(); plat.ellipse(S / 2, S - 116, 90, 22).fill({ color: hex(NEUTRAL.ink), alpha: 0.3 });
     this.addChildAt(plat, this.getChildIndex(this.dino));
-
-    // "antes X" footer pill
-    const foot = new Graphics();
-    foot.roundRect(S / 2 - 130, S - 86, 260, 48, 24).fill({ color: hex(gt.surface) }).stroke({ color: hex(NEUTRAL.ink), width: 4 });
-    this.addChild(foot);
-    const orig = label("antes " + meta.original, { size: 24, fill: gt.text, weight: "800" });
-    orig.x = (S - orig.width) / 2; orig.y = S - 74; this.addChild(orig);
+    // (no "antes <original>" footer — the user wants no "antes" names anywhere)
   }
 
   _motif(gt, S) {

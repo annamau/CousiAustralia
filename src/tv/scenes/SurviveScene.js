@@ -7,6 +7,7 @@ import { Scene } from "../core/Scene.js";
 import { theme, hex, NEUTRAL } from "../../shared/theme.js";
 import { stickerCard, heading, label } from "../core/ui.js";
 import { titleSting } from "../beats/index.js";
+import { enterSequence } from "../beats/enterReveals.js";
 import { AudioManager } from "../audio/AudioManager.js";
 
 const T = theme("survive_the_internet");
@@ -33,6 +34,8 @@ export class SurviveScene extends Scene {
 
   async enter() {
     AudioManager.music("survive_the_internet");
+    // open-the-box morph → fake-browser-load reveal, non-blocking alongside the sting
+    this.track(enterSequence("survive_the_internet", { root: this.root, ctx: this.ctx, theme: T }));
     this.track(titleSting({ logo: this.title, particles: this.ctx.particles, accent: T.a }));
   }
 
