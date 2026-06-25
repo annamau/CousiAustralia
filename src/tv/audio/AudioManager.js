@@ -5,6 +5,9 @@
 // (TV_ENGINE_SPEC §8)
 import { CUE } from "../../shared/protocol.js";
 
+const LS = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : Number(v); } catch { return d; } };
+const SET = (k, v) => { try { localStorage.setItem(k, String(v)); } catch {} };
+
 class Bus {
   constructor() {
     this.ctx = null;
@@ -12,8 +15,13 @@ class Bus {
     this.bgmGain = null;
     this.sfxGain = null;
     this.voiceGain = null;
-    this._music = null; // current music HTMLAudio loop (when files exist)
+    this._music = null; // current music HTMLAudio element
+    this._musicNode = null; // its MediaElementAudioSourceNode (routed through bgmGain)
     this._unlocked = false;
+    // persisted user volumes (0..1) — música = bgm, efectos = sfx
+    this.musicVol = LS("despedida_vol_music", 0.55);
+    this.sfxVol = LS("despedida_vol_sfx", 0.85);
+    this._duckMul = 1; // ducking multiplier applied on top of musicVol
   }
 
   _ensure() {
@@ -22,8 +30,8 @@ class Bus {
     if (!AC) return;
     this.ctx = new AC();
     this.master = this.ctx.createGain(); this.master.gain.value = 0.9; this.master.connect(this.ctx.destination);
-    this.bgmGain = this.ctx.createGain(); this.bgmGain.gain.value = 0.55; this.bgmGain.connect(this.master);
-    this.sfxGain = this.ctx.createGain(); this.sfxGain.gain.value = 0.85; this.sfxGain.connect(this.master);
+    this.bgmGain = this.ctx.createGain(); this.bgmGain.gain.value = this.musicVol; this.bgmGain.connect(this.master);
+    this.sfxGain = this.ctx.createGain(); this.sfxGain.gain.value = this.sfxVol; this.sfxGain.connect(this.master);
     this.voiceGain = this.ctx.createGain(); this.voiceGain.gain.value = 1.0; this.voiceGain.connect(this.master);
   }
 
@@ -33,6 +41,20 @@ class Bus {
     if (this.ctx && this.ctx.state === "suspended") this.ctx.resume();
     this._unlocked = true;
   }
+
+  // ── volume control (the ⚙ settings sliders) ─────────────────────────────────
+  setMusicVolume(v) {
+    this.musicVol = Math.max(0, Math.min(1, v)); SET("despedida_vol_music", this.musicVol);
+    this._ensure();
+    if (this.bgmGain) this.bgmGain.gain.value = this.musicVol * this._duckMul;
+  }
+  setSfxVolume(v) {
+    this.sfxVol = Math.max(0, Math.min(1, v)); SET("despedida_vol_sfx", this.sfxVol);
+    this._ensure();
+    if (this.sfxGain) this.sfxGain.gain.value = this.sfxVol;
+  }
+  getMusicVolume() { return this.musicVol; }
+  getSfxVolume() { return this.sfxVol; }
 
   // ── procedural SFX (fallback until CC0 OGGs land) ───────────────────────────
   _blip(freq, dur, type = "square", vol = 0.5, slideTo = null) {
@@ -90,35 +112,111 @@ class Bus {
     this._ensure();
     if (!this.ctx || !this.bgmGain) return;
     const t = this.ctx.currentTime;
+    this._duckMul = 0.22;
     this.bgmGain.gain.cancelScheduledValues(t);
     this.bgmGain.gain.setValueAtTime(this.bgmGain.gain.value, t);
-    this.bgmGain.gain.exponentialRampToValueAtTime(0.12, t + 0.15); // duck (never to 0)
-    // (when real OGG voice lines exist, restore on their onended; here, auto-restore)
+    this.bgmGain.gain.exponentialRampToValueAtTime(Math.max(0.001, this.musicVol * 0.22), t + 0.15);
     setTimeout(() => this.unduck(), 1800);
   }
   unduck() {
     if (!this.ctx || !this.bgmGain) return;
     const t = this.ctx.currentTime;
+    this._duckMul = 1;
     this.bgmGain.gain.cancelScheduledValues(t);
-    this.bgmGain.gain.exponentialRampToValueAtTime(0.55, t + 0.4);
+    this.bgmGain.gain.exponentialRampToValueAtTime(Math.max(0.001, this.musicVol), t + 0.4);
   }
 
-  // ── music per game (HTMLAudio loop when the CC0 OGG exists) ─────────────────
+  // ── music per game (HTMLAudio loop routed through bgmGain so volume works) ────
   music(name) {
     if (this._musicName === name) return;
     this._musicName = name;
     this.stopMusic();
+    this._ensure();
     const url = `/assets/audio/music/${name}.ogg`;
     const a = new Audio(url);
-    a.loop = true; a.volume = 0.0;
-    a.play().then(() => {
-      // route through bgm gain isn't possible for HTMLAudio without MediaElementSource;
-      // simple fade-in via element volume (master/bgm gain still gate procedural SFX).
-      this._music = a;
-      let v = 0; const fade = setInterval(() => { v = Math.min(0.5, v + 0.05); a.volume = v; if (v >= 0.5) clearInterval(fade); }, 60);
-    }).catch(() => { /* OGG absent → silent, fine */ });
+    a.loop = true; a.crossOrigin = "anonymous"; a.volume = 1.0; // gain handled by bgmGain
+    // route into the WebAudio graph so the música slider + ducking apply
+    if (this.ctx) {
+      try {
+        const node = this.ctx.createMediaElementSource(a);
+        node.connect(this.bgmGain);
+        this._musicNode = node;
+      } catch { /* fallback: element volume */ a.volume = this.musicVol; }
+    }
+    a.play().catch(() => { /* OGG absent → silent, fine */ });
+    this._music = a;
   }
-  stopMusic() { if (this._music) { try { this._music.pause(); } catch {} this._music = null; } this._musicName = null; }
+  stopMusic() {
+    if (this._music) { try { this._music.pause(); } catch {} this._music = null; }
+    if (this._musicNode) { try { this._musicNode.disconnect(); } catch {} this._musicNode = null; }
+    this._stopProcMusic();
+    this._musicName = null;
+  }
+
+  // ── procedural "hub" music (license-free placeholder until a CC0 OGG drops in) ─
+  // An upbeat looping bass + arpeggio groove for the game-select board. Plays only
+  // if the real OGG is absent; routed through bgmGain so the volume slider works.
+  hubMusic() {
+    if (this._musicName === "__hub") return;
+    this.stopMusic();
+    this._ensure();
+    if (!this.ctx) return;
+    this._musicName = "__hub";
+    // if a real board OGG exists, prefer it; else synth. Probe quickly.
+    const probe = new Audio("/assets/audio/music/portal.ogg");
+    probe.addEventListener("canplaythrough", () => { if (this._musicName === "__hub") this.music("portal"); }, { once: true });
+    probe.addEventListener("error", () => { if (this._musicName === "__hub") this._startProcMusic(); }, { once: true });
+    probe.load();
+    // also start synth immediately so there's no silent gap; music() stops it if OGG loads
+    this._startProcMusic();
+  }
+
+  _startProcMusic() {
+    this._stopProcMusic();
+    if (!this.ctx || !this.bgmGain) return;
+    const ctx = this.ctx;
+    const out = ctx.createGain(); out.gain.value = 0.5; out.connect(this.bgmGain);
+    this._procOut = out;
+    // C minor groovy hub: bass + bright arpeggio, 8-step loop @ ~112 BPM
+    const bpm = 112, step = 60 / bpm / 2; // eighth-notes
+    const bass = [130.81, 130.81, 196.00, 174.61, 155.56, 155.56, 196.00, 233.08]; // C3-ish walk
+    const arp = [523.25, 622.25, 783.99, 622.25, 698.46, 622.25, 587.33, 466.16];
+    let i = 0;
+    const tick = () => {
+      if (!this._procOut) return;
+      const t = ctx.currentTime + 0.02;
+      // bass (square, short)
+      this._note(bass[i % 8], t, step * 0.9, "square", 0.18, out);
+      // arp (triangle, plucky) on alternate-ish steps for movement
+      if (i % 2 === 0 || i % 8 === 5) this._note(arp[i % 8], t, step * 0.7, "triangle", 0.12, out);
+      // soft hat (noise) every step
+      this._hat(t, out);
+      i++;
+      this._procTimer = setTimeout(tick, step * 1000);
+    };
+    tick();
+  }
+  _note(freq, t, dur, type, vol, dest) {
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.02);
+  }
+  _hat(t, dest) {
+    const n = Math.floor(this.ctx.sampleRate * 0.03);
+    const buf = this.ctx.createBuffer(1, n, this.ctx.sampleRate);
+    const d = buf.getChannelData(0); for (let k = 0; k < n; k++) d[k] = (Math.random() * 2 - 1) * (1 - k / n);
+    const src = this.ctx.createBufferSource(); src.buffer = buf;
+    const g = this.ctx.createGain(); g.gain.value = 0.04;
+    const hp = this.ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 7000;
+    src.connect(hp); hp.connect(g); g.connect(dest); src.start(t);
+  }
+  _stopProcMusic() {
+    if (this._procTimer) { clearTimeout(this._procTimer); this._procTimer = null; }
+    if (this._procOut) { try { this._procOut.disconnect(); } catch {} this._procOut = null; }
+  }
 }
 
 export const AudioManager = new Bus();

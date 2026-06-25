@@ -35,6 +35,19 @@ export function heading(text, {
   return c;
 }
 
+/** A heading that auto-shrinks so its width never exceeds maxW (single line). */
+export function fitHeading(text, opts = {}, maxW = 400, minSize = 28) {
+  let size = opts.size || 64;
+  let h = heading(text, { ...opts, size });
+  while (h.width > maxW && size > minSize) {
+    size -= 4;
+    h.destroy({ children: true });
+    h = heading(text, { ...opts, size });
+  }
+  h._fitSize = size;
+  return h;
+}
+
 /** Plain label text (body font). */
 export function label(text, { font = "Nunito", size = 30, fill = NEUTRAL.cream, weight = "800" } = {}) {
   return new Text({ text, style: new TextStyle({ fontFamily: font, fontSize: size, fontWeight: weight, fill: hex(fill) }) });
