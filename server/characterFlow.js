@@ -6,7 +6,7 @@ import { CHARACTERS } from "../src/shared/characters.js";
 import { toPlayer, broadcastRoster } from "./send.js";
 
 /** Build the character_select prompt data for a given player (marks taken ones). */
-export function selectPromptData(room, player, { title = "Elige tu Pablo", inGameLobby } = {}) {
+export function selectPromptData(room, player, { title = "Elige tu Couso", inGameLobby } = {}) {
   const taken = room.takenCharacters(player.id);
   // derive from phase if not explicitly passed (so refreshes stay lobby-aware)
   const lobby = inGameLobby ?? (room.phase === PHASE.GAME_LOBBY);

@@ -159,8 +159,12 @@ class Bus {
     [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => this._blip(f, 0.22, "triangle", 0.45), i * 90));
   }
 
-  // ── voice line → duck BGM (research: GainNode exponential ramp) ─────────────
-  voice(/* alias */) {
+  // ── voice line → duck BGM + (optionally) play a real voice OGG ──────────────
+  // Pass a `line` key (e.g. a persona id) to play /assets/audio/voice/{line}.ogg on the
+  // voice bus — this is the drop-in slot for the cloned-Couso one-liners (P10). If the
+  // OGG is absent we still duck for `holdMs` so an on-screen speech bubble reads cleanly.
+  // _voiceBuf: key -> AudioBuffer|null (null = absent → duck-only).
+  voice(line = null, holdMs = 1800) {
     this._ensure();
     if (!this.ctx || !this.bgmGain) return;
     const t = this.ctx.currentTime;
@@ -168,7 +172,30 @@ class Bus {
     this.bgmGain.gain.cancelScheduledValues(t);
     this.bgmGain.gain.setValueAtTime(this.bgmGain.gain.value, t);
     this.bgmGain.gain.exponentialRampToValueAtTime(Math.max(0.001, this.musicVol * 0.22), t + 0.15);
-    setTimeout(() => this.unduck(), 1800);
+
+    let hold = holdMs;
+    if (line) {
+      this._voiceBuf ||= new Map();
+      if (this._voiceBuf.has(line)) {
+        const buf = this._voiceBuf.get(line);
+        if (buf) {
+          // play on the voice bus and hold the duck for the clip's length
+          const src = this.ctx.createBufferSource(); src.buffer = buf;
+          src.connect(this.voiceGain); src.start(t);
+          hold = Math.max(holdMs, buf.duration * 1000 + 250);
+        }
+      } else {
+        // first time: fetch+decode+cache; this play falls back to duck-only
+        this._voiceBuf.set(line, null);
+        fetch(`/assets/audio/voice/${line}.ogg`)
+          .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+          .then((ab) => this.ctx.decodeAudioData(ab))
+          .then((buf) => { this._voiceBuf.set(line, buf); })
+          .catch(() => { /* no clone yet → duck-only, bubble carries the line */ });
+      }
+    }
+    clearTimeout(this._unduckT);
+    this._unduckT = setTimeout(() => this.unduck(), hold);
   }
   unduck() {
     if (!this.ctx || !this.bgmGain) return;

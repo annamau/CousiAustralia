@@ -184,7 +184,7 @@ export class GameManager {
     // fresh character pick for THIS game; push the picker to everyone
     this.rm.room.clearCharacters();
     for (const p of this.rm.room.connectedPlayers()) {
-      if (!p.spectator) pushCharacterSelect(this.rm, p, { title: "Elige tu Pablo para este juego", inGameLobby: true });
+      if (!p.spectator) pushCharacterSelect(this.rm, p, { title: "Elige tu Couso para este juego", inGameLobby: true });
     }
     this._pushGameLobby();
   }
@@ -483,7 +483,7 @@ export class GameManager {
     // joining DURING a per-game lobby: give them the character picker + refresh the
     // TV (roster + "enough players" readiness updates live as people arrive).
     if (this.rm.room.phase === PHASE.GAME_LOBBY) {
-      if (!player.spectator) pushCharacterSelect(this.rm, player, { title: "Elige tu Pablo para este juego", inGameLobby: true });
+      if (!player.spectator) pushCharacterSelect(this.rm, player, { title: "Elige tu Couso para este juego", inGameLobby: true });
       // A fresh joiner emotes only if they ALREADY have a character (e.g. a resume
       // that kept it, or a pre-pick). The normal join→pick flow emotes on the PICK
       // (onCharacterPicked), so an unpicked "?" placeholder dino never kicks.

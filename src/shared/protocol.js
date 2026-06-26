@@ -114,7 +114,8 @@ export function parse(raw) {
 /** C2S.INTENT actions — what a PHONE asks the server to do during a game. */
 export const ACTION = Object.freeze({
   // platform-shared
-  SELECT_CHARACTER: "select_character", // {characterId}  pick a Pablo-dino (join + per-game)
+  SELECT_CHARACTER: "select_character", // {characterId}  pick your Couso persona (join + per-game)
+  SAY_PHRASE: "say_phrase", // {}                  play MY character's one-liner aloud on the TV
   SUBMIT_TEXT: "submit_text", // {text}            generic free-text answer/lie/slogan
   VOTE: "vote", // {choice}          generic single-choice vote (id or "SI"/"NO")
   READY: "ready", // {}              "I've read it / continue"
@@ -182,6 +183,7 @@ export const CUE = Object.freeze({
   CROWD_OOH: "crowd_ooh",
   GLITCH_STAB: "glitch_stab",
   VOICE: "voice", // args:{voiceId, lineId}  — plays a cloned-voice OGG on the Voice bus
+  COUSO_LINE: "couso_line", // args:{character, name, text}  — a player triggered their persona's one-liner: TV ducks bgm, shows a speech bubble, and speaks it (cloned Couso voice when available)
 });
 
 /** C2S.HOST actions — the dedicated host (TV surface) drives pacing. Includes

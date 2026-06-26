@@ -30,9 +30,15 @@ export class PlayerCharacter extends Container {
     this._sheet = null;
     this._tint = null;
     this._sprite = null;       // persona sprite id (Couso path) — part of the diff key
+    this._character = null;     // persona character id (for the speech-bubble anchor)
     this._isPablo = false;
     this._emoting = false;
     this._spawned = false;     // playSpawn runs at most once per card
+
+    // a backing "sticker card" panel sits BEHIND the avatar — it frames the character,
+    // makes it pop, and hides the white background-removal fringe on the sprite edges.
+    this._panel = new Container();
+    this.addChild(this._panel);
 
     // the avatar lives in a slot we can offset/squash independently of the card's
     // home position (set by GameLobbyScene._layoutRoster on card.x/card.y).
@@ -53,7 +59,7 @@ export class PlayerCharacter extends Container {
   apply(p) {
     // name (+ dim when disconnected)
     this._name.text = p.name || "";
-    this._name.y = 18; // just below the feet (y=0)
+    this._name.y = 24; // just below the card's bottom edge (feet at y=0, card pads ~14 below)
     this.alpha = p.connected === false ? 0.45 : 1;
 
     // character → avatar. Couso personas carry `sprite`; legacy/placeholder uses sheet/tint.
@@ -63,8 +69,14 @@ export class PlayerCharacter extends Container {
     // build on the FIRST apply (so the "?" placeholder appears even with no character),
     // then only rebuild on a real character change.
     if (!this._dino || sprite !== this._sprite || sheet !== this._sheet || tint !== this._tint) {
+      // a SWITCH (already had a character, now a different one) → replay the spawn anim
+      const isSwitch = !!this._dino && !!this._character && p.character !== this._character;
+      if (isSwitch) this._spawned = false;
       this._sprite = sprite; this._sheet = sheet; this._tint = tint;
+      this._character = p.character || null;
       this._buildAvatar(p);
+    } else {
+      this._character = p.character || null;
     }
 
     // VIP crown (gold, above the head). Toggle only — no rebuild.
@@ -77,6 +89,8 @@ export class PlayerCharacter extends Container {
   _buildAvatar(p) {
     if (this._dino) { this._dino.destroy({ children: true }); this._dino = null; }
     const persona = p.character ? characterById(p.character) : null;
+    // backing panel — persona accent for Cousos, neutral surface otherwise
+    this._buildPanel(persona ? (persona.color || p.color) : "#6b6275");
     if (p.sprite && persona) {
       // Couso persona — art-first sprite (placeholder block until the PNG lands).
       const initial = (persona.name || "?").replace(/^(el |la |the )/i, "").charAt(0).toUpperCase();
@@ -99,6 +113,24 @@ export class PlayerCharacter extends Container {
     this._dinoSlot.addChild(this._dino);
   }
 
+  // The rounded "sticker card" behind the avatar. Feet sit at y=0, so the panel spans
+  // from ~ -PANEL_H..+pad. Persona-accent border + soft dark fill so the white sprite
+  // fringe disappears against it and the character reads as a framed game token.
+  _buildPanel(accent) {
+    this._panel.removeChildren().forEach((c) => c.destroy());
+    const W = 150, H = 226, R = 22, pad = 14; // pad = how far the card extends below the feet
+    const g = new Graphics();
+    // drop shadow
+    g.roundRect(-W / 2 + 5, -H + pad + 6, W, H, R).fill({ color: hex(NEUTRAL.ink), alpha: 0.35 });
+    // card body (warm dark surface so light sprites pop and edge-fringe vanishes)
+    g.roundRect(-W / 2, -H + pad, W, H, R).fill({ color: hex("#2c2738") }).stroke({ color: hex(accent || "#6b6275"), width: 6 });
+    // a soft accent glow band at the top (a "spotlight" feel)
+    g.roundRect(-W / 2 + 6, -H + pad + 6, W - 12, 70, R - 6).fill({ color: hex(accent || "#6b6275"), alpha: 0.18 });
+    // a flat "stage" ellipse near the feet
+    g.ellipse(0, -2, W * 0.34, 14).fill({ color: hex(NEUTRAL.ink), alpha: 0.3 });
+    this._panel.addChild(g);
+  }
+
   _addCrown() {
     if (this._crown) return;
     const c = new Graphics();
@@ -112,7 +144,7 @@ export class PlayerCharacter extends Container {
     c.circle(-13, -2, 2.5).fill({ color: hex("#e2654e") });
     c.circle(0, -16, 3).fill({ color: hex("#e2654e") });
     c.circle(13, -2, 2.5).fill({ color: hex("#e2654e") });
-    c.y = -132; // sits above a ~120px-tall avatar's head
+    c.y = -218; // sits above the avatar's head (on the panel's top edge)
     this._crown = c;
     this.addChild(c);
   }
@@ -168,7 +200,7 @@ export class PlayerCharacter extends Container {
   update(dt) {
     this._dino?.update(dt);
     // gentle crown bob
-    if (this._crown) this._crown.y = -132 + Math.sin((this._t = (this._t || 0) + dt) * 3) * 3;
+    if (this._crown) this._crown.y = -218 + Math.sin((this._t = (this._t || 0) + dt) * 3) * 3;
   }
 
   destroy(opts) {
@@ -219,7 +251,7 @@ const SPAWN_RECIPES = {
     // red flicker ×2 — a horror-red wash over the avatar via a flickering overlay
     // (no filter render-pass; the perf-budget note prefers shapes over filters).
     const wash = new Graphics();
-    wash.roundRect(-50, -132, 100, 132, 16).fill({ color: hex("#e21f1f") });
+    wash.roundRect(-70, -212, 140, 212, 20).fill({ color: hex("#e21f1f") });
     wash.alpha = 0;
     slot.addChild(wash);
     card._spawnFx = wash;

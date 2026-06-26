@@ -15,9 +15,10 @@ import { GameManager } from "./GameManager.js";
 import { BotDriver } from "./BotDriver.js";
 import { startWS } from "./ws.js";
 import { loadContent } from "./content.js";
-import { toTV, broadcastRoster } from "./send.js";
+import { toTV, broadcastRoster, cue } from "./send.js";
 import { pushCharacterSelect, handleSelectCharacter } from "./characterFlow.js";
-import { HOST, SCENE, ACTION, PHASE, LIMITS } from "../src/shared/protocol.js";
+import { HOST, SCENE, ACTION, PHASE, LIMITS, CUE } from "../src/shared/protocol.js";
+import { characterById } from "../src/shared/characters.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DIST = join(__dirname, "..", "dist");
@@ -110,6 +111,19 @@ const hooks = {
       // trigger this Pablo-dino's emote on the TV (server-queued, one at a time).
       // Only on a pick that actually landed (a rejected "taken" pick changes nothing).
       else if (picked && rm.room.phase === PHASE.GAME_LOBBY) gm.onCharacterPicked(player);
+      return;
+    }
+    // A player taps "say my phrase" → speak their persona's one-liner aloud on the TV.
+    // Throttled per-player (2s) so it can't be spammed to stack voice lines.
+    if (action === ACTION.SAY_PHRASE) {
+      const ch = player.character ? characterById(player.character) : null;
+      if (ch && ch.oneliner) {
+        const now = Date.now();
+        if (!player._lastPhraseAt || now - player._lastPhraseAt > 2000) {
+          player._lastPhraseAt = now;
+          cue(rm, CUE.COUSO_LINE, { character: ch.id, name: ch.name, text: ch.oneliner });
+        }
+      }
       return;
     }
     // VIP (first joiner) presses EMPEZAR in the per-game lobby to start round 1

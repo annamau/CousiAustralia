@@ -12,8 +12,8 @@
 import { Assets, Sprite, Container, Graphics, Text, TextStyle } from "pixi.js";
 import { hex, NEUTRAL } from "../../shared/theme.js";
 
-// Target on-screen height for a Couso, matched to the dino's footprint (24px×5 = 120px).
-const COUSO_H = 132;
+// Target on-screen height for a Couso — big enough to read the art clearly across a room.
+const COUSO_H = 200;
 
 const texCache = new Map(); // url -> Promise<Texture|null> (null = absent/failed)
 

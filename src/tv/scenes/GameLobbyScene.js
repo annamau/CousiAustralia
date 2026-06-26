@@ -16,7 +16,7 @@
 //   3. The server-authoritative emote queue: when the payload carries {playerId,emote,seq}
 //      with a NEW seq, we play that player's emote once-through and ACK the server with
 //      HOST.EMOTE_DONE {seq} so it releases the next queued emote (one-at-a-time).
-import { Container, Graphics, Sprite, Assets } from "pixi.js";
+import { Container, Graphics, Sprite, Assets, Text, TextStyle } from "pixi.js";
 import { DESIGN } from "../core/App.js";
 import { Scene } from "../core/Scene.js";
 import { theme, hex, NEUTRAL, THEMES } from "../../shared/theme.js";
@@ -34,8 +34,8 @@ const QR_SIZE = 300;
 const ROSTER_LEFT = 90;
 const ROSTER_RIGHT = CARD_X - 60;
 const ROSTER_W = ROSTER_RIGHT - ROSTER_LEFT;
-const ROSTER_CY = 580;          // vertical center of the player band
-const CELL_W = 170, CELL_H = 200; // footprint reserved per player (dino + name + crown)
+const ROSTER_CY = 560;          // vertical center of the player band
+const CELL_W = 188, CELL_H = 280; // footprint reserved per player (panel + avatar + name + crown)
 
 export class GameLobbyScene extends Scene {
   constructor(ctx) {
@@ -240,7 +240,7 @@ export class GameLobbyScene extends Scene {
       const startX = ROSTER_LEFT + (ROSTER_W - rowW) / 2 + CELL_W / 2;
       const tx = startX + colInRow * CELL_W;
       const totalH = rows * CELL_H;
-      const ty = ROSTER_CY - totalH / 2 + row * CELL_H + CELL_H - 40; // feet near cell bottom
+      const ty = ROSTER_CY - totalH / 2 + row * CELL_H + CELL_H - 58; // feet near cell bottom (room for name under the card)
       card._homeX = tx; card._homeY = ty;
       // tween into place (skip on the very first frame of an entering card — it's at 0,0)
       if (card.x === 0 && card.y === 0) { card.x = tx; card.y = ty; }
@@ -311,7 +311,68 @@ export class GameLobbyScene extends Scene {
     }
   }
 
-  onCue() {}
+  onCue(cue, args) {
+    if (cue === "sfx") { AudioManager.cue(args?.name); return; }
+    if (cue === "voice") { AudioManager.voice(args?.alias); return; }
+    // a player tapped "say my phrase" → speak the persona's one-liner + speech bubble
+    if (cue === "couso_line") {
+      AudioManager.voice(args?.character || null);          // plays cloned-voice OGG if present, else ducks
+      this._speechBubble(args?.text || "", args?.name || "", args?.character || null);
+      return;
+    }
+  }
+
+  // A Couso one-liner bubble: pops above the speaking persona's card (or screen center
+  // if it can't be located), holds, then fades. Purely cosmetic feedback for SAY_PHRASE.
+  _speechBubble(text, name, characterId) {
+    if (!text) return;
+    if (this._bubble) { this._bubble.destroy({ children: true }); this._bubble = null; }
+    // find the speaking player's card by character id (so the bubble points at them)
+    let anchor = null;
+    for (const card of this._cards.values()) {
+      if (card._character === characterId) { anchor = card; break; }
+    }
+    const W = 560;
+    let tailY = 150;
+    const bub = new Container();
+    const body = stickerCard(W, 150, { fill: NEUTRAL.paper, radius: 22, outlineW: 6 });
+    bub.addChild(body);
+    const who = label((name || "").toUpperCase(), { size: 22, fill: hex("#e2654e"), font: "Lilita One" });
+    who.x = 26; who.y = 16; bub.addChild(who);
+    const line = new Text({
+      text: `"${text}"`,
+      style: new TextStyle({ fontFamily: "Nunito", fontSize: 27, fontWeight: "800", fill: hex(NEUTRAL.ink), wordWrap: true, wordWrapWidth: W - 52, lineHeight: 32 }),
+    });
+    line.x = 26; line.y = 50; bub.addChild(line);
+    // grow the bubble body if the wrapped text is tall
+    const bodyH = Math.max(150, 60 + line.height + 24);
+    if (bodyH > 150) { body.destroy(); const nb = stickerCard(W, bodyH, { fill: NEUTRAL.paper, radius: 22, outlineW: 6 }); bub.addChildAt(nb, 0); tailY = bodyH; }
+    // tail (sits at the bottom edge of the — possibly grown — bubble)
+    const tail = new Graphics();
+    tail.moveTo(W / 2 - 18, tailY).lineTo(W / 2 + 18, tailY).lineTo(W / 2, tailY + 28).closePath()
+      .fill({ color: hex(NEUTRAL.paper) }).stroke({ color: hex(NEUTRAL.ink), width: 6 });
+    bub.addChild(tail);
+
+    // position: above the anchor card if found, else top-center of the roster band
+    const ax = anchor ? anchor.x : (ROSTER_LEFT + ROSTER_W / 2);
+    const ay = anchor ? (anchor._homeY ?? anchor.y) : ROSTER_CY;
+    bub.x = Math.max(ROSTER_LEFT, Math.min(ROSTER_RIGHT - W, ax - W / 2));
+    bub.y = ay - 320;
+    bub.alpha = 0; bub.scale.set(0.7);
+    this._promptC.addChild(bub);
+    this._bubble = bub;
+
+    this.track(Tweens.to(bub, { alpha: 1 }, { duration: 0.18 }));
+    this.track(Tweens.to(bub.scale, { x: 1, y: 1 }, { duration: 0.32, ease: "back.out" }));
+    // auto-dismiss after ~3.4s — a PURE delay timer (not an alpha tween, which would
+    // fight the pop-in above and drag the bubble's alpha up over 3.4s).
+    this.track(Tweens.delay(3.4).then(() => {
+        if (this._bubble !== bub) return;
+        this.track(Tweens.to(bub, { alpha: 0 }, { duration: 0.4, onComplete: () => { bub.destroy({ children: true }); if (this._bubble === bub) this._bubble = null; } }));
+        this.track(Tweens.to(bub.scale, { x: 0.85, y: 0.85 }, { duration: 0.4 }));
+    }));
+  }
+
   onPhase() {}
 
   update(dt) {
