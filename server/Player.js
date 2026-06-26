@@ -44,7 +44,8 @@ export class Player {
       isBot: this.isBot,
       character: this.character, // id, or null
       characterName: ch ? ch.name : null,
-      sheet: ch ? ch.sheet : null,
+      sprite: ch ? ch.sprite : null, // Couso persona sprite id (art-first avatar)
+      sheet: ch ? ch.sheet : null,   // legacy dino sheet (null for Couso personas)
       tint: ch ? ch.tint : null,
     };
   }

@@ -19,7 +19,7 @@ export function selectPromptData(room, player, { title = "Elige tu Pablo", inGam
     canStart: lobby && player.isPablo && !!player.character,
     waitingForVip: lobby && !player.isPablo,
     characters: CHARACTERS.map((c) => ({
-      id: c.id, name: c.name, sheet: c.sheet, tint: c.tint,
+      id: c.id, name: c.name, sprite: c.sprite, color: c.color, sheet: c.sheet, tint: c.tint,
       taken: taken.has(c.id) && c.id !== player.character,
     })),
   };

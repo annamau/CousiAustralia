@@ -86,7 +86,44 @@ class Bus {
     src.start(t);
   }
 
+  // ── real-OGG SFX (preferred when present) ───────────────────────────────────
+  // Drop /assets/audio/sfx/{name}.ogg to upgrade ANY cue (or add new ones like the
+  // per-persona couso_spawn_* stings) to a real sample. Buffers are fetched+decoded
+  // once and cached; if absent we fall through to the procedural fallback below so
+  // the juice is audible today. _sfxBuf: name -> AudioBuffer | null (null = absent).
+  _playBuffer(buf, vol = 1) {
+    this._ensure();
+    if (!this.ctx || !buf) return;
+    const src = this.ctx.createBufferSource(); src.buffer = buf;
+    const g = this.ctx.createGain(); g.gain.value = vol;
+    src.connect(g); g.connect(this.sfxGain);
+    src.start(this.ctx.currentTime);
+  }
+
+  /** Try to play a cached OGG for `name`; kick off a fetch on first miss. Returns true
+   *  iff a real sample was played this call (so cue() knows to skip the procedural one). */
+  _tryOgg(name) {
+    this._ensure();
+    if (!this.ctx) return false;
+    this._sfxBuf ||= new Map();
+    if (this._sfxBuf.has(name)) {
+      const buf = this._sfxBuf.get(name);
+      if (buf) { this._playBuffer(buf); return true; }
+      return false; // known-absent → use procedural
+    }
+    // first time we see this name: mark pending, fetch+decode, cache result.
+    this._sfxBuf.set(name, null); // optimistic "absent" until decoded (avoids refetch storms)
+    fetch(`/assets/audio/sfx/${name}.ogg`)
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+      .then((ab) => this.ctx.decodeAudioData(ab))
+      .then((buf) => { this._sfxBuf.set(name, buf); })
+      .catch(() => { /* leave null → procedural fallback stays */ });
+    return false; // this first call uses the procedural fallback; later calls use the OGG
+  }
+
   cue(name) {
+    // a real OGG always wins if one has been dropped in (and decoded)
+    if (this._tryOgg(name)) return;
     switch (name) {
       case CUE.SUBMIT_BLIP: this._blip(660, 0.08, "square", 0.35); break;
       case CUE.EVERYONE_IN: this._blip(523, 0.1, "triangle", 0.4, 784); break;
@@ -99,8 +136,23 @@ class Bus {
       case CUE.WHOOSH: this._noise(0.3, 0.3); break;
       case CUE.CROWD_OOH: this._blip(300, 0.4, "sine", 0.35, 380); break;
       case CUE.GLITCH_STAB: this._blip(120, 0.1, "square", 0.4, 1000); break;
-      default: break;
+      default:
+        // per-persona spawn stings (couso_spawn_*) have no real OGG yet → a distinct
+        // procedural placeholder so each entrance is audible during playtest.
+        if (typeof name === "string" && name.startsWith("couso_spawn_")) this._spawnSting(name);
+        break;
     }
+  }
+
+  // A short, persona-flavored procedural sting (placeholder until the real OGG lands).
+  // Deterministic per name so each persona sounds consistent, but distinct from others.
+  _spawnSting(name) {
+    let h = 0; for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+    const base = 180 + (h % 7) * 60;          // 180–540 Hz root, varies per persona
+    const type = ["square", "triangle", "sawtooth"][h % 3];
+    this._blip(base, 0.12, type, 0.4, base * 2);            // rising "whoop" in
+    setTimeout(() => this._blip(base * 1.5, 0.14, type, 0.32), 110); // a little flourish
+    if (h & 1) this._noise(0.18, 0.18);       // half of them get a percussive layer
   }
 
   _fanfare() {

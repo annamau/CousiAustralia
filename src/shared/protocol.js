@@ -131,7 +131,7 @@ export const ACTION = Object.freeze({
 /** S2C.PROMPT screens — the phone-side template the addressed player renders. */
 export const SCREEN = Object.freeze({
   // platform-shared
-  CHARACTER_SELECT: "character_select", // {characters:[{id,name,sheet,tint,taken}], current, action, title}
+  CHARACTER_SELECT: "character_select", // {characters:[{id,name,sprite,color,sheet,tint,taken}], current, action, title}
   WAIT: "wait", // {message}         "esperando al resto…"
   TEXT_ENTRY: "text_entry", // {prompt, placeholder, maxLen, seconds}
   VOTE: "vote", // {prompt, options:[{id,label}], seconds}

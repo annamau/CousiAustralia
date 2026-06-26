@@ -1,7 +1,10 @@
-// character_select screen — pick your Pablo-dino. Shows animated dino thumbnails;
-// taken ones grey out. (Player model: every player is a Pablo; 1st joiner = VIP.)
+// character_select screen — pick your Couso persona. Shows persona thumbnails (the
+// 9 "Caras de Couso"); taken ones grey out. (Player model: every player is a Couso;
+// 1st joiner = VIP.) Couso personas render via cousoThumb (PNG + placeholder); the
+// legacy dino path (dinoThumb) is kept for any non-Couso roster.
 import { store } from "../store.js";
 import { dinoThumb } from "../widgets/dinoThumb.js";
+import { cousoThumb } from "../widgets/cousoThumb.js";
 import { HOST } from "../../shared/protocol.js";
 
 export function renderCharacterSelect(app, data, net) {
@@ -23,8 +26,12 @@ export function renderCharacterSelect(app, data, net) {
     const cell = document.createElement("button");
     cell.className = "char-cell" + (c.taken ? " taken" : "") + (c.id === current ? " mine" : "");
     cell.disabled = c.taken;
-    const canvas = dinoThumb(c.sheet, c.tint, 96); // animated idle dino
-    cell.appendChild(canvas);
+    // Couso persona → image thumb (with placeholder); legacy dino → animated canvas
+    const initial = (c.name || "?").replace(/^(el |la |the )/i, "").charAt(0).toUpperCase();
+    const thumb = c.sprite
+      ? cousoThumb(c.sprite, c.color || "#888888", 96, initial)
+      : dinoThumb(c.sheet, c.tint, 96);
+    cell.appendChild(thumb);
     const nm = document.createElement("div");
     nm.className = "char-name";
     nm.textContent = c.name;

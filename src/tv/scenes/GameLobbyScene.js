@@ -198,10 +198,13 @@ export class GameLobbyScene extends Scene {
         card = new PlayerCharacter(p);
         this._cards.set(p.id, card);
         this._roster.addChild(card);
-        // entrance pop
-        card.scale.set(0.2); card.alpha = 0;
-        this.track(Tweens.to(card, { alpha: 1 }, { duration: 0.2 }));
-        this.track(Tweens.to(card.scale, { x: 1, y: 1 }, { duration: 0.4, ease: "back.out" }));
+        // entrance: a Couso persona runs its own spawn animation (fired inside the card
+        // when its avatar is built) — don't double-animate it with the generic pop.
+        if (!p.sprite) {
+          card.scale.set(0.2); card.alpha = 0;
+          this.track(Tweens.to(card, { alpha: 1 }, { duration: 0.2 }));
+          this.track(Tweens.to(card.scale, { x: 1, y: 1 }, { duration: 0.4, ease: "back.out" }));
+        }
         this.ctx.particles?.burst?.(card.x, card.y - 60, 14,
           [THEMES[this._game]?.a || "#f2b138", THEMES[this._game]?.b || "#e2654e"]);
       } else {
