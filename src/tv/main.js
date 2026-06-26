@@ -15,6 +15,8 @@ import { FibbageScene } from "./scenes/FibbageScene.js";
 import { SplitScene } from "./scenes/SplitScene.js";
 import { QuixortScene } from "./scenes/QuixortScene.js";
 import { SurviveScene } from "./scenes/SurviveScene.js";
+import { BracketScene } from "./scenes/BracketScene.js";
+import { TeeKoScene } from "./scenes/TeeKoScene.js";
 import { ScoreboardScene } from "./scenes/ScoreboardScene.js";
 import { PortalScene } from "./scenes/PortalScene.js";
 import { FibbageMockScene } from "./scenes/FibbageMockScene.js";
@@ -53,6 +55,8 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
   sm.register(SCENE.SPLIT, (c) => new SplitScene(c));
   sm.register(SCENE.QUIXORT, (c) => new QuixortScene(c));
   sm.register(SCENE.SURVIVE, (c) => new SurviveScene(c));
+  sm.register(SCENE.BRACKET, (c) => new BracketScene(c));
+  sm.register(SCENE.TEEKO, (c) => new TeeKoScene(c));
   sm.register(SCENE.SCOREBOARD, (c) => new ScoreboardScene(c));
   sm.register(SCENE.PORTAL, (c) => new PortalScene(c));
 
@@ -141,6 +145,7 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
     else if (e.key === "2") ctx.send(HOST.PICK_GAME, { game: GAME.SPLIT });
     else if (e.key === "3") ctx.send(HOST.PICK_GAME, { game: GAME.QUIXORT });
     else if (e.key === "4") ctx.send(HOST.PICK_GAME, { game: GAME.SURVIVE });
+    else if (e.key === "5") ctx.send(HOST.PICK_GAME, { game: GAME.BRACKET });
     else if (e.key === "n" || e.key === "N") ctx.send(HOST.NEXT, {});
   });
 

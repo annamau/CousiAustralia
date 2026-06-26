@@ -8,6 +8,10 @@ import { renderVote } from "./screens/vote.js";
 import { renderVoteBinary } from "./screens/voteBinary.js";
 import { renderCharacterSelect } from "./screens/characterSelect.js";
 import { renderReorder } from "./screens/reorder.js";
+import { renderBet } from "./screens/bet.js";
+import { renderDraw } from "./screens/draw.js";
+import { renderBuild } from "./screens/build.js";
+import { renderSlogan } from "./screens/slogan.js";
 
 const SCREENS = {
   join: renderJoin,
@@ -19,6 +23,10 @@ const SCREENS = {
   vote: renderVote,
   vote_binary: renderVoteBinary,
   "quixort/reorder": renderReorder,
+  "bracket/bet": renderBet,
+  "teeko/draw": renderDraw,
+  "teeko/build": renderBuild,
+  "teeko/slogan": renderSlogan,
 };
 
 let _current = null;

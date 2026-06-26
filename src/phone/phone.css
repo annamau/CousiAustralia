@@ -178,6 +178,43 @@ html, body {
 .vbin-btn.yes { background: var(--sage); }
 .vbin-btn.no { background: var(--coral); color: var(--cream); }
 
+/* ── bracketeering bet (LA COUSA MAYOR) — teal/orange arena, big tap targets ── */
+.bet { gap: 12px; }
+.bet-coins { align-self: center; font-size: 17px; color: var(--cream2); font-weight: 800; }
+.bet-coins b { color: #f4d35e; font-size: 20px; }
+.bet-round { align-self: center; font-family: var(--display); font-weight: 400; font-size: 18px; color: #ef7d34; letter-spacing: .5px; }
+.bet-q { text-align: center; font-family: var(--display); font-weight: 400; font-size: 22px; color: var(--cream); margin: 2px 0; }
+.bet-fighters { display: flex; flex-direction: column; gap: 12px; position: relative; }
+.bet-fighter {
+  position: relative; text-align: left; min-height: 92px;
+  background: #185c54; border: 4px solid var(--ink); border-radius: 18px;
+  padding: 14px 16px 14px 58px; box-shadow: 0 6px 0 var(--ink); cursor: pointer;
+  color: var(--cream); touch-action: manipulation; -webkit-user-select: none; user-select: none;
+}
+.bet-fighter:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--ink); }
+.bet-fighter.sel { border-color: #f4d35e; box-shadow: 0 6px 0 #ef7d34; background: #1e6e64; }
+.bet-corner {
+  position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+  width: 36px; height: 36px; display: flex; align-items: center; justify-content: center;
+  font-family: var(--display); font-weight: 400; font-size: 22px; color: var(--ink);
+  border: 3px solid var(--ink); border-radius: 10px;
+}
+.bet-corner.a { background: #ef7d34; }
+.bet-corner.b { background: #f4d35e; }
+.bet-name { font-family: var(--display); font-weight: 400; font-size: 18px; color: #f4d35e; line-height: 1.1; }
+.bet-fighter.sel .bet-name { color: #fff; }
+.bet-text { font-size: 16px; font-weight: 800; color: var(--cream); line-height: 1.15; margin-top: 3px; }
+.bet-vs { align-self: center; font-family: var(--display); font-weight: 400; font-size: 22px; color: #ef7d34; margin: -2px 0; }
+.bet-amount-label { text-align: center; font-family: var(--display); font-weight: 400; font-size: 16px; color: #f4d35e; letter-spacing: .5px; margin-top: 4px; }
+.bet-amounts { display: flex; gap: 12px; }
+.bet-amt {
+  flex: 1; min-height: 60px; font-family: var(--display); font-weight: 400; font-size: 26px;
+  color: var(--ink); background: var(--paper); border: 4px solid var(--ink); border-radius: 16px;
+  box-shadow: 0 5px 0 var(--ink); cursor: pointer; touch-action: manipulation;
+}
+.bet-amt:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--ink); }
+.bet-amt.sel { background: #ef7d34; color: var(--ink); box-shadow: 0 5px 0 var(--ink); }
+
 /* locked "sent" state */
 .locked { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
 .locked .check {
@@ -210,6 +247,80 @@ html, body {
 }
 .char-taken { background: var(--coral); color: var(--cream); }
 .char-yours { background: var(--sage); color: var(--ink); }
+
+/* ── Tee K.O. (COUSO K.O.) — touch-draw canvas + palette ──────────────────────
+   touch-action:none on the canvas is MANDATORY: iOS Safari claims the touch for
+   scrolling/zoom before pointerdown fires otherwise. The swatch fill comes from an
+   inline --sw custom property (NOT --ink, which is the global dark ink color). */
+.draw .prompt.small { font-size: 18px; padding: 12px 14px; }
+.draw-wrap {
+  align-self: center; width: 100%; max-width: 380px;
+  border: 5px solid var(--ink); border-radius: 18px; overflow: hidden;
+  box-shadow: 4px 4px 0 rgba(28,26,38,.4); background: #fffdf7;
+}
+.draw-canvas {
+  display: block; width: 100%; aspect-ratio: 1 / 1; height: auto;
+  touch-action: none; -webkit-user-select: none; user-select: none; cursor: crosshair;
+}
+.draw-tools { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
+.ink-row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.ink {
+  width: 42px; height: 42px; border-radius: 50%; border: 4px solid var(--ink);
+  background: var(--sw, var(--ink)); padding: 0; cursor: pointer; box-shadow: 0 4px 0 var(--ink);
+}
+.ink.sel { outline: 4px solid var(--gold); outline-offset: 2px; }
+.size-row { display: flex; gap: 12px; justify-content: center; }
+.sz {
+  min-width: 56px; height: 48px; border: 4px solid var(--ink); border-radius: 14px;
+  background: var(--paper); display: flex; align-items: center; justify-content: center;
+  cursor: pointer; box-shadow: 0 4px 0 var(--ink);
+}
+.sz span { display: block; border-radius: 50%; background: var(--ink); }
+.sz.sel { background: var(--gold); }
+.draw-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 4px; }
+.mini-btn {
+  min-height: 48px; padding: 0 18px; font-family: var(--body); font-weight: 800; font-size: 16px;
+  color: var(--ink); background: var(--paper); border: 4px solid var(--ink); border-radius: 14px;
+  box-shadow: 0 5px 0 var(--ink); cursor: pointer;
+}
+.mini-btn:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--ink); }
+.mini-btn.coral { background: var(--coral); color: var(--cream); }
+.idea-box {
+  background: var(--surface); color: var(--cream); border: 4px solid var(--ink); border-radius: 14px;
+  padding: 12px 14px; font-weight: 800; font-size: 18px; box-shadow: 4px 4px 0 rgba(28,26,38,.35);
+}
+
+/* Tee K.O. build screen — shirt preview + dealt arts/slogans */
+.build .prompt.small { font-size: 18px; padding: 12px 14px; }
+.shirt-preview {
+  align-self: center; width: 100%; max-width: 320px; display: flex; flex-direction: column;
+  align-items: center; gap: 10px; background: var(--paper); border: 5px solid var(--ink);
+  border-radius: 18px; padding: 16px; box-shadow: 4px 4px 0 rgba(28,26,38,.4);
+}
+.shirt-art {
+  width: 200px; height: 200px; border: 4px dashed var(--ink); border-radius: 14px;
+  display: flex; align-items: center; justify-content: center; overflow: hidden; background: var(--cream2);
+}
+.shirt-art img { max-width: 100%; max-height: 100%; display: block; }
+.shirt-art .ph { color: #9a917f; font-weight: 800; font-size: 15px; text-align: center; }
+.shirt-slogan { font-family: var(--display); font-weight: 400; font-size: 22px; color: var(--ink); text-align: center; line-height: 1.1; }
+.build-sub { font-family: var(--display); font-weight: 400; font-size: 17px; color: var(--gold); margin: 8px 0 0; letter-spacing: .5px; }
+.art-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+.art-cell {
+  aspect-ratio: 1 / 1; border: 4px solid var(--ink); border-radius: 12px; overflow: hidden;
+  background: var(--paper); padding: 0; cursor: pointer; box-shadow: 0 5px 0 var(--ink);
+}
+.art-cell img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+.art-cell:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--ink); }
+.art-cell.sel { border-color: var(--sage); box-shadow: 0 5px 0 var(--sage); outline: 3px solid var(--sage); }
+.slogan-list { display: flex; flex-direction: column; gap: 10px; }
+.slogan-cell {
+  min-height: 54px; text-align: left; font-family: var(--body); font-weight: 800; font-size: 18px;
+  color: var(--ink); background: var(--paper); border: 4px solid var(--ink); border-radius: 14px;
+  padding: 12px 16px; box-shadow: 0 5px 0 var(--ink); cursor: pointer;
+}
+.slogan-cell:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--ink); }
+.slogan-cell.sel { border-color: var(--sage); box-shadow: 0 5px 0 var(--sage); outline: 3px solid var(--sage); }
 
 /* reconnect banner + toast */
 .reconnect {

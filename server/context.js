@@ -44,13 +44,14 @@ export function makeContext(rm, gameId, gameManager) {
   // ── timing helpers ────────────────────────────────────────────────────────
 
   function after(seconds, fn) {
-    if (_torn) return;
+    if (_torn) return { cancel() {} };
     const h = setTimeout(() => {
       _timers.delete(h);
       if (!_torn) fn();
     }, Math.round(seconds * 1000));
     _timers.add(h);
-    return h;
+    // return a cancelable handle (a game can cancel a pending timer on early-advance).
+    return { cancel() { clearTimeout(h); _timers.delete(h); } };
   }
 
   function every(seconds, fn) {

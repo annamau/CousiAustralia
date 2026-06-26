@@ -113,28 +113,28 @@ export class LobbyScene extends Scene {
     AudioManager.music(gid); // preview this game's music
     this.panel.removeChildren().forEach((c) => c.destroy());
 
-    // panel fills the whole content band now that the title is one line
-    const pw = LEFT_W, ph = PANEL_H;
+    // The card is WIDE — it spans from the left margin to a margin short of the carousel
+    // so the outline ENCLOSES every inner component (title, desc, the wide preview, JUGAR).
+    // Title/desc still wrap at the original narrower column for readability.
+    const PEEK_X = 44;
+    const PEEK_RIGHT = (BOX_X - BOX / 2 - 30) - 40 - LEFT_X; // stop ~40px short of the boxes
+    const pw = PEEK_RIGHT + 44;          // card right edge = preview right edge + padding
+    const ph = PANEL_H;
+    const textW = LEFT_W;                 // title/desc wrap within the original column width
     const card = stickerCard(pw, ph, { fill: gt.bg, radius: 26, outlineW: 7 });
     this.panel.addChild(card);
-    const nm = fitHeading(meta.name, { font: gt.display, size: 88, fill: gt.a, shadow: NEUTRAL.ink, shadowOffset: 5 }, pw - 80);
+    const nm = fitHeading(meta.name, { font: gt.display, size: 88, fill: gt.a, shadow: NEUTRAL.ink, shadowOffset: 5 }, textW - 80);
     nm.x = 44; nm.y = 36; card.addChild(nm);
     // (no "antes <original>" line — removed per LOBBY rework §2)
     const desc = label(meta.desc, { size: 34, fill: gt.text, weight: "800" });
-    desc.style.wordWrap = true; desc.style.wordWrapWidth = pw - 88; desc.style.lineHeight = 46;
+    desc.style.wordWrap = true; desc.style.wordWrapWidth = textW - 88; desc.style.lineHeight = 46;
     desc.x = 44; desc.y = 36 + (nm._fitSize || 88) + 28; card.addChild(desc);
-    // sneak-peek strip — a WIDE horizontal band that breaks out of the left card and
-    // reaches toward the carousel, stopping a margin short of the box column. It's
-    // parented to the PANEL (not the card) so it can extend past the card's right edge.
-    // Geometry (all panel-local; panel origin is at LEFT_X): left edge tracks the card's
-    // inner content (x=44); right edge = carousel mask left (BOX_X - BOX/2 - 30) minus a
-    // ~40px breathing margin, brought into panel-local space by subtracting LEFT_X.
-    const PEEK_X = 44;
-    const PEEK_RIGHT = (BOX_X - BOX / 2 - 30) - 40 - LEFT_X; // stop ~40px short of the boxes
+    // sneak-peek strip — a WIDE horizontal band, now INSIDE the widened card so the
+    // outline encloses it. Parented to the card; spans to PEEK_RIGHT (card-local).
     const peekW = PEEK_RIGHT - PEEK_X;
     const peekY = Math.min(ph - 320, desc.y + desc.height + 36);
     const peek = this._sneakPeek(gt, peekW, 150);
-    peek.x = PEEK_X; peek.y = peekY; this.panel.addChild(peek);
+    peek.x = PEEK_X; peek.y = peekY; card.addChild(peek);
     // JUGAR — per-game press effect (see JugarButton.js)
     const btn = makeJugarButton(gt, {
       track: (t) => this.track(t),
@@ -142,7 +142,7 @@ export class LobbyScene extends Scene {
       onFire: (g) => this.ctx.send?.(HOST.PICK_GAME, { game: g }),
       gid,
     });
-    btn.x = (pw - 320) / 2; btn.y = ph - 132; card.addChild(btn);
+    btn.x = (textW - 320) / 2; btn.y = ph - 132; card.addChild(btn); // centered under the text column
 
     // morph-in pop
     card.alpha = 0; card.scale.set(0.96);
