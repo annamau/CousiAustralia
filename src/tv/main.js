@@ -146,7 +146,9 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
     else if (e.key === "3") ctx.send(HOST.PICK_GAME, { game: GAME.QUIXORT });
     else if (e.key === "4") ctx.send(HOST.PICK_GAME, { game: GAME.SURVIVE });
     else if (e.key === "5") ctx.send(HOST.PICK_GAME, { game: GAME.BRACKET });
+    else if (e.key === "6") ctx.send(HOST.PICK_GAME, { game: GAME.TEEKO });
     else if (e.key === "n" || e.key === "N") ctx.send(HOST.NEXT, {});
+    else if (e.key === "b" || e.key === "B") ctx.send(HOST.ADD_BOT, {}); // +CPU bot (solo/duo test)
   });
 
   window.__despedida = { app, net, sm, audio: AudioManager, send: ctx.send, Tweens, pause };

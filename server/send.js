@@ -15,8 +15,14 @@ export function toSocket(sockEntry, type, data) {
   rawSend(sockEntry, type, data);
 }
 
-/** Send a per-player message to that player's live socket (no-op if disconnected). */
+/** Send a per-player message to that player's live socket (no-op if disconnected).
+ *  CPU bots have no socket — their prompts are routed to the BotDriver instead, which
+ *  schedules an auto-response. (Only registered when bots are added; see index.js.) */
 export function toPlayer(rm, playerId, type, data) {
+  if (rm._botDriver && rm._botDriver.isBot(playerId)) {
+    rm._botDriver.onPrompt(playerId, type, data);
+    return;
+  }
   rawSend(rm.socketForPlayer(playerId), type, data);
 }
 

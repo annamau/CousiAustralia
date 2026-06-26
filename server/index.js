@@ -12,11 +12,12 @@ import { dirname, join } from "node:path";
 import { serveStatic } from "./http.js";
 import { RoomManager } from "./RoomManager.js";
 import { GameManager } from "./GameManager.js";
+import { BotDriver } from "./BotDriver.js";
 import { startWS } from "./ws.js";
 import { loadContent } from "./content.js";
 import { toTV, broadcastRoster } from "./send.js";
 import { pushCharacterSelect, handleSelectCharacter } from "./characterFlow.js";
-import { HOST, SCENE, ACTION, PHASE } from "../src/shared/protocol.js";
+import { HOST, SCENE, ACTION, PHASE, LIMITS } from "../src/shared/protocol.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DIST = join(__dirname, "..", "dist");
@@ -84,6 +85,19 @@ const hooks = {
       if (rm.room.phase === "lobby") safeLobby();
       return;
     }
+    // ADD_BOT: drop a CPU bot in (solo/duo playtesting). Joinable phases only.
+    if (action === HOST.ADD_BOT) {
+      const JOINABLE = new Set([PHASE.LOBBY, PHASE.GAME_SELECT, PHASE.GAME_LOBBY]);
+      if (!JOINABLE.has(rm.room.phase)) return;
+      if (rm.room.connectedPlayers().length >= LIMITS.MAX_PLAYERS) return;
+      const bot = rm.room.addBot(nextBotName());
+      broadcastRoster(rm);
+      if (rm.room.phase === PHASE.LOBBY) safeLobby();
+      // hand the bot to the GameManager lifecycle so it joins the game-lobby flow
+      // (gets the picker, emotes, counts toward readiness) just like a real joiner.
+      gm.onPlayerJoin(bot, false);
+      return;
+    }
     // All other host actions go through the GameManager
     gm.onHost(action, payload, sockEntry);
   },
@@ -111,6 +125,14 @@ const hooks = {
     gm.onIntent(player, action, payload);
   },
 };
+
+// CPU bots (solo/duo playtesting): the driver auto-responds to prompts sent to bots.
+// Registered on rm so send.toPlayer can route bot prompts here instead of a socket.
+const botDriver = new BotDriver(rm, hooks);
+rm._botDriver = botDriver;
+const BOT_NAMES = ["Rancaño-bot", "Braña-bot", "Moris-bot", "Pruden-bot", "Sanpedro-bot", "Amandi-bot", "Marta-bot"];
+let _botN = 0;
+function nextBotName() { return BOT_NAMES[_botN++ % BOT_NAMES.length]; }
 
 const server = createServer(async (req, res) => {
   if (req.method !== "GET") { res.writeHead(405); res.end("method not allowed"); return; }

@@ -4,6 +4,7 @@ import QRCode from "qrcode";
 import { Player } from "./Player.js";
 import { makeRoomCode } from "./ids.js";
 import { LIMITS, PHASE } from "../src/shared/protocol.js";
+import { CHARACTERS } from "../src/shared/characters.js";
 
 export class Room {
   constructor({ ip, port }) {
@@ -76,6 +77,20 @@ export class Room {
     const p = new Player({ token, name, joinIndex: this._joinSeq++ });
     this.players.set(p.id, p);
     if (p.joinIndex === 0) p.isPablo = true; // first joiner = VIP
+    return p;
+  }
+
+  /** Add a CPU bot (no socket). Picks a free, non-taken character so its dino renders.
+   *  Bots count as connected players, so they fill seats + satisfy minPlayers. */
+  addBot(name) {
+    const p = new Player({ token: `bot_${this._joinSeq}`, name, joinIndex: this._joinSeq++ });
+    p.isBot = true;
+    if (p.joinIndex === 0) p.isPablo = true; // unlikely (a human VIP normally joins first)
+    // assign a free character so the bot shows a distinct Pablo-dino
+    const taken = this.takenCharacters(null);
+    const free = CHARACTERS.find((c) => !taken.has(c.id));
+    if (free) p.character = free.id;
+    this.players.set(p.id, p);
     return p;
   }
 

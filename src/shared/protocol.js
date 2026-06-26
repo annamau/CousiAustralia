@@ -190,6 +190,7 @@ export const HOST = Object.freeze({
   START_GAME: "start_game", // {}              lobby → first game-select
   PICK_GAME: "pick_game", // {game}            board → that game's GAME_LOBBY
   EMPEZAR: "empezar", // {}                     VIP (or host) starts round 1 from GAME_LOBBY
+  ADD_BOT: "add_bot", // {}                     add a CPU bot (solo/duo playtesting)
   EMOTE_DONE: "emote_done", // {seq}            TV → server: the game-lobby emote `seq` finished; release next
   SKIP_TUTORIAL: "skip_tutorial", // {}         VIP-only (SALTAR): skip the tutorial, start the game now
   NEXT: "next", // {}                          advance a held beat / continue final scoreboard

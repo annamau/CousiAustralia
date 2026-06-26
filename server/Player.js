@@ -21,6 +21,7 @@ export class Player {
     this.graceTimer = null; // NodeJS timer holding the slot during a drop
     this.currentPrompt = null; // {screen, data} — re-pushed on RESUME
     this.lastSeen = Date.now();
+    this.isBot = false; // CPU bot (no socket) — auto-answers for solo/duo playtesting
   }
 
   /** Character-derived color when picked, else the join-order color. */
@@ -40,6 +41,7 @@ export class Player {
       connected: this.connected,
       isPablo: this.isPablo,
       spectator: this.spectator,
+      isBot: this.isBot,
       character: this.character, // id, or null
       characterName: ch ? ch.name : null,
       sheet: ch ? ch.sheet : null,
