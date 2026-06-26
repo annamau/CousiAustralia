@@ -4,15 +4,37 @@
   "nsfw": true,
   "description": "Superlativos 'el/la mejor/peor ___': cada jugador responde a un superlativo, las respuestas entran en un cuadro de eliminatorias (single-elim, relleno a potencia de 2 con respuestas 'casa' del personaje Arn — NUNCA un bye vacío). Por cada cruce: los jugadores PREDICEN ganador y APUESTAN monedas, luego VOTAN. Doble libro de cuentas: puntos de autor (por avanzar tu respuesta) + monedas de predicción (por acertar el cruce). 3-8 jugadores (cuadro de 8; el camino >8 queda eliminado para casar con MAX_PLAYERS=8). Relleno de seeds para 5-7 jugadores: los Arn se reparten en seeds NO adyacentes (intercalados) para que dos rellenos NUNCA se crucen en la 1ª ronda. ESTE es el juego de COSECHA DE CALLBACKS: aquí compiten las frases que más rieron en Fibbage y Split the Room.",
   "tokens_used": [
-    "{PABLO}", "{APODO}", "{CIUDAD}", "{EQUIPO}",
-    "{PABLO_EX}", "{PABLO_EX_2}",
-    "{TRABAJO}", "{TRABAJO_2}", "{TRABAJO_SOÑADO}",
+    "{PABLO}",
+    "{APODO}",
+    "{CIUDAD}",
+    "{EQUIPO}",
+    "{PABLO_EX}",
+    "{PABLO_EX_2}",
+    "{TRABAJO}",
+    "{TRABAJO_2}",
+    "{TRABAJO_SOÑADO}",
     "{VOMITO_LUGAR}",
-    "{DECISION_TONTA}", "{COMPRA_ABSURDA}", "{TATUAJE}", "{MOMENTO_CRINGE}", "{MENTIRA}",
-    "{APP_MOVIL}", "{TACAÑO}",
-    "{RAZON_AUSTRALIA}", "{RAZON_FALSA_AUS}", "{CIUDAD_AUS}", "{CURRO_AUS}", "{PLAN_AUS}", "{TIEMPO_AUS}",
-    "{FRASE_PABLO}", "{FRASE_PABLO_2}", "{FRASE_PABLO_3}", "{FRASE_LIGAR}",
-    "{AMIGO}", "{AMIGO_2}", "{AMIGO_PAGANO}", "{AMIGO_MALA_INFLUENCIA}",
+    "{DECISION_TONTA}",
+    "{COMPRA_ABSURDA}",
+    "{TATUAJE}",
+    "{MOMENTO_CRINGE}",
+    "{MENTIRA}",
+    "{APP_MOVIL}",
+    "{TACAÑO}",
+    "{RAZON_AUSTRALIA}",
+    "{RAZON_FALSA_AUS}",
+    "{CIUDAD_AUS}",
+    "{CURRO_AUS}",
+    "{PLAN_AUS}",
+    "{TIEMPO_AUS}",
+    "{FRASE_PABLO}",
+    "{FRASE_PABLO_2}",
+    "{FRASE_PABLO_3}",
+    "{FRASE_LIGAR}",
+    "{AMIGO}",
+    "{AMIGO_2}",
+    "{AMIGO_PAGANO}",
+    "{AMIGO_MALA_INFLUENCIA}",
     "{{BLANK}}"
   ],
   "_schema": {
@@ -37,12 +59,16 @@
     },
     "commentator_lines": {
       "_doc": "Banco de líneas del comentarista deportivo (voz clonada hype) para reusar entre cruces: cuña de apertura de ronda, momento de apuestas, revelado de ganador, sorpresa (un filler de Arn gana), y final del cuadro. El motor las rota.",
-      "round_intro[]": "string", "betting_window[]": "string", "match_reveal[]": "string",
-      "upset[]": "string", "arn_wins[]": "string", "champion[]": "string", "pablo_beat[]": "string"
+      "round_intro[]": "string",
+      "betting_window[]": "string",
+      "match_reveal[]": "string",
+      "upset[]": "string",
+      "arn_wins[]": "string",
+      "champion[]": "string",
+      "pablo_beat[]": "string"
     },
     "_blank": "{{BLANK}} = hueco que rellena EL AUTOR en directo. {TOKEN} = dato real del partner. FILL_FROM_PARTNER:true = no aterriza sin la checklist."
   },
-
   "prompts": [
     {
       "id": "brk_superpoder_inutil",
@@ -188,9 +214,88 @@
       "subtitle": "Adiós {APODO}, hola... lo que decida el cuadro.",
       "commentator": "¡Bautizamos al emigrante! ¡Que {CIUDAD} se prepare para perder a {APODO} y Australia para flipar!",
       "callback_seed": false
+    },
+    {
+      "id": "brk_inv_01",
+      "tier": 2,
+      "category": "G",
+      "prompt": "La cosa más absurda que {PABLO} ha dicho borracho.",
+      "subtitle": "Una por persona. El cuadro decide cuál da más pena.",
+      "commentator": "¡Y arranca el cuadro! Que gane el más Couso.",
+      "callback_seed": "",
+      "invented": true
+    },
+    {
+      "id": "brk_inv_02",
+      "tier": 2,
+      "category": "G",
+      "prompt": "El mejor mote alternativo para {PABLO} en {CIUDAD}.",
+      "subtitle": "Bautízalo de nuevo. Que duela.",
+      "commentator": "¡Y arranca el cuadro! Que gane el más Couso.",
+      "callback_seed": "",
+      "invented": true
+    },
+    {
+      "id": "brk_inv_03",
+      "tier": 2,
+      "category": "G",
+      "prompt": "La excusa más patética de {PABLO} para no pagar una ronda.",
+      "subtitle": "El clásico de la casa.",
+      "commentator": "¡Y arranca el cuadro! Que gane el más Couso.",
+      "callback_seed": "",
+      "invented": true
+    },
+    {
+      "id": "brk_inv_04",
+      "tier": 2,
+      "category": "G",
+      "prompt": "El titular del periódico de Gijón el día que se enteren de que {PABLO} se fue.",
+      "subtitle": "Portada nacional.",
+      "commentator": "¡Y arranca el cuadro! Que gane el más Couso.",
+      "callback_seed": "",
+      "invented": true
+    },
+    {
+      "id": "brk_inv_05",
+      "tier": 2,
+      "category": "G",
+      "prompt": "Lo más {PABLO} que puede pasar en su primer día en {CIUDAD}.",
+      "subtitle": "Predicción brutal.",
+      "commentator": "¡Y arranca el cuadro! Que gane el más Couso.",
+      "callback_seed": "",
+      "invented": true
+    },
+    {
+      "id": "brk_inv_06",
+      "tier": 2,
+      "category": "G",
+      "prompt": "El consejo más peligroso que {PABLO} te ha dado en serio.",
+      "subtitle": "Y lo dijo convencido.",
+      "commentator": "¡Y arranca el cuadro! Que gane el más Couso.",
+      "callback_seed": "",
+      "invented": true
+    },
+    {
+      "id": "brk_inv_07",
+      "tier": 2,
+      "category": "G",
+      "prompt": "El nombre de la autobiografía de {PABLO}.",
+      "subtitle": "Best-seller asegurado.",
+      "commentator": "¡Y arranca el cuadro! Que gane el más Couso.",
+      "callback_seed": "",
+      "invented": true
+    },
+    {
+      "id": "brk_inv_08",
+      "tier": 2,
+      "category": "G",
+      "prompt": "Lo que pondría {PABLO} en su perfil de Tinder australiano.",
+      "subtitle": "Swipe left garantizado.",
+      "commentator": "¡Y arranca el cuadro! Que gane el más Couso.",
+      "callback_seed": "",
+      "invented": true
     }
   ],
-
   "fillers": {
     "_doc": "Respuestas 'casa' firmadas por Arn. Rellenan el cuadro a potencia de 2 sin dejar byes vacíos. Pican a Pablo solas. El motor escoge primero las by_category que casen con el prompt; si faltan, tira de generic.",
     "house_author_name": "Arn (el árbitro de la liga)",
@@ -261,7 +366,6 @@
       ]
     }
   },
-
   "commentator_lines": {
     "_doc": "Líneas reutilizables del comentarista deportivo (voz clonada, hype de estadio, castellano con texture: joder/hostia/carallo). El motor las rota entre cruces para que no canse.",
     "round_intro": [

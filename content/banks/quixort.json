@@ -741,6 +741,108 @@
         "{PABLO}",
         "{FRASE_LIGAR}"
       ]
+    },
+    {
+      "id": "qx_inv_dinero",
+      "title": "COSAS QUE COUSO HARÍA POR DINERO",
+      "prompt": "Ordenad de lo que {PABLO} haría más fácil a lo que NUNCA haría... ni por dinero.",
+      "axis": "de MENOS a MÁS difícil de que lo haga",
+      "items": [
+        "Trabajar un sábado",
+        "Pedir perdón a su padre",
+        "Dejar de rajar de Rancaño una semana",
+        "Hablar bien de Amandi en público",
+        "Tatuarse \"Gijón es feo\"",
+        "Besar a Moris delante de todos",
+        "Beberse el cenicero del Gueña",
+        "Volver a meterse caballo (el animal)",
+        "Quedarse a vivir en {CIUDAD} para siempre"
+      ],
+      "callback_seed": "",
+      "host_note": "Lista inventada (no la conocéis). Reveal con retranca.",
+      "correct_order": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "category": "roast-pablo",
+      "real_pablo": false,
+      "invented": true,
+      "tokens_used": []
+    },
+    {
+      "id": "qx_inv_dejo",
+      "title": "RAZONES POR LAS QUE LO DEJÓ UNA TÍA",
+      "prompt": "Ordenad las razones de menos a más graves. Todas reales-ish.",
+      "axis": "de MENOS a MÁS grave",
+      "items": [
+        "Llegaba tarde",
+        "Hablaba mucho del Sporting",
+        "Olía a kebab a las 9 de la mañana",
+        "Comparaba todo con Gijón",
+        "Dijo \"te quiero\" pero mirando un caballo",
+        "Confundió su nombre con el de Marta",
+        "La invitó a su voluntariado \"para ver senos\"",
+        "La clamidia",
+        "Se rascaba el testículo derecho con la izquierda en la mesa"
+      ],
+      "callback_seed": "",
+      "host_note": "Lista inventada (no la conocéis). Reveal con retranca.",
+      "correct_order": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "category": "roast-pablo",
+      "real_pablo": false,
+      "invented": true,
+      "tokens_used": []
+    },
+    {
+      "id": "qx_inv_australia",
+      "title": "EXCUSAS DE COUSO PARA NO VOLVER DE AUSTRALIA",
+      "prompt": "Ordenad de la excusa más normal a la más absurda.",
+      "axis": "de MENOS a MÁS absurda",
+      "items": [
+        "\"El vuelo está caro\"",
+        "\"Tengo trabajo\"",
+        "\"Aquí el sol sale por otro lado\"",
+        "\"Me adoptó una familia de canguros\"",
+        "\"Soy intolerante a Gijón ahora\"",
+        "\"Me debe dinero un emú\"",
+        "\"Encontré un horse que me entiende\"",
+        "\"Aquí nadie conoce a Moris\"",
+        "\"Aquí tengo 2 puertas y vosotros no\""
+      ],
+      "callback_seed": "",
+      "host_note": "Lista inventada (no la conocéis). Reveal con retranca.",
+      "correct_order": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "category": "roast-pablo",
+      "real_pablo": false,
+      "invented": true,
+      "tokens_used": []
     }
   ]
 }

@@ -5,15 +5,46 @@
   "description": "Split the Room: el autor de turno rellena el hueco {{BLANK}} de un dilema de SÍ/NO sobre Pablo, todos los demás votan SÍ o NO, y se le puntúa al autor por lo cerca que deje la sala del 50/50. La AGUJA del osciloscopio (split__dial) hace el SWING de la votación con overshoot elástico: ese es el momento estrella del juego. Empate perfecto = SUPER SPLIT (bonus x2). 3-8 jugadores. Es el SEGUNDO juego del orden de JUEGO (tras Fibbage): aquí se PLANTAN los hechos duros (exes, decisiones tontas, Australia) que luego se cobran como callbacks.",
   "play_slot": 2,
   "tokens_used": [
-    "{PABLO}", "{APODO}", "{APODO_2}", "{CIUDAD}", "{EQUIPO}",
-    "{PABLO_EX}", "{PABLO_EX_2}", "{PABLO_EX_3}", "{LIGUE_RANDOM}", "{CITA_DESASTRE}",
-    "{TRABAJO}", "{TRABAJO_2}", "{TRABAJO_SOÑADO}",
-    "{BORRACHERA}", "{VOMITO_LUGAR}", "{DESPERTAR}",
-    "{DECISION_TONTA}", "{DECISION_TONTA_2}", "{COMPRA_ABSURDA}", "{TATUAJE}", "{MOMENTO_CRINGE}", "{MENTIRA}",
-    "{VICIO}", "{VICIO_2}", "{MANIA}", "{COMIDA_GUARRA}", "{APP_MOVIL}", "{TACAÑO}",
-    "{RAZON_AUSTRALIA}", "{RAZON_FALSA_AUS}", "{CIUDAD_AUS}", "{CURRO_AUS}", "{PLAN_AUS}", "{TIEMPO_AUS}",
-    "{FRASE_PABLO}", "{FRASE_PABLO_2}", "{FRASE_LIGAR}",
-    "{AMIGO}", "{AMIGO_PAGANO}", "{AMIGO_MALA_INFLUENCIA}"
+    "{PABLO}",
+    "{APODO}",
+    "{APODO_2}",
+    "{CIUDAD}",
+    "{EQUIPO}",
+    "{PABLO_EX}",
+    "{PABLO_EX_2}",
+    "{PABLO_EX_3}",
+    "{LIGUE_RANDOM}",
+    "{CITA_DESASTRE}",
+    "{TRABAJO}",
+    "{TRABAJO_2}",
+    "{TRABAJO_SOÑADO}",
+    "{BORRACHERA}",
+    "{VOMITO_LUGAR}",
+    "{DESPERTAR}",
+    "{DECISION_TONTA}",
+    "{DECISION_TONTA_2}",
+    "{COMPRA_ABSURDA}",
+    "{TATUAJE}",
+    "{MOMENTO_CRINGE}",
+    "{MENTIRA}",
+    "{VICIO}",
+    "{VICIO_2}",
+    "{MANIA}",
+    "{COMIDA_GUARRA}",
+    "{APP_MOVIL}",
+    "{TACAÑO}",
+    "{RAZON_AUSTRALIA}",
+    "{RAZON_FALSA_AUS}",
+    "{CIUDAD_AUS}",
+    "{CURRO_AUS}",
+    "{PLAN_AUS}",
+    "{TIEMPO_AUS}",
+    "{FRASE_PABLO}",
+    "{FRASE_PABLO_2}",
+    "{FRASE_LIGAR}",
+    "{AMIGO}",
+    "{AMIGO_PAGANO}",
+    "{AMIGO_MALA_INFLUENCIA}"
   ],
   "_schema": {
     "_doc": "Cada item de items[] es un DILEMA de Split the Room. El servidor: muestra el dilema -> el autor de turno rellena {{BLANK}} en directo (60s) -> el resto vota SÍ/NO (30s) -> la aguja (split__dial) hace el SWING elástico hacia el % de NO y revela. Al autor se le puntúa por |50 - SÍ%| (cuanto más 50/50, más puntos). Empate perfecto dispara el SUPER SPLIT (x2 + ráfaga de 200 partículas + fanfarria, ver JUICE_AND_ANIMATION_SPEC §3).",
@@ -36,7 +67,18 @@
       "fill_from_partner": "bool. true = el chiste depende de un {TOKEN} que el partner DEBE rellenar con el dato real para que aterrice (sin dato real el dilema queda flojo). false = funciona tal cual.",
       "notes": "nota opcional de seguridad/tono/uso (p.ej. no sacar a terceros)."
     },
-    "_cue_vocab": ["mc_voice", "drumroll", "vote_tick", "reveal_sting", "win_fanfare", "crowd_ooh", "glitch_stab", "whoosh", "submit_blip", "countdown_30"],
+    "_cue_vocab": [
+      "mc_voice",
+      "drumroll",
+      "vote_tick",
+      "reveal_sting",
+      "win_fanfare",
+      "crowd_ooh",
+      "glitch_stab",
+      "whoosh",
+      "submit_blip",
+      "countdown_30"
+    ],
     "_blank_note": "{{BLANK}} (doble llave) = hueco que rellena EL AUTOR EN DIRECTO durante la partida (no el partner). {TOKEN} (llave simple) = dato real de Pablo que rellena el partner antes de la fiesta."
   },
   "config": {
@@ -88,7 +130,12 @@
       "mc_intro_voice": "Dimensión desconocida, plano cero. Un hombre, una boda, y {PABLO} con barra libre. La pregunta no es si vendrá, riquiño... es qué romperá. Rellena el hueco y que tiemble la sala.",
       "mc_reveal_voice": "Mirad la aguja, tíos. Mirad cómo duda el grupo entero sobre si {PABLO} es invitable... (pausa)... eso es tu reputación, medida en directo.",
       "super_split_line": "¡SUPER SPLIT! Mitad y mitad. La sala literalmente no sabe si eres un peligro o un fichaje. Carallo, {APODO}, ni tu madre lo tiene claro.",
-      "cues": ["mc_voice", "drumroll", "vote_tick", "reveal_sting"],
+      "cues": [
+        "mc_voice",
+        "drumroll",
+        "vote_tick",
+        "reveal_sting"
+      ],
       "callback_seed": null,
       "drink_rule": "La minoría bebe. Si gana 'NI LOCO', Pablo bebe el primero por no ser invitable a una boda.",
       "fill_from_partner": false,
@@ -112,7 +159,13 @@
       "mc_intro_voice": "Plano dos. Se abre una puerta que {PABLO} creía cerrada con catorce candados. Al otro lado: {PABLO_EX}. El tiempo se detiene. Y vosotros vais a votar lo que pasaría después, sin piedad.",
       "mc_reveal_voice": "La aguja ha hablado. {PABLO}... (pausa)... el grupo te conoce mejor que tú mismo. Y eso, meu, debería darte miedo.",
       "super_split_line": "¡SUPER SPLIT! Mitad cree que eres un romántico y mitad que eres un cobarde. Spoiler: tienen razón los dos.",
-      "cues": ["mc_voice", "drumroll", "vote_tick", "crowd_ooh", "reveal_sting"],
+      "cues": [
+        "mc_voice",
+        "drumroll",
+        "vote_tick",
+        "crowd_ooh",
+        "reveal_sting"
+      ],
       "callback_seed": {
         "plant": "split_the_room",
         "harvest": "quixort",
@@ -141,7 +194,13 @@
       "mc_intro_voice": "Plano tres. {PABLO} coge un avión a la otra punta del mundo. Dice que es por trabajo, por aventura, por encontrarse a sí mismo. Pero de algo se huye siempre, rapaz. Rellena el hueco con la verdad incómoda.",
       "mc_reveal_voice": "Doce mil kilómetros y la aguja sigue marcando 'huida'. Australia no es un destino, {APODO}... (pausa)... es un programa de protección de testigos.",
       "super_split_line": "¡SUPER SPLIT! Medio grupo se cree tu aventura y medio sabe que estás huyendo. Y los dos te van a echar de menos igual, cabrón.",
-      "cues": ["mc_voice", "drumroll", "vote_tick", "reveal_sting", "whoosh"],
+      "cues": [
+        "mc_voice",
+        "drumroll",
+        "vote_tick",
+        "reveal_sting",
+        "whoosh"
+      ],
       "callback_seed": {
         "plant": "split_the_room",
         "harvest": "tee_ko",
@@ -170,7 +229,12 @@
       "mc_intro_voice": "Plano cuatro. Un catálogo de malas decisiones tan largo que no cabe en una galaxia. Hoy enfrentamos dos cagadas históricas. Que el grupo elija su veneno, malo será.",
       "mc_reveal_voice": "Empatadísimas. Que tu mayor logro, {APODO}... (pausa)... sea no saber cuál de tus dos meteduras de pata es peor.",
       "super_split_line": "¡SUPER SPLIT! Empate técnico de gilipolleces. Es el día más orgulloso de tu currículum de cagadas.",
-      "cues": ["mc_voice", "drumroll", "vote_tick", "reveal_sting"],
+      "cues": [
+        "mc_voice",
+        "drumroll",
+        "vote_tick",
+        "reveal_sting"
+      ],
       "callback_seed": {
         "plant": "split_the_room",
         "harvest": "bracketeering",
@@ -199,7 +263,13 @@
       "mc_intro_voice": "Plano cinco. Existe una noche cuyo nombre no pronunciamos en alto: {BORRACHERA}. Lo que pasó esa noche cambió a este hombre para siempre. Y aun así, el grupo va a juzgar lo que hace en público. Que ruede la aguja.",
       "mc_reveal_voice": "Hostia, qué cerca. Tu dignidad, {APODO}... (pausa)... pende de un voto. Como siempre.",
       "super_split_line": "¡SUPER SPLIT! La sala no sabe si eres entrañable o un peligro público. Spoiler eterno: las dos cosas, riquiño.",
-      "cues": ["mc_voice", "drumroll", "vote_tick", "crowd_ooh", "reveal_sting"],
+      "cues": [
+        "mc_voice",
+        "drumroll",
+        "vote_tick",
+        "crowd_ooh",
+        "reveal_sting"
+      ],
       "callback_seed": null,
       "drink_rule": "La minoría bebe. Si en el blank sale algo de potar o de {VOMITO_LUGAR}, el autor brinda 'por {BORRACHERA}'.",
       "fill_from_partner": true,
@@ -223,7 +293,12 @@
       "mc_intro_voice": "Plano seis. {PABLO} tiene un sueño profesional que repite desde hace una década: {TRABAJO_SOÑADO}. El problema no es el sueño, rapaz. Es su historial. Recuérdaselo a la sala.",
       "mc_reveal_voice": "La aguja no miente: tu currículum... (pausa)... da más miedo que ilusión, {APODO}.",
       "super_split_line": "¡SUPER SPLIT! Medio grupo te daría el trabajo y medio llamaría a seguridad. Bienvenido a tu vida laboral.",
-      "cues": ["mc_voice", "drumroll", "vote_tick", "reveal_sting"],
+      "cues": [
+        "mc_voice",
+        "drumroll",
+        "vote_tick",
+        "reveal_sting"
+      ],
       "callback_seed": null,
       "drink_rule": "La minoría bebe.",
       "fill_from_partner": true,
@@ -247,7 +322,12 @@
       "mc_intro_voice": "Plano siete. Un teléfono. Una luz azul que nunca se apaga. {PABLO} y {APP_MOVIL}, una historia de amor más larga que cualquiera de sus relaciones reales. Hoy el grupo decide cuál de sus vicios da más pena.",
       "mc_reveal_voice": "Carallo, qué reñido. Es bonito ver al grupo unido... (pausa)... eligiendo cuál de tus desgracias es la favorita.",
       "super_split_line": "¡SUPER SPLIT! Tus vicios empatan a vergüenza. Eres un hombre completo, {APODO}: malo por todos lados.",
-      "cues": ["mc_voice", "drumroll", "vote_tick", "reveal_sting"],
+      "cues": [
+        "mc_voice",
+        "drumroll",
+        "vote_tick",
+        "reveal_sting"
+      ],
       "callback_seed": null,
       "drink_rule": "La minoría bebe.",
       "fill_from_partner": true,
@@ -271,7 +351,12 @@
       "mc_intro_voice": "Plano ocho. Hay una frase que este hombre repite tanto que ya es ruido ambiente: \"{FRASE_PABLO}\". La hemos oído mil veces. Esta noche le ponemos precio a la mil una.",
       "mc_reveal_voice": "La sala, dividida por tu muletilla. Es tu legado, {APODO}... (pausa)... una frase que parte amistades.",
       "super_split_line": "¡SUPER SPLIT! Mitad te quiere castigar y mitad te defiende. Esa frase tuya une y divide como una religión.",
-      "cues": ["mc_voice", "drumroll", "vote_tick", "reveal_sting"],
+      "cues": [
+        "mc_voice",
+        "drumroll",
+        "vote_tick",
+        "reveal_sting"
+      ],
       "callback_seed": {
         "plant": "split_the_room",
         "harvest": "ceremony",
@@ -300,7 +385,12 @@
       "mc_intro_voice": "Plano nueve. El consumismo de un hombre sin freno ni criterio. {PABLO} se gastó un dineral en {COMPRA_ABSURDA}. ¿Genio incomprendido o gilipollas con tarjeta? Tú pones el contexto, autor.",
       "mc_reveal_voice": "Mira la aguja temblar... (pausa)... como tu cuenta del banco, {APODO}.",
       "super_split_line": "¡SUPER SPLIT! Empate sobre si esa compra fue genial o ridícula. Igual que tú: nadie se aclara.",
-      "cues": ["mc_voice", "drumroll", "vote_tick", "reveal_sting"],
+      "cues": [
+        "mc_voice",
+        "drumroll",
+        "vote_tick",
+        "reveal_sting"
+      ],
       "callback_seed": null,
       "drink_rule": "La minoría bebe.",
       "fill_from_partner": true,
@@ -324,7 +414,14 @@
       "mc_intro_voice": "Plano diez. Viajamos al futuro. {TIEMPO_AUS} en Australia. {PABLO} prometió que estaría {CURRO_AUS}, viviendo el sueño. Pero el grupo tiene otra teoría. Que la aguja apueste por nosotros.",
       "mc_reveal_voice": "La aguja ha votado tu futuro, {APODO}. Sin presión... (pausa)... malo será.",
       "super_split_line": "¡SUPER SPLIT! Mitad cree en ti y mitad apuesta a que la lías. Pero todos venimos al aeropuerto igual, carallo.",
-      "cues": ["mc_voice", "drumroll", "vote_tick", "crowd_ooh", "reveal_sting", "whoosh"],
+      "cues": [
+        "mc_voice",
+        "drumroll",
+        "vote_tick",
+        "crowd_ooh",
+        "reveal_sting",
+        "whoosh"
+      ],
       "callback_seed": {
         "plant": "split_the_room",
         "harvest": "ceremony",
@@ -353,7 +450,13 @@
       "mc_intro_voice": "Plano once. Hay nombres que el grupo guarda como reliquias. {LIGUE_RANDOM} es uno de ellos. Una noche, una leyenda, un arrepentimiento eterno. ¿Su fondo del pozo, o hubo algo peor? La sala decide.",
       "mc_reveal_voice": "Hostia puta, qué empate. Tu hoja de servicios romántica... (pausa)... es una autopsia, {APODO}.",
       "super_split_line": "¡SUPER SPLIT! El grupo no se pone de acuerdo en cuál fue tu mayor desastre amoroso. Eso es ambición, riquiño.",
-      "cues": ["mc_voice", "drumroll", "vote_tick", "crowd_ooh", "reveal_sting"],
+      "cues": [
+        "mc_voice",
+        "drumroll",
+        "vote_tick",
+        "crowd_ooh",
+        "reveal_sting"
+      ],
       "callback_seed": null,
       "drink_rule": "La minoría bebe.",
       "fill_from_partner": true,
@@ -377,7 +480,12 @@
       "mc_intro_voice": "Plano doce. Un misterio que lleva años dividiendo a este grupo. Cuando llega la cuenta, {PABLO} hace eso de {TACAÑO}. ¿Rácano de nacimiento o un actorazo del escaqueo? Que la ciencia, es decir la aguja, lo resuelva.",
       "mc_reveal_voice": "La aguja no se decide... (pausa)... igual que tú con la cartera, {APODO}.",
       "super_split_line": "¡SUPER SPLIT! Medio grupo te llama rata y medio te defiende. Y aun así nadie ha visto tu cartera abierta jamás.",
-      "cues": ["mc_voice", "drumroll", "vote_tick", "reveal_sting"],
+      "cues": [
+        "mc_voice",
+        "drumroll",
+        "vote_tick",
+        "reveal_sting"
+      ],
       "callback_seed": null,
       "drink_rule": "La minoría bebe. Si gana 'TACAÑO REAL', {AMIGO_PAGANO} decide a quién invita Pablo... es decir, a nadie.",
       "fill_from_partner": true,
@@ -401,7 +509,12 @@
       "mc_intro_voice": "Plano trece. Todos tenemos una trola favorita. La de {PABLO} es que él {MENTIRA}. La cuenta con una cara tan seria que casi cuela. Casi. Autor, dinos la verdad que todos callamos.",
       "mc_reveal_voice": "La aguja desmonta tu coartada en directo, {APODO}... (pausa)... trágico.",
       "super_split_line": "¡SUPER SPLIT! Mitad se tragó tu trola y mitad no. Enhorabuena: eres un mentiroso de éxito intermitente.",
-      "cues": ["mc_voice", "drumroll", "vote_tick", "reveal_sting"],
+      "cues": [
+        "mc_voice",
+        "drumroll",
+        "vote_tick",
+        "reveal_sting"
+      ],
       "callback_seed": null,
       "drink_rule": "La minoría bebe.",
       "fill_from_partner": true,
@@ -425,7 +538,12 @@
       "mc_intro_voice": "Plano catorce. La fe ciega de un hombre. {PABLO} lleva años sufriendo por el {EQUIPO} sin recompensa alguna. ¿Lo más bochornoso de su vida, o tiene cosas peores? La sala, jueza implacable, decide.",
       "mc_reveal_voice": "La aguja sentencia tu vergüenza, {APODO}... (pausa)... y eso que el {EQUIPO} ya partía con ventaja.",
       "super_split_line": "¡SUPER SPLIT! Empate de bochorno. Da igual lo que elijas: pierdes. Como el {EQUIPO}.",
-      "cues": ["mc_voice", "drumroll", "vote_tick", "reveal_sting"],
+      "cues": [
+        "mc_voice",
+        "drumroll",
+        "vote_tick",
+        "reveal_sting"
+      ],
       "callback_seed": null,
       "drink_rule": "La minoría bebe.",
       "fill_from_partner": true,
@@ -449,7 +567,12 @@
       "mc_intro_voice": "Plano quince. Detrás de cada mala decisión de {PABLO} hay una voz susurrando 'va, una más'. Esa voz tiene nombre: {AMIGO_MALA_INFLUENCIA}. Hoy probamos hasta dónde llega su poder. Que la aguja mida la falta de criterio.",
       "mc_reveal_voice": "La aguja mide tu fuerza de voluntad, {APODO}... (pausa)... y no detecta nada.",
       "super_split_line": "¡SUPER SPLIT! Mitad confía en tu criterio y mitad ya aprendió la lección. Los segundos te conocen mejor.",
-      "cues": ["mc_voice", "drumroll", "vote_tick", "reveal_sting"],
+      "cues": [
+        "mc_voice",
+        "drumroll",
+        "vote_tick",
+        "reveal_sting"
+      ],
       "callback_seed": null,
       "drink_rule": "La minoría bebe. {AMIGO_MALA_INFLUENCIA} bebe siempre, por principio.",
       "fill_from_partner": true,
@@ -473,7 +596,12 @@
       "mc_intro_voice": "Plano dieciséis. En la cocina de {PABLO} se cometen actos que ningún tribunal castigaría porque ningún juez los creería. Hoy: {COMIDA_GUARRA}. La sala se enfrenta a su propia tolerancia. Que tiemble el estómago y la aguja.",
       "mc_reveal_voice": "La aguja se revuelve... (pausa)... igual que nuestros estómagos, {APODO}.",
       "super_split_line": "¡SUPER SPLIT! Mitad de la sala se lo comería. Eso, riquiño, dice más de tus amigos que de ti.",
-      "cues": ["mc_voice", "drumroll", "vote_tick", "reveal_sting"],
+      "cues": [
+        "mc_voice",
+        "drumroll",
+        "vote_tick",
+        "reveal_sting"
+      ],
       "callback_seed": null,
       "drink_rule": "La minoría bebe.",
       "fill_from_partner": true,
@@ -497,7 +625,13 @@
       "mc_intro_voice": "Plano diecisiete. Existe un amanecer que persigue a este hombre: {DESPERTAR}. Un despertar que reescribió las reglas de lo posible. Y aun así, este señor opina sobre cosas. Autor, ponle el espejo delante.",
       "mc_reveal_voice": "La aguja recuerda aquel amanecer, {APODO}. Nosotros también... (pausa)... para siempre.",
       "super_split_line": "¡SUPER SPLIT! Mitad te da autoridad moral y mitad recuerda {DESPERTAR}. Los segundos tienen mejor memoria, carallo.",
-      "cues": ["mc_voice", "drumroll", "vote_tick", "crowd_ooh", "reveal_sting"],
+      "cues": [
+        "mc_voice",
+        "drumroll",
+        "vote_tick",
+        "crowd_ooh",
+        "reveal_sting"
+      ],
       "callback_seed": null,
       "drink_rule": "La minoría bebe.",
       "fill_from_partner": true,
@@ -521,7 +655,14 @@
       "mc_intro_voice": "Plano dieciocho, el último antes de soltaros. {PABLO} se va lejos. Y volverá, vaya si volverá, con la maleta llena de morriña y de batallitas. La pregunta no es si vuelve. Es qué tendremos que soportar cuando lo haga. Autor, anticípate al horror.",
       "mc_reveal_voice": "Mira la aguja, {APODO}: medio grupo ya te echa de menos y aún no te has ido... (pausa)... y eso, debajo de toda la mierda que te hemos tirado, es lo único que importa.",
       "super_split_line": "¡SUPER SPLIT! Mitad dice 'insufrible' y mitad 'lo echaremos de menos'. Y sabes qué, cabrón: las dos mitades te quieren igual. Vuelve pronto, meu.",
-      "cues": ["mc_voice", "drumroll", "vote_tick", "crowd_ooh", "reveal_sting", "whoosh"],
+      "cues": [
+        "mc_voice",
+        "drumroll",
+        "vote_tick",
+        "crowd_ooh",
+        "reveal_sting",
+        "whoosh"
+      ],
       "callback_seed": {
         "plant": "split_the_room",
         "harvest": "ceremony",
@@ -531,6 +672,156 @@
       "drink_rule": "La minoría bebe. Referencia Australia activa: el autor nomina a quien beba. Último dilema del set: brindis sugerido por Pablo al acabar.",
       "fill_from_partner": false,
       "notes": "Cierre del juego: pica pero gira a cariño (morriña) para tender el puente hacia la ceremonia. Buen dilema final del set."
+    },
+    {
+      "id": "str_inv_01",
+      "category": "G",
+      "tier": 2,
+      "dilemma": "¿Dejarías a {PABLO} cuidar a tu perro un finde sabiendo que le va a enseñar a {{BLANK}}?",
+      "dilemma_short": "Dejarle el perro si le enseña a {{BLANK}}",
+      "blank_hint": "Algo que {PABLO} le metería en la cabeza al perro; la mitad 'qué cabrón, gracioso' y la otra 'mi perro no'.",
+      "blank_examples": [
+        "odiar a su padre",
+        "ligar en el parque",
+        "beber cubatas",
+        "relinchar"
+      ],
+      "si_label": "SÍ, VENGA",
+      "no_label": "NI LOCO",
+      "mc_intro_voice": "",
+      "mc_reveal_voice": "",
+      "super_split_line": "",
+      "cues": [],
+      "callback_seed": "",
+      "drink_rule": "",
+      "fill_from_partner": false,
+      "notes": "Dilema inventado (rellena el hueco y vota).",
+      "invented": true
+    },
+    {
+      "id": "str_inv_02",
+      "category": "G",
+      "tier": 2,
+      "dilemma": "¿Te irías de viaje con {PABLO} a {CIUDAD} sabiendo que el primer día va a {{BLANK}}?",
+      "dilemma_short": "Viajar con {PABLO} si el primer día va a {{BLANK}}",
+      "blank_hint": "Una marranada/desastre muy de él; medio grupo lo ve épico, medio una pesadilla.",
+      "blank_examples": [
+        "pelearse con un canguro",
+        "perder el pasaporte ligando",
+        "gastarse todo en una ronda",
+        "acabar en comisaría"
+      ],
+      "si_label": "SÍ, VENGA",
+      "no_label": "NI LOCO",
+      "mc_intro_voice": "",
+      "mc_reveal_voice": "",
+      "super_split_line": "",
+      "cues": [],
+      "callback_seed": "",
+      "drink_rule": "",
+      "fill_from_partner": false,
+      "notes": "Dilema inventado (rellena el hueco y vota).",
+      "invented": true
+    },
+    {
+      "id": "str_inv_03",
+      "category": "G",
+      "tier": 2,
+      "dilemma": "¿Le presentarías a {PABLO} a tu hermana sabiendo que le diría {{BLANK}}?",
+      "dilemma_short": "Presentarle a tu hermana si le dice {{BLANK}}",
+      "blank_hint": "Una frase muy Couso, romántica-asquerosa; la sala se parte entre 'tiene gracia' y 'ni de coña'.",
+      "blank_examples": [
+        "'tenemos más química que mi clamidia'",
+        "'me recuerdas a Marta'",
+        "'¿vienes a Australia?'",
+        "'yo tengo 2 puertas y tú no'"
+      ],
+      "si_label": "SÍ, VENGA",
+      "no_label": "NI LOCO",
+      "mc_intro_voice": "",
+      "mc_reveal_voice": "",
+      "super_split_line": "",
+      "cues": [],
+      "callback_seed": "",
+      "drink_rule": "",
+      "fill_from_partner": false,
+      "notes": "Dilema inventado (rellena el hueco y vota).",
+      "invented": true
+    },
+    {
+      "id": "str_inv_04",
+      "category": "G",
+      "tier": 2,
+      "dilemma": "¿Dejarías a {PABLO} dar el pregón de las fiestas del pueblo si promete {{BLANK}}?",
+      "dilemma_short": "Dejarle el pregón si promete {{BLANK}}",
+      "blank_hint": "Una promesa que en su boca da miedo; medio grupo se ríe, medio se tapa la cara.",
+      "blank_examples": [
+        "no hablar de senos",
+        "no mencionar a su padre",
+        "mantenerse sobrio",
+        "no rajar de Amandi"
+      ],
+      "si_label": "SÍ, VENGA",
+      "no_label": "NI LOCO",
+      "mc_intro_voice": "",
+      "mc_reveal_voice": "",
+      "super_split_line": "",
+      "cues": [],
+      "callback_seed": "",
+      "drink_rule": "",
+      "fill_from_partner": false,
+      "notes": "Dilema inventado (rellena el hueco y vota).",
+      "invented": true
+    },
+    {
+      "id": "str_inv_05",
+      "category": "G",
+      "tier": 2,
+      "dilemma": "¿Le prestarías la moto a {PABLO} sabiendo que va a acabar {{BLANK}}?",
+      "dilemma_short": "Prestarle la moto si acaba {{BLANK}}",
+      "blank_hint": "El típico final de Couso en moto; la sala se divide entre 'jajaja' y 'mi moto no'.",
+      "blank_examples": [
+        "vendado en urgencias",
+        "contra una columna",
+        "ligando en un semáforo",
+        "sin la moto"
+      ],
+      "si_label": "SÍ, VENGA",
+      "no_label": "NI LOCO",
+      "mc_intro_voice": "",
+      "mc_reveal_voice": "",
+      "super_split_line": "",
+      "cues": [],
+      "callback_seed": "",
+      "drink_rule": "",
+      "fill_from_partner": false,
+      "notes": "Dilema inventado (rellena el hueco y vota).",
+      "invented": true
+    },
+    {
+      "id": "str_inv_06",
+      "category": "G",
+      "tier": 2,
+      "dilemma": "¿Invitarías a {PABLO} a la última cena del grupo antes de Australia si va a {{BLANK}}?",
+      "dilemma_short": "Invitarle a la última cena si va a {{BLANK}}",
+      "blank_hint": "Algo que solo él haría en una cena emotiva; medio grupo lo perdona, medio no.",
+      "blank_examples": [
+        "llorar con el himno de Asturias",
+        "confesar un secreto asqueroso",
+        "intentar pagar con un horóscopo",
+        "rajar de todos uno por uno"
+      ],
+      "si_label": "SÍ, VENGA",
+      "no_label": "NI LOCO",
+      "mc_intro_voice": "",
+      "mc_reveal_voice": "",
+      "super_split_line": "",
+      "cues": [],
+      "callback_seed": "",
+      "drink_rule": "",
+      "fill_from_partner": false,
+      "notes": "Dilema inventado (rellena el hueco y vota).",
+      "invented": true
     }
   ]
 }
