@@ -15,6 +15,11 @@ import { hex, NEUTRAL } from "../../shared/theme.js";
 // Target on-screen height for a Couso — big enough to read the art clearly across a room.
 const COUSO_H = 200;
 
+// Map full game ids → the short per-game style token used in the variant filename
+// (matches docs/prompts/PER_GAME_CHARACTER_STYLES.md: {sprite}__{token}.png). Games not
+// listed use their id verbatim.
+const GAME_VARIANT_TOKEN = { split_the_room: "split", survive_the_internet: "survive" };
+
 const texCache = new Map(); // url -> Promise<Texture|null> (null = absent/failed)
 
 function loadTex(url) {
@@ -36,11 +41,13 @@ export class CousoSprite extends Container {
    * @param {number} height target px height on screen
    * @param {string} initial 1–2 chars drawn on the placeholder
    */
-  constructor(sprite, color = "#888888", height = COUSO_H, initial = "?") {
+  constructor(sprite, color = "#888888", height = COUSO_H, initial = "?", variant = null) {
     super();
     this._sprite = sprite;
     this._color = color;
     this._height = height;
+    // optional per-game style id → tries {sprite}__{token}.png first (token via the map)
+    this._variant = variant ? (GAME_VARIANT_TOKEN[variant] || variant) : null;
     this._state = "idle";
     this._hasArt = false;
 
@@ -78,24 +85,38 @@ export class CousoSprite extends Container {
     return c;
   }
 
-  // Resolve the PNG for a state (idle has no suffix), show it if present.
+  // Resolve the PNG for a state and show it. Lookup order, first hit wins:
+  //   1. per-game variant:  {sprite}__{variant}{_state}.png   (only if a variant is set)
+  //   2. base:              {sprite}{_state}.png
+  //   3. (state≠idle) fall back to the idle texture; else the placeholder stays.
+  // The double-underscore `__{variant}` namespace never collides with `_{state}`.
   _loadState(state) {
     const suffix = state === "idle" ? "" : `_${state}`;
-    const url = `/assets/characters/couso/${this._sprite}${suffix}.png`;
-    loadTex(url).then((tex) => {
-      if (this._state !== state) return; // state changed while loading — ignore
-      if (tex) {
-        this.img.texture = tex;
-        this.img.scale.set(this._height / (tex.height || this._height));
-        this.img.visible = true;
-        this._placeholder.visible = false;
-        if (state === "idle") this._hasArt = true;
-      } else if (state !== "idle") {
-        // no art for this expression → fall back to the idle texture if we have it,
-        // else the placeholder (keep showing whatever is current).
-        if (this._hasArt) this._loadState("idle");
+    const base = `/assets/characters/couso/${this._sprite}`;
+    const candidates = [];
+    if (this._variant) candidates.push(`${base}__${this._variant}${suffix}.png`);
+    candidates.push(`${base}${suffix}.png`);
+
+    const tryNext = (i) => {
+      if (i >= candidates.length) {
+        // nothing for this state → fall back to idle if we have base/variant art
+        if (state !== "idle" && this._hasArt) this._loadState("idle");
+        return;
       }
-    });
+      loadTex(candidates[i]).then((tex) => {
+        if (this._state !== state) return; // state changed while loading — ignore
+        if (tex) {
+          this.img.texture = tex;
+          this.img.scale.set(this._height / (tex.height || this._height));
+          this.img.visible = true;
+          this._placeholder.visible = false;
+          if (state === "idle") this._hasArt = true;
+        } else {
+          tryNext(i + 1); // this candidate is absent → try the next (variant → base)
+        }
+      });
+    };
+    tryNext(0);
   }
 
   /** State switch (idle|talk|celebrate|hurt). Mirrors DinoSprite.setAnim's signature so

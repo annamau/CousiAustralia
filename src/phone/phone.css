@@ -287,6 +287,36 @@ html, body {
 .picked .big-btn.gold { width: 100%; max-width: 420px; margin-top: 4px; }
 .picked .wait-vip { margin-top: 4px; }
 
+/* ── DESKTOP / WEB (≥700px) ───────────────────────────────────────────────────
+   The controller UI is phone-first. On a wide screen, present it as a centered,
+   phone-proportioned "device" card so it reads as intentional instead of a tiny
+   left-pinned column. Char-select gets more columns + bigger thumbs to fill it. */
+@media (min-width: 700px) {
+  body { display: flex; align-items: center; justify-content: center; padding: 24px; }
+  #app {
+    height: min(880px, 94vh); width: min(560px, 96vw); min-height: 0;
+    border: 5px solid var(--ink); border-radius: 30px;
+    box-shadow: 0 18px 0 rgba(0,0,0,.35), 0 0 0 2px rgba(255,255,255,.04) inset;
+    background: var(--bg); overflow: hidden;
+  }
+  .screen { max-width: none; padding: 26px 26px; gap: 16px; }
+
+  /* char-select: a proper multi-column grid that fills the device card */
+  .charsel h2 { font-size: 30px; }
+  .char-grid { grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .char-cell { padding: 10px 8px; border-radius: 16px; }
+  .char-cell canvas, .char-cell .couso-thumb {
+    height: clamp(70px, 13vh, 110px) !important; max-width: 88% !important;
+  }
+  .char-cell .char-name { font-size: 14px; }
+
+  /* picked view: bigger character, comfortable buttons */
+  .picked-thumb .couso-thumb, .picked-thumb canvas { height: 40vh !important; max-width: 360px !important; }
+  .picked-name { font-size: 40px; }
+  .picked-actions { max-width: 460px; }
+  .picked .big-btn.gold { max-width: 460px; }
+}
+
 /* ── Tee K.O. (COUSO K.O.) — touch-draw canvas + palette ──────────────────────
    touch-action:none on the canvas is MANDATORY: iOS Safari claims the touch for
    scrolling/zoom before pointerdown fires otherwise. The swatch fill comes from an

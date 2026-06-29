@@ -21,10 +21,12 @@ import { NEUTRAL, hex } from "../../shared/theme.js";
 const DINO_SCALE = 5; // 24px sprite × 5 = 120px tall dino — readable across a room
 
 export class PlayerCharacter extends Container {
-  /** @param {object} p roster player {id,name,character,characterName,sprite,sheet,tint,isPablo,connected,color} */
-  constructor(p) {
+  /** @param {object} p roster player {id,name,character,characterName,sprite,sheet,tint,isPablo,connected,color}
+   *  @param {string} [game] the game id of the current lobby → selects a per-game style sprite variant */
+  constructor(p, game = null) {
     super();
     this.playerId = p.id;
+    this._game = game || null;
     this._dino = null;
     this._crown = null;
     this._sheet = null;
@@ -93,8 +95,9 @@ export class PlayerCharacter extends Container {
     this._buildPanel(persona ? (persona.color || p.color) : "#6b6275");
     if (p.sprite && persona) {
       // Couso persona — art-first sprite (placeholder block until the PNG lands).
+      // `this._game` (set by GameLobbyScene) selects a per-game style variant PNG when present.
       const initial = (persona.name || "?").replace(/^(el |la |the )/i, "").charAt(0).toUpperCase();
-      this._dino = new CousoSprite(p.sprite, persona.color || p.color || "#888888", undefined, initial);
+      this._dino = new CousoSprite(p.sprite, persona.color || p.color || "#888888", undefined, initial, this._game || null);
       this._dinoSlot.addChild(this._dino);
       this.playSpawn(p.character); // persona entrance + signature SFX (once per card)
       return;

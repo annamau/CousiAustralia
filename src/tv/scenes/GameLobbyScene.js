@@ -36,6 +36,15 @@ const ROSTER_RIGHT = CARD_X - 60;
 const ROSTER_W = ROSTER_RIGHT - ROSTER_LEFT;
 const ROSTER_CY = 560;          // vertical center of the player band
 const CELL_W = 188, CELL_H = 280; // footprint reserved per player (panel + avatar + name + crown)
+const BAND_H = 640;             // vertical extent the scattered crowd may spread over
+
+// deterministic 0..1 hash of a string + salt (stable per player → no re-jitter on updates)
+function hash01(str, salt = 0) {
+  let h = (salt * 2654435761) >>> 0;
+  for (let i = 0; i < str.length; i++) h = (Math.imul(h ^ str.charCodeAt(i), 2654435761)) >>> 0;
+  h ^= h >>> 15;
+  return (h >>> 0) / 4294967295;
+}
 
 export class GameLobbyScene extends Scene {
   constructor(ctx) {
@@ -195,7 +204,7 @@ export class GameLobbyScene extends Scene {
       seen.add(p.id);
       let card = this._cards.get(p.id);
       if (!card) {
-        card = new PlayerCharacter(p);
+        card = new PlayerCharacter(p, this._game); // pass game id → per-game style sprite variant
         this._cards.set(p.id, card);
         this._roster.addChild(card);
         // entrance: a Couso persona runs its own spawn animation (fired inside the card
@@ -224,32 +233,54 @@ export class GameLobbyScene extends Scene {
     this._layoutRoster(players);
   }
 
-  // center a horizontal wrap of cells; the dino's feet sit at the cell baseline.
+  // Organic SCATTER: players stand around the lobby like a crowd, not a spreadsheet.
+  // A loose grid anchors them (so they spread out), then each gets a DETERMINISTIC
+  // per-player jitter (seeded from its id → stable across roster updates, no re-jitter),
+  // a slight rotation, and the band is depth-sorted by y (lower = drawn in front) so any
+  // overlap reads as depth. Feet sit at each card's y.
   _layoutRoster(players) {
     const ids = players.map((p) => p.id).filter((id) => this._cards.has(id));
     const n = ids.length;
     if (!n) return;
-    const perRow = Math.max(1, Math.min(n, Math.floor(ROSTER_W / CELL_W)));
-    const rows = Math.ceil(n / perRow);
+
+    // anchor grid: enough columns to spread across the band, ~rectangular
+    const cols = Math.max(1, Math.min(n, Math.round(Math.sqrt(n * (ROSTER_W / (CELL_H * 1.1))))));
+    const rows = Math.ceil(n / cols);
+    const colStep = ROSTER_W / cols;
+    const rowStep = Math.min(CELL_H * 0.92, (BAND_H) / Math.max(1, rows)); // vertical spread, capped
+    const gridH = rows * rowStep;
+
     ids.forEach((id, i) => {
       const card = this._cards.get(id);
-      const row = Math.floor(i / perRow);
-      const inRow = (row === rows - 1) ? (n - row * perRow) : perRow; // last row may be short
-      const colInRow = i - row * perRow;
-      const rowW = inRow * CELL_W;
-      const startX = ROSTER_LEFT + (ROSTER_W - rowW) / 2 + CELL_W / 2;
-      const tx = startX + colInRow * CELL_W;
-      const totalH = rows * CELL_H;
-      const ty = ROSTER_CY - totalH / 2 + row * CELL_H + CELL_H - 58; // feet near cell bottom (room for name under the card)
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const inThisRow = (row === rows - 1) ? (n - row * cols) : cols; // last row may be short → re-center it
+      const rowW = inThisRow * colStep;
+      const rowStartX = ROSTER_LEFT + (ROSTER_W - rowW) / 2 + colStep / 2;
+
+      // deterministic jitter from the player id (two decorrelated hashes → -1..1)
+      const jx = (hash01(id, 17) * 2 - 1);
+      const jy = (hash01(id, 53) * 2 - 1);
+      const tx = rowStartX + col * colStep + jx * (colStep * 0.26);
+      // baseline of the whole crowd, plus row offset, plus jitter; feet at this y
+      const baseY = ROSTER_CY - gridH / 2 + rowStep * 0.5 + 70;
+      const ty = baseY + row * rowStep + jy * (rowStep * 0.22);
+
       card._homeX = tx; card._homeY = ty;
-      // tween into place (skip on the very first frame of an entering card — it's at 0,0)
+      // (no card rotation here — the persona spawn animations own card.rotation and
+      //  settle it to 0; a layout lean would fight them. The scatter + depth-sort give
+      //  the crowd feel on their own.)
+
       if (card.x === 0 && card.y === 0) { card.x = tx; card.y = ty; }
       else {
-        // kill any in-flight hop so it doesn't fight this position tween on card.y
         if (card._hop) { card._hop.kill?.(); card._hop = null; }
-        this.track(Tweens.to(card, { x: tx, y: ty }, { duration: 0.35, ease: "power2.out" }));
+        this.track(Tweens.to(card, { x: tx, y: ty }, { duration: 0.4, ease: "power2.out" }));
       }
     });
+
+    // depth sort: lower on screen (bigger y) draws on top, so overlaps look like a crowd
+    const ordered = ids.slice().sort((a, b) => (this._cards.get(a)._homeY) - (this._cards.get(b)._homeY));
+    ordered.forEach((id, z) => { const c = this._cards.get(id); if (c.parent === this._roster) this._roster.setChildIndex(c, z); });
   }
 
   // ── EMOTE QUEUE (server-authoritative, one-at-a-time) ───────────────────────
