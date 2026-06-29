@@ -1,7 +1,8 @@
 # VEO Character Reveals — "The F.A.B.I.O of one Pablo: The Game" (Smash Bros style)
 
-> ⬇️ The MASTER TRAILER prompt (roster montage + Gijón→Australia world-view finale) is the
-> first section. The 9 individual character reveals follow below it.
+> Three sections: (1) the MASTER TRAILER, (2) the 9 individual REVEALS, (3) the 9 per-character
+> WINNER/VICTORY clips (play in-game when that Couso wins the night — drop them at
+> `public/assets/video/win_{sprite}.mp4` and the CeremonyScene plays them automatically).
 
 ---
 
@@ -220,3 +221,39 @@ the render is upgraded to 3D-cinematic. Generate all 9, then top-and-tail to a c
   entrance and the name-slam as two 8s gens and cut them together.
 - **Set order for a montage:** Bebé → Cazador → Comunista → Judío → Warrior → Accidentado →
   Viejoven → Chainsaw → Mouso (builds energy, ends on the moody drama).
+
+---
+
+# ★ WINNER / VICTORY CLIPS — per character (in-game, plays when this Couso wins the night)
+
+These fire in the CeremonyScene's winner slot when a player wins the whole night. **Drop the
+file at `public/assets/video/win_{sprite}.mp4`** (the `{sprite}` ids below) and the game plays it
+automatically — no code change. Muted in-game (the game adds the crown/confetti/one-liner around
+it), so generate VISUAL-ONLY victory celebrations; on-screen "WINNER / GANADOR" text is optional
+(the game already crowns them).
+
+**Spec:** ~4–5s, 16:9, the SAME polished cartoon/3D Smash-style render as the reveals, consistent
+curly-dark-hair blue-eyed face. Each is a triumphant VICTORY pose matching that character's
+signature move — looping-friendly (start + end on a similar hold so the game can loop it). Bright,
+celebratory, gold confetti/embers welcome. Reuse the persona's accent color as the grade.
+
+**Reusable victory style block (paste at the end of each):**
+> Style: cinematic victory celebration, Super Smash Bros winner-screen energy, golden hour
+> spotlight, confetti and gold embers, dramatic rim light, triumphant orchestral-brass sting,
+> shallow depth of field, 16:9, ~5 seconds, character centered facing camera, ends on a held
+> victory pose (loop-friendly). Affectionate comedic roast tone. NO spoken dialogue (visual only).
+
+| # | sprite id → file | Winning action (matches their signature) |
+|---|---|---|
+| 1 | `win_bebe.mp4` | The chibi toddler erupts into a hyperactive victory dance, double fist-pumps, then a cheeky little hip-wiggle, beaming. Confetti. |
+| 2 | `win_cazador.mp4` | The sunglasses guy gives a slow smug nod, raises his cubata in a "salud" toast to camera, ice clinking, lounge-cool grin. |
+| 3 | `win_chainsaw.mp4` | The disco-slasher revs the pink heart-chainsaw triumphantly over his head with a maniacal-but-comedic grin, red-and-gold confetti. |
+| 4 | `win_viejoven.mp4` | The pajama'd man gives a slow, smug golf-clap from his armchair, raises his steaming mug, lets out a satisfied yawn — "won without leaving the sofa." |
+| 5 | `win_judio.mp4` | The Israel-flag-tee guy does a joyful celebratory hop, arms thrown up "mazel tov!", the dreidel spinning, confetti raining. |
+| 6 | `win_comunista.mp4` | The bandana revolutionary throws a triumphant raised-fist salute, the red hammer-and-sickle flag snapping behind him, heroic low angle, brass swell. |
+| 7 | `win_warrior.mp4` | The armored knight raises his glowing "spot destroyer" sword to the sky, bashes the shield once, strikes a valiant hero stance as sparks fly. |
+| 8 | `win_accidentado.mp4` | The bandaged guy gives a big wobbly triumphant thumbs-up, does a tiny dazed victory wobble (almost falls, recovers), grins woozily — winning by sheer luck. |
+| 9 | `win_mouso.mp4` | The moody figure gives a slow, dramatic theatrical bow toward camera, the giant neon "M" flaring bright behind him, film-noir spotlight, cool half-smile. |
+
+> Tip: keep these SHORTER and looser than the reveals — they may loop in-game while the host reads
+> the final standings. A clean 4–5s loop of the victory pose is more useful than a busy one-shot.
