@@ -192,7 +192,9 @@ export class CeremonyScene extends Scene {
 
     // scale up ~1.9× with an elastic pop, then a gentle perpetual bob (driven in update()).
     this.track(Tweens.to(card.scale, { x: WINNER_SCALE, y: WINNER_SCALE }, { duration: 0.6, ease: "elastic.out" }));
-    card.setAnim("kick"); // celebrate STILL (the MOTION is the tween above + the bob loop)
+    // celebrate STILL on the AVATAR (PlayerCharacter has no setAnim; the avatar `_dino`
+    // — a CousoSprite/DinoSprite — does). Guard: a placeholder may not be animatable.
+    card._dino?.setAnim?.("kick"); // the MOTION is the scale tween above + the bob loop
     this._bob = true;
 
     // GOLD confetti from the winner's chest height.

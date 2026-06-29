@@ -2,6 +2,7 @@
 // wrong MIME on .mjs/.ogg/.woff2 silently breaks ESM/audio/fonts), path-traversal
 // guard, SPA fallback for the phone, /healthz. (SERVER_PHONE_SPEC §1.3)
 import { readFile, stat } from "node:fs/promises";
+import { createReadStream } from "node:fs";
 import { join, resolve, extname } from "node:path";
 
 const MIME = {
@@ -20,14 +21,59 @@ const MIME = {
   ".ogg": "audio/ogg",
   ".mp3": "audio/mpeg",
   ".wav": "audio/wav",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".mov": "video/quicktime",
   ".woff2": "font/woff2",
   ".woff": "font/woff",
   ".ttf": "font/ttf",
   ".txt": "text/plain; charset=utf-8",
 };
 
+// Media types served with HTTP Range support (206 Partial Content). <video>/<audio>
+// elements send `Range:` and need a 206 to seek/buffer reliably; streaming a partial
+// also avoids reading the whole (large) file into memory per request.
+const RANGE_EXT = new Set([".mp4", ".webm", ".mov", ".ogg", ".mp3", ".wav"]);
+
 function mimeFor(p) {
   return MIME[extname(p).toLowerCase()] || "application/octet-stream";
+}
+
+/** Stream a (possibly partial) media file with Range support. Returns true if handled. */
+async function serveMedia(req, res, filePath, cacheControl) {
+  let size;
+  try { const s = await stat(filePath); if (!s.isFile()) return false; size = s.size; }
+  catch { return false; }
+
+  const type = mimeFor(filePath);
+  const range = req.headers.range;
+  const base = { "Content-Type": type, "Accept-Ranges": "bytes" };
+  if (cacheControl) base["Cache-Control"] = cacheControl;
+
+  if (range) {
+    // parse "bytes=start-end" (end optional)
+    const m = /^bytes=(\d*)-(\d*)$/.exec(range);
+    let start = m && m[1] ? parseInt(m[1], 10) : 0;
+    let end = m && m[2] ? parseInt(m[2], 10) : size - 1;
+    if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= size) {
+      res.writeHead(416, { "Content-Range": `bytes */${size}`, ...base });
+      res.end();
+      return true;
+    }
+    end = Math.min(end, size - 1);
+    res.writeHead(206, {
+      ...base,
+      "Content-Range": `bytes ${start}-${end}/${size}`,
+      "Content-Length": end - start + 1,
+    });
+    createReadStream(filePath, { start, end }).pipe(res);
+    return true;
+  }
+
+  // no Range → full file, streamed (don't buffer a large video into memory)
+  res.writeHead(200, { ...base, "Content-Length": size });
+  createReadStream(filePath).pipe(res);
+  return true;
 }
 
 async function tryFile(p) {
@@ -76,6 +122,14 @@ export async function serveStatic(req, res, distDir) {
       return true;
     }
     filePath = candidate;
+
+    // media assets (video/audio): serve with Range support (206) + correct MIME, streamed.
+    if (RANGE_EXT.has(extname(filePath).toLowerCase())) {
+      const cc = pathname.startsWith("/assets") ? "public, max-age=31536000, immutable" : undefined;
+      const handled = await serveMedia(req, res, filePath, cc);
+      if (handled) return true;
+      // not a real file → fall through to the 404 below
+    }
   }
 
   let body = await tryFile(filePath);
