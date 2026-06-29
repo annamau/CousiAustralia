@@ -9,6 +9,7 @@ import { Particles } from "./core/Particles.js";
 import { SceneManager } from "./core/SceneManager.js";
 import { AudioManager } from "./audio/AudioManager.js";
 import { LobbyScene } from "./scenes/LobbyScene.js";
+import { JoinLobbyScene } from "./scenes/JoinLobbyScene.js";
 import { GameLobbyScene } from "./scenes/GameLobbyScene.js";
 import { TutorialScene } from "./scenes/TutorialScene.js";
 import { FibbageScene } from "./scenes/FibbageScene.js";
@@ -52,8 +53,9 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
 
   const sm = new SceneManager(ctx);
   // ctx.send lets scenes (GameSelect tiles) issue host actions; set after net connects
-  // the board IS both the initial lobby AND the between-games selection
-  sm.register(SCENE.LOBBY, (c) => new LobbyScene(c));
+  // P2b: SCENE.LOBBY = post-trailer JOIN screen (QR + roster + ranking).
+  //       SCENE.GAME_SELECT = the board (carousel + JUGAR + preview).
+  sm.register(SCENE.LOBBY, (c) => new JoinLobbyScene(c));
   sm.register(SCENE.GAME_SELECT, (c) => new LobbyScene(c));
   sm.register(SCENE.GAME_LOBBY, (c) => new GameLobbyScene(c));
   sm.register(SCENE.TUTORIAL, (c) => new TutorialScene(c));
@@ -103,6 +105,8 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
       if (data.qr) sm.current?.setQR?.(data.qr);
       if (data.code) sm.current?.setCode?.(data.code);
       if (data.players) sm.current?.setRoster?.(data.players);
+      // P2b: forward cumulative night standings to JoinLobbyScene
+      if (data.standings) sm.current?.setStandings?.(data.standings);
     } else {
       sm.onTV(data);
     }
@@ -150,6 +154,9 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
   pause.zIndex = 99999;
   world.addChild(pause);
   pause._onSettings = () => sm.current?.openSettings?.();
+  // P2b: SCENE.LOBBY is now the join screen; SCENE.GAME_SELECT is the board.
+  // Both are treated as "on the board" for the pause-menu context so Escape shows
+  // the right controls from either pre-game screen.
   const BOARD_KEYS = new Set([SCENE.LOBBY, SCENE.GAME_SELECT]);
   const isBoard = () => BOARD_KEYS.has(sm.current?.key);
   // "inGame" = somewhere a per-game lobby exists to return to (a game / its lobby / its scoreboard)

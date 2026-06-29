@@ -2,7 +2,7 @@
 // RIGHT vertical carousel of the 6 game cards (auto-shrink titles so they always fit).
 // Click a card → it loads into the left panel (name + desc + music preview + sneak-peek
 // + JUGAR). JUGAR → host pick_game → engine morphs into the game. No QR/roster here.
-import { Container, Graphics } from "pixi.js";
+import { Container, Graphics, Sprite, Texture } from "pixi.js";
 import { DESIGN } from "../core/App.js";
 import { Scene } from "../core/Scene.js";
 import { theme, hex, NEUTRAL, THEMES } from "../../shared/theme.js";
@@ -41,7 +41,11 @@ function mix(a, b, t) { return { r: a.r + (b.r - a.r) * t, g: a.g + (b.g - a.g) 
 export class LobbyScene extends Scene {
   constructor(ctx) {
     super(ctx);
-    this.key = "lobby";
+    // P2b: LobbyScene is now the BOARD only (registered at SCENE.GAME_SELECT).
+    // The join screen (SCENE.LOBBY) is JoinLobbyScene. Key must match the phase
+    // the SceneManager routes here, or onSettled/lastTV replay + P3's board-driven
+    // navigation (which reads sm.current.key) mis-target.
+    this.key = "game_select";
     this._t = 0;
     this._selected = BOARD_ORDER[0];
     this._bg();
@@ -129,12 +133,17 @@ export class LobbyScene extends Scene {
     const desc = label(meta.desc, { size: 34, fill: gt.text, weight: "800" });
     desc.style.wordWrap = true; desc.style.wordWrapWidth = textW - 88; desc.style.lineHeight = 46;
     desc.x = 44; desc.y = 36 + (nm._fitSize || 88) + 28; card.addChild(desc);
-    // sneak-peek strip — a WIDE horizontal band, now INSIDE the widened card so the
-    // outline encloses it. Parented to the card; spans to PEEK_RIGHT (card-local).
+    // sneak-peek band — a WIDE horizontal area inside the widened card. Holds the looping
+    // game-PREVIEW video (preview_{gid}.mp4) when present, else the placeholder filmstrip.
+    // Taller than before so the video is actually watchable; sits between the desc and JUGAR.
     const peekW = PEEK_RIGHT - PEEK_X;
-    const peekY = Math.min(ph - 320, desc.y + desc.height + 36);
-    const peek = this._sneakPeek(gt, peekW, 150);
+    const peekY = Math.min(ph - 360, desc.y + desc.height + 28);
+    const peekH = (ph - 132) - peekY - 24; // fill down to ~the JUGAR row, with a margin
+    const peek = this._sneakPeek(gt, peekW, peekH);
     peek.x = PEEK_X; peek.y = peekY; card.addChild(peek);
+    this._previewPlaceholder = peek; // the video hides this filmstrip once it loads
+    // try the looping preview video on top of the filmstrip (falls back to it if absent).
+    this._loadPreviewVideo(gid, card, PEEK_X, peekY, peekW, peekH, gt);
     // JUGAR — per-game press effect (see JugarButton.js)
     const btn = makeJugarButton(gt, {
       track: (t) => this.track(t),
@@ -178,6 +187,69 @@ export class LobbyScene extends Scene {
     const lbl = label("vista previa", { size: 20, fill: gt.c });
     lbl.x = w - lbl.width - 14; lbl.y = h - 28; c.addChild(lbl);
     return c;
+  }
+
+  // Looping game-preview video for the selected card. Tries /assets/video/preview_{gid}.mp4
+  // (muted + loop); on ready it covers the peek band (cropped via a mask) and hides the
+  // placeholder filmstrip. On error/absence the filmstrip stays. The detached <video> is
+  // torn down on game change + scene exit (Pixi destroys the sprite, not the element).
+  // Video texture pattern mirrors CeremonyScene/IntroScene. (region is card-local x/y.)
+  _loadPreviewVideo(gid, card, x, y, w, h, gt) {
+    this._destroyPreviewVideo(); // a new selection replaces the previous preview
+    const vid = document.createElement("video");
+    vid.muted = true; vid.defaultMuted = true;     // board has its own music; no audio bus collision
+    vid.playsInline = true; vid.setAttribute("playsinline", "");
+    vid.loop = true; vid.preload = "auto"; vid.crossOrigin = "anonymous";
+    this._previewVideo = vid;
+    this._previewGid = gid;
+
+    const onReady = () => {
+      if (this._previewVideo !== vid || this.root.destroyed) return;
+      if (this._previewSprite) return;
+      try {
+        const tex = Texture.from(vid);
+        const spr = new Sprite(tex);
+        // COVER-fit into the band (fill + crop), then mask to the rounded band rect.
+        const vw = vid.videoWidth || 16, vh = vid.videoHeight || 9;
+        const s = Math.max(w / vw, h / vh);
+        spr.width = vw * s; spr.height = vh * s;
+        spr.x = x + (w - spr.width) / 2; spr.y = y + (h - spr.height) / 2;
+        const mask = new Graphics();
+        mask.roundRect(x, y, w, h, 14).fill({ color: 0xffffff });
+        spr.mask = mask;
+        const frame = new Graphics(); // re-draw the ink border on top so it frames the video
+        frame.roundRect(x, y, w, h, 14).stroke({ color: hex(NEUTRAL.ink), width: 4 });
+        spr.alpha = 0;
+        card.addChild(mask, spr, frame);
+        this._previewSprite = spr; this._previewMask = mask; this._previewFrame = frame;
+        // hide the placeholder filmstrip under it
+        if (this._previewPlaceholder) this._previewPlaceholder.visible = false;
+        vid.play().catch(() => {});
+        this.track(Tweens.to(spr, { alpha: 1 }, { duration: 0.25 }));
+      } catch { this._destroyPreviewVideo(); }
+    };
+    const onError = () => { if (this._previewVideo === vid) this._destroyPreviewVideo(); };
+    vid.addEventListener("loadeddata", onReady, { once: true });
+    vid.addEventListener("canplay", onReady, { once: true });
+    vid.addEventListener("error", onError, { once: true });
+    vid.src = `/assets/video/preview_${gid}.mp4`;
+    try { vid.load(); } catch {}
+  }
+
+  _destroyPreviewVideo() {
+    if (this._previewSprite) { try { this._previewSprite.destroy(); } catch {} this._previewSprite = null; }
+    if (this._previewMask) { try { this._previewMask.destroy(); } catch {} this._previewMask = null; }
+    if (this._previewFrame) { try { this._previewFrame.destroy(); } catch {} this._previewFrame = null; }
+    if (this._previewVideo) {
+      const v = this._previewVideo; this._previewVideo = null;
+      try { v.pause(); } catch {}
+      try { v.removeAttribute("src"); v.srcObject = null; v.load(); } catch {}
+    }
+  }
+
+  async exit() {
+    this._destroyPreviewVideo();
+    await super.exit();
   }
 
   _carousel() {
