@@ -181,10 +181,14 @@ export class GameManager {
     this._pendingGame = gameId;
     this._setPhase(PHASE.GAME_LOBBY, gameId);
     this._startTick();
-    // fresh character pick for THIS game; push the picker to everyone
-    this.rm.room.clearCharacters();
-    for (const p of this.rm.room.connectedPlayers()) {
-      if (!p.spectator) pushCharacterSelect(this.rm, p, { title: "Elige tu Couso para este juego", inGameLobby: true });
+    // PHASE 1: only re-pick characters when the night is NOT yet locked. Once the
+    // first game has started (lock flipped in empezar), the between-game lobby keeps
+    // everyone's chosen Couso and shows NO picker — just QR/roster.
+    if (!this.rm.room.charactersLocked) {
+      this.rm.room.clearCharacters();
+      for (const p of this.rm.room.connectedPlayers()) {
+        if (!p.spectator) pushCharacterSelect(this.rm, p, { title: "Elige tu Couso para este juego", inGameLobby: true });
+      }
     }
     this._pushGameLobby();
   }
@@ -242,6 +246,11 @@ export class GameManager {
       this.refreshGameLobby({ blocked: true });
       return;
     }
+    // PHASE 1: lock the night on the FIRST game start. Idempotent — flipping true
+    // again on later games is harmless. From here, picks persist all night + survive
+    // reconnect (the flag lives on the persistent Room, not a socket). Use the
+    // canonical setter so there's one place that flips the night-lock.
+    this.rm.room.setCharactersLocked(true);
     this._setPhase(PHASE.INTRO, gameId);
     toTV(this.rm, SCENE[gameId.toUpperCase()] || gameId, { state: "intro" });
     this._parkAll("¡Empieza el juego! Mira la tele.");
@@ -401,6 +410,26 @@ export class GameManager {
     this._parkAll("Vuelta al tablero. El anfitrión elige otro juego.");
   }
 
+  /** Host: "nueva noche" — wipe all scores, UNLOCK characters (so the party
+   *  re-picks for a fresh night), then return to the board. Rides the C2S.HOST
+   *  transport gate (ws.js:63) — TV/host socket only, no extra auth here. */
+  newNight() {
+    if (this._introTimer) { clearTimeout(this._introTimer); this._introTimer = null; }
+    if (this._tutorialTimer) { clearTimeout(this._tutorialTimer); this._tutorialTimer = null; }
+    if (this._portalTimer) { clearTimeout(this._portalTimer); this._portalTimer = null; }
+    this._teardownModule();
+    this._clearEmoteQueue();
+    this._pendingGame = null;
+    // Pure state reset lives on the Room (scores+coins → 0, charactersLocked → false).
+    this.rm.room.newNight();
+    console.log("[GameManager] NEW_NIGHT — scores reset, characters unlocked; back to board.");
+    broadcastRoster(this.rm); // scoreboard/roster surfaces refresh to all-zero, no winner
+    // Land on the board; the next picked game re-opens character select (now unlocked).
+    this._setPhase(PHASE.GAME_SELECT);
+    toTV(this.rm, SCENE.GAME_SELECT, { games: Object.values(GAME) });
+    this._parkAll("¡Nueva noche! Marcadores a cero. El anfitrión elige juego.");
+  }
+
   /** Host: jump to ceremony (terminal). */
   toCeremony() {
     if (this._introTimer) { clearTimeout(this._introTimer); this._introTimer = null; }
@@ -424,7 +453,9 @@ export class GameManager {
         this.pickGame(payload.game, sockEntry);
         break;
       case HOST.EMPEZAR:
-        this.empezar(sockEntry);
+        // TV-initiated start: route the min-players error to the VIP's PHONE.
+        // (sockEntry is the TV socket — it has no player .id — so pass the VIP Player.)
+        this.empezar(this.rm.room.pablo());
         break;
       case HOST.EMOTE_DONE:
         // TV ACK that the current game-lobby emote finished; release the next.
@@ -443,6 +474,9 @@ export class GameManager {
         break;
       case HOST.TO_CEREMONY:
         this.toCeremony();
+        break;
+      case HOST.NEW_NIGHT:
+        this.newNight();
         break;
       case HOST.SET_PABLO:
         // SET_PABLO still handled at index.js level, but also safe to handle here
@@ -483,7 +517,18 @@ export class GameManager {
     // joining DURING a per-game lobby: give them the character picker + refresh the
     // TV (roster + "enough players" readiness updates live as people arrive).
     if (this.rm.room.phase === PHASE.GAME_LOBBY) {
-      if (!player.spectator) pushCharacterSelect(this.rm, player, { title: "Elige tu Couso para este juego", inGameLobby: true });
+      // PHASE 1: GAME_LOBBY is JOINABLE (lifecycle.js:144) so this joiner is a real
+      // player, NOT a spectator. If the night is already locked, picks are frozen —
+      // suppress the picker but push a WAIT screen so the phone never renders blank
+      // (and RESUME restores it: set currentPrompt, don't just send).
+      if (!player.spectator) {
+        if (this.rm.room.charactersLocked) {
+          player.currentPrompt = { screen: SCREEN.WAIT, data: { message: "¡En marcha! Mira la tele." } };
+          toPlayer(this.rm, player.id, S2C.PROMPT, { screen: SCREEN.WAIT, data: { message: "¡En marcha! Mira la tele." } });
+        } else {
+          pushCharacterSelect(this.rm, player, { title: "Elige tu Couso para este juego", inGameLobby: true });
+        }
+      }
       // A fresh joiner emotes only if they ALREADY have a character (e.g. a resume
       // that kept it, or a pre-pick). The normal join→pick flow emotes on the PICK
       // (onCharacterPicked), so an unpicked "?" placeholder dino never kicks.

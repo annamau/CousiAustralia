@@ -203,6 +203,7 @@ export const HOST = Object.freeze({
   FLAG_CALLBACK: "flag_callback", // {text}    mark a line that landed, for harvest
   PICK_CALLBACK: "pick_callback", // {text}    inject a harvested line into a {{BLANK}}
   TO_CEREMONY: "to_ceremony", // {}            jump to the Australia send-off
+  NEW_NIGHT: "new_night", // {}                host: reset all scores AND coins + unlock characters for a fresh night
 });
 
 /** Platform-wide timing/keepalive truth (resolves review Blocker #2). The Godot

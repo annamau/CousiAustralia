@@ -1,0 +1,30 @@
+{
+  "plan": "docs/plans/ONE_COUSO_NIGHT_PLAN.md",
+  "planVersion": "v2",
+  "branch": "claude/elastic-pasteur-d6017c",
+  "worktreeStrategy": "in-place (phases serialize on GameManager.js; commit-per-phase = atomic rollback; no nested worktrees)",
+  "baseline": { "commit": "f1f4877", "tests": "131 couso + 878 game = green" },
+  "graph": {
+    "order": ["P1", "P2", "P4", "P3", "P5"],
+    "edges": [
+      "P1->P2 (both edit GameManager.js — serialize)",
+      "P2->P4 (both edit GameManager.js — serialize)",
+      "P4->P3 (both edit GameManager.js; P3 reuses P4's extracted corner-bubble helper — 4 before 3)",
+      "P3->P5 (playtest needs ceremony)"
+    ],
+    "rationale": "GameManager.js is touched by P1-P4 → fully serial chain. P4 moved before P3 so the shared corner-bubble helper exists when the ceremony reuses it."
+  },
+  "phases": {
+    "P1": { "title": "Character lock for the night", "gear": "FULL", "status": "po-accepted; consistency-check running", "model": "sonnet", "loops": 1, "gates": "loop1: build+21 lock+131+878 green (orch-reverified); F3 regression fixed (WAIT screen+currentPrompt); F1/F4/F5/F6/F7/F8 fixed; F2 left (pre-existing); scope clean (5 owned files+test); tests now call REAL _enterGameLobby + handleSelectCharacter (not decorative)", "po_review": "ACCEPTED — goal alignment confirmed, no drift, observable via NEW_NIGHT log, clean revert", "consistency": "ab2a1ffed04b2a98e" },
+    "P2": { "title": "Cumulative night scoreboard", "gear": "LITE", "status": "pending", "model": "sonnet", "loops": 0 },
+    "P4": { "title": "Corner speech bubble + voice queue", "gear": "FULL", "status": "pending", "model": "sonnet", "loops": 0 },
+    "P3": { "title": "CeremonyScene finale", "gear": "FULL", "status": "pending", "model": "sonnet", "loops": 0 },
+    "P5": { "title": "Co-playtest all 6 games (LIVE with user)", "gear": "n/a", "status": "pending", "model": "n/a", "loops": 0 }
+  },
+  "decisions": [
+    "Gear: P1/P3/P4 FULL (input surface / new contract / new scene), P2 LITE (single-module labeling).",
+    "Reordered P4 before P3 (shared corner-bubble helper).",
+    "In-place execution (not nested worktrees) — serial chain in existing worktree.",
+    "P5 handed to user (live co-playtest)."
+  ]
+}

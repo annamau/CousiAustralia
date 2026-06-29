@@ -18,6 +18,10 @@ export class Room {
     this.callbacks = []; // harvested "lines that landed" (across games)
     this._joinSeq = 0; // stable color/order index
     this._qr = null; // cached {dataUrl, url}
+    // PHASE 1: pick your Couso ONCE; it locks when the first game starts and
+    // persists ALL NIGHT across reconnects. Lives on the persistent Room (not a
+    // socket / currentPrompt) so it survives RESUME. Host "new night" clears it.
+    this.charactersLocked = false;
   }
 
   get joinUrl() {
@@ -118,8 +122,18 @@ export class Room {
     return set;
   }
 
-  /** Try to assign a character to a player; rejects if taken by someone else. */
+  /** Lock (or unlock) character picks for the night. Idempotent. Once locked,
+   *  selectCharacter rejects with reason "locked" and clearCharacters is skipped
+   *  by callers, so each player's chosen Couso persists across games + reconnects. */
+  setCharactersLocked(v) {
+    this.charactersLocked = !!v;
+  }
+
+  /** Try to assign a character to a player; rejects if locked, or if taken by
+   *  someone else. The LOCK is the first guard — once the night is locked nobody
+   *  re-picks (the pick is permanent for the whole party). */
   selectCharacter(playerId, characterId) {
+    if (this.charactersLocked) return { ok: false, reason: "locked" };
     const p = this.players.get(playerId);
     if (!p) return { ok: false, reason: "no_player" };
     if (this.takenCharacters(playerId).has(characterId)) return { ok: false, reason: "taken" };
@@ -127,9 +141,21 @@ export class Room {
     return { ok: true };
   }
 
-  /** Clear everyone's character pick (called at the start of a per-game select). */
+  /** Clear everyone's character pick (the per-game re-pick path). Callers MUST
+   *  gate this on `!charactersLocked` — once locked, picks persist all night. */
   clearCharacters() {
     for (const p of this.players.values()) p.character = null;
+  }
+
+  /** Host "new night": reset all scores + coins to 0 and UNLOCK characters so the
+   *  party can re-pick for a fresh night. Pure state reset (no auth — that lives at
+   *  the C2S.HOST transport gate). GameManager.onHost(HOST.NEW_NIGHT) delegates here. */
+  newNight() {
+    for (const p of this.players.values()) {
+      p.score = 0;
+      p.coins = 0;
+    }
+    this.charactersLocked = false;
   }
 
   /** The public ROSTER projection (no secrets). */

@@ -6,6 +6,8 @@
 //     "CAMBIAR" back button (reopens the grid), a "QUE DIGA ALGO" button that makes your
 //     character speak its one-liner aloud ON THE TV (ACTION.SAY_PHRASE), and — for the
 //     VIP — the EMPEZAR ("todos dentro") button. Fits the viewport with no scroll.
+//     PHASE 1: once the night is locked (data.locked), CAMBIAR is HIDDEN — the pick
+//     is permanent for the whole party and re-picks are rejected server-side.
 //
 // The server re-pushes this screen on every pick; the PICKED view is driven by
 // data.current. "CAMBIAR" is a LOCAL override (re-renders the grid from cached data, no
@@ -70,7 +72,7 @@ function buildGrid(root, data, net) {
 
 // ── PICKED (only your character) ──────────────────────────────────────────────
 function buildPicked(root, data, net) {
-  const { characters = [], current, isVip } = data;
+  const { characters = [], current, isVip, locked } = data;
   const me = characters.find((c) => c.id === current) || {};
   root.innerHTML = `
     ${isVip ? '<div class="vip-badge">★ Eres el Couso de honor</div>' : ""}
@@ -79,7 +81,7 @@ function buildPicked(root, data, net) {
       <div class="picked-name">${esc(me.name || "")}</div>
       <div class="picked-actions">
         <button id="phrase" class="big-btn coral">QUE DIGA ALGO</button>
-        <button id="cambiar" class="big-btn ghost">CAMBIAR</button>
+        ${locked ? "" : '<button id="cambiar" class="big-btn ghost">CAMBIAR</button>'}
       </div>
       ${isVip
         ? '<button id="empezar" class="big-btn gold">¡TODOS DENTRO! EMPEZAR</button>'

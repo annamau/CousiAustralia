@@ -15,6 +15,9 @@ export function selectPromptData(room, player, { title = "Elige tu Couso", inGam
     action: ACTION.SELECT_CHARACTER,
     current: player.character,
     isVip: player.isPablo,
+    // PHASE 1: once the night is locked, the pick is permanent — the phone hides
+    // the "CAMBIAR" (change) affordance so nobody tries to re-pick.
+    locked: room.charactersLocked,
     // the VIP can start the game once they've picked a character (game-lobby only)
     canStart: lobby && player.isPablo && !!player.character,
     waitingForVip: lobby && !player.isPablo,
@@ -64,5 +67,7 @@ export function handleSelectCharacter(rm, player, payload) {
     // someone grabbed it first — re-push so they pick another
     pushCharacterSelect(rm, player, { title: "¡Ese ya está cogido! Elige otro." });
   }
+  // PHASE 1: res.reason === "locked" — the night is locked, picks are frozen.
+  // Do NOT re-push a picker; the late/stale pick is simply ignored.
   return false;
 }
