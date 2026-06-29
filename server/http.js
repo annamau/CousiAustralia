@@ -22,6 +22,7 @@ const MIME = {
   ".mp3": "audio/mpeg",
   ".wav": "audio/wav",
   ".mp4": "video/mp4",
+  ".m4a": "audio/mp4",
   ".webm": "video/webm",
   ".mov": "video/quicktime",
   ".woff2": "font/woff2",
@@ -33,9 +34,10 @@ const MIME = {
 // Media types served with HTTP Range support (206 Partial Content). <video>/<audio>
 // elements send `Range:` and need a 206 to seek/buffer reliably; streaming a partial
 // also avoids reading the whole (large) file into memory per request.
-const RANGE_EXT = new Set([".mp4", ".webm", ".mov", ".ogg", ".mp3", ".wav"]);
+// .m4a: Safari/iOS refuse AAC without a 206 response to Range requests.
+export const RANGE_EXT = new Set([".mp4", ".webm", ".mov", ".ogg", ".mp3", ".wav", ".m4a"]);
 
-function mimeFor(p) {
+export function mimeFor(p) {
   return MIME[extname(p).toLowerCase()] || "application/octet-stream";
 }
 

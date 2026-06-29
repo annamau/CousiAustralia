@@ -5,6 +5,28 @@
 // (TV_ENGINE_SPEC §8)
 import { CUE } from "../../shared/protocol.js";
 
+// ── per-game .m4a song map (P1 Audio foundation) ─────────────────────────────
+// gid → filename in public/assets/music/. Verified against gameMeta.js `original`
+// fields + the song doc. Export so tests can assert file presence + URL encoding.
+export const MUSIC_FILES = {
+  fibbage:             "El Cousón.m4a",
+  split_the_room:      "Divide a Couso.m4a",
+  quixort:             "COUS-ORDEN.m4a",
+  survive_the_internet:"SOBREVIVE A COUSO.m4a",
+  bracketeering:       "LA COUSA MAYOR.m4a",
+  tee_ko:              "COUSO K.O..m4a",
+  lobby:               "The Couso Show (Lounge Version).m4a",
+};
+
+/** Pure URL builder — no DOM, testable under node:test.
+ *  Known gids → /assets/music/<encodeURIComponent(filename)>
+ *  Unknown names → legacy /assets/audio/music/<name>.ogg (keeps existing callers working). */
+export function musicUrl(name) {
+  const file = MUSIC_FILES[name];
+  if (file) return `/assets/music/${encodeURIComponent(file)}`;
+  return `/assets/audio/music/${name}.ogg`;
+}
+
 const LS = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : Number(v); } catch { return d; } };
 const SET = (k, v) => { try { localStorage.setItem(k, String(v)); } catch {} };
 
@@ -206,12 +228,15 @@ class Bus {
   }
 
   // ── music per game (HTMLAudio loop routed through bgmGain so volume works) ────
-  music(name) {
+  // opts: { start, end } — when both are numbers, seeks to `start` on loadedmetadata
+  // and timeupdate-seeks back to `start` when currentTime >= `end` (chorus loop-window).
+  // a.loop=true is kept as a backstop in case timeupdate fires late past the seam.
+  music(name, opts = {}) {
     if (this._musicName === name) return;
     this._musicName = name;
     this.stopMusic();
     this._ensure();
-    const url = `/assets/audio/music/${name}.ogg`;
+    const url = musicUrl(name);
     const a = new Audio(url);
     a.loop = true; a.crossOrigin = "anonymous"; a.volume = 1.0; // gain handled by bgmGain
     // route into the WebAudio graph so the música slider + ducking apply
@@ -222,11 +247,28 @@ class Bus {
         this._musicNode = node;
       } catch { /* fallback: element volume */ a.volume = this.musicVol; }
     }
-    a.play().catch(() => { /* OGG absent → silent, fine */ });
+    // loop-window: seek to start on load, then timeupdate loops within [start, end).
+    // Turn OFF element-loop here so it can't race the window and blip to 0 when `end`
+    // sits near the track's natural end — the timeupdate seek is the sole loop now.
+    const { start, end } = opts;
+    if (typeof start === "number" && typeof end === "number") {
+      a.loop = false;
+      a.addEventListener("loadedmetadata", () => { a.currentTime = start; }, { once: true });
+      this._loopListener = () => { if (a.currentTime >= end) a.currentTime = start; };
+      a.addEventListener("timeupdate", this._loopListener);
+    }
+    a.play().catch(() => { /* file absent → silent, fine */ });
     this._music = a;
   }
   stopMusic() {
-    if (this._music) { try { this._music.pause(); } catch {} this._music = null; }
+    if (this._music) {
+      if (this._loopListener) {
+        try { this._music.removeEventListener("timeupdate", this._loopListener); } catch {}
+        this._loopListener = null;
+      }
+      try { this._music.pause(); } catch {}
+      this._music = null;
+    }
     if (this._musicNode) { try { this._musicNode.disconnect(); } catch {} this._musicNode = null; }
     this._stopProcMusic();
     this._musicName = null;
