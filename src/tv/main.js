@@ -22,10 +22,13 @@ import { ScoreboardScene } from "./scenes/ScoreboardScene.js";
 import { PortalScene } from "./scenes/PortalScene.js";
 import { CeremonyScene } from "./scenes/CeremonyScene.js";
 import { IntroScene } from "./scenes/IntroScene.js";
+import { BrokenRoomScene } from "./scenes/BrokenRoomScene.js";
 
 // TV-local opening-trailer scene key (NOT a server phase — distinct from PHASE.INTRO,
 // which is the per-game title sting). Shown once at TV boot, before the lobby.
 const GAME_INTRO_KEY = "game_intro";
+// P5: the mysterious broken-room start screen shown BEFORE the trailer.
+const BROKEN_ROOM_KEY = "broken_room";
 import { FibbageMockScene } from "./scenes/FibbageMockScene.js";
 import { PauseMenu } from "./core/PauseMenu.js";
 import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
@@ -82,13 +85,15 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
     sm.update(dt);
   });
 
-  // Opening: play the trailer intro once (with audio + "Created by …" + SPACE-to-skip),
-  // then hand off to the lobby. A server PHASE/TV message arriving during the intro is
-  // cached by lastTV and replayed once the lobby settles, so nothing is lost.
+  // Boot chain: BrokenRoom (mystery door) → trailer → join-lobby.
+  // A server PHASE/TV message arriving during either opening scene is cached by
+  // lastTV and replayed once the lobby settles, so nothing is lost.
   let _introDone = false;
   const goLobby = () => { if (_introDone) return; _introDone = true; sm.goTo(SCENE.LOBBY, {}); };
+  const goIntro = () => sm.goTo(GAME_INTRO_KEY, {});   // START button → the trailer
+  sm.register(BROKEN_ROOM_KEY, (c) => new BrokenRoomScene(c, goIntro));
   sm.register(GAME_INTRO_KEY, (c) => new IntroScene(c, goLobby));
-  await sm.goTo(GAME_INTRO_KEY, {});
+  await sm.goTo(BROKEN_ROOM_KEY, {});   // ← the FIRST scene now (was GAME_INTRO_KEY)
 
   function keyFor(phase, game) {
     return (phase === PHASE.GAME || phase === PHASE.INTRO) && game ? game : phase;
@@ -120,10 +125,10 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
     },
     onRoster: (d) => sm.current?.setRoster?.(d.players),
     onPhase: (d) => {
-      // While the opening trailer is on screen, don't let a server phase (the lobby
-      // refresh) swap the scene out from under it. The payload is still cached by
-      // lastTV/onTV below and replays once the lobby settles after the intro.
-      if (sm.current?.key === GAME_INTRO_KEY) return;
+      // While the opening scenes (broken-room or trailer) are on screen, don't let a
+      // server phase (the lobby refresh) swap the scene out from under them. The
+      // payload is cached by lastTV/onTV below and replays once the lobby settles.
+      if (sm.current?.key === GAME_INTRO_KEY || sm.current?.key === BROKEN_ROOM_KEY) return;
       const key = keyFor(d.phase, d.game);
       if (key !== sm.current?.key) {
         // The per-game gameplay scenes play their OWN themed box-morph reveal in
