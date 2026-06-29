@@ -257,3 +257,36 @@ celebratory, gold confetti/embers welcome. Reuse the persona's accent color as t
 
 > Tip: keep these SHORTER and looser than the reveals — they may loop in-game while the host reads
 > the final standings. A clean 4–5s loop of the victory pose is more useful than a busy one-shot.
+
+---
+
+# ★ GAME-SELECT PREVIEW LOOPS — per game (looping clip on the board's game card)
+
+10-second seamless LOOPS that play on each game's card in the GAME SELECT board. They sell
+the game's vibe in a glance, with a Couso acting it out. **Drop at
+`public/assets/video/preview_{game}.mp4`** (the `{game}` ids below). Muted in-game (the board
+has its own music). LOOP-FRIENDLY: start and end on the same framing/pose so it cycles cleanly.
+
+**Spec:** ~10s, 16:9, seamless loop, the polished cartoon/3D Smash-style render, a curly-dark-
+hair blue-eyed Couso featured, each graded in that game's accent palette, NO on-screen text
+(the card already shows the game name), NO spoken dialogue (visual + ambient SFX feel only).
+
+**Reusable preview style block (paste at end of each):**
+> Style: looping game-preview clip, polished cartoon/3D render, vibrant and playful, the game's
+> accent color grade, smooth camera, seamless loop (first and last frame match), 16:9, ~10
+> seconds. A curly-haired blue-eyed cartoon "Couso" character featured. Affectionate comedic
+> party-game energy. No on-screen text, no spoken dialogue — ambient SFX + mood only.
+
+| game id → file | Game (mechanic) | Loop concept (with a Couso) |
+|---|---|---|
+| `preview_fibbage.mp4` | **EL COUSÓN** (invent a lie, hide it among the false) | Warm smoky pub-quiz table: a sly Couso (El Cazador, sunglasses) leans into a candlelit table and slides a fake "fact card" across, smirking, as question-mark cards flip and shuffle around him. Gold/brown grade. Loop on the smirk. |
+| `preview_split.mp4` | **DIVIDE A COUSO** (impossible dilemma, vote SÍ/NO, split the room) | A Couso (Comunista) stands on a giant glowing scale/seesaw that tips SÍ vs NO; the room behind him splits into two color-coded crowds (teal vs gold) pulling each way while he shrugs, caught in the middle. Navy/teal grade. Loop on the balanced tip. |
+| `preview_quixort.mp4` | **COUS-ORDEN** (drag-sort ranked lists least→most) | Vaporwave sorting terminal: a Couso (Bebé, hyperactive) frantically drags glowing ranked blocks up and down a neon ladder, they snap into order with satisfying clicks, scanlines flicker. Lime/rust CRT grade. Loop on the blocks settling. |
+| `preview_survive.mp4` | **SOBREVIVE A COUSO** (twist answers into fake websites) | Y2K web desktop: a Couso (Mouso, moody) sits at a chunky old computer as cursed pop-up windows and fake-website cards bloom around him, one twisting his words into a meme; he facepalms. Cream/blue Web-1.0 grade. Loop on the popup bloom. |
+| `preview_bracketeering.mp4` | **LA COUSA MAYOR** (bracket + coin betting) | Neon arena: a Couso (Acne Warrior, armored) stands in a boxing-style spotlight as a glowing tournament bracket lights up rung by rung behind him and gold coins rain/stack; he flexes triumphantly. Deep-green/orange arena grade. Loop on the coin shower. |
+| `preview_tee_ko.mp4` | **COUSO K.O.** (draw shirts, gauntlet vote, the finale) | Punk screenprint studio: a Couso (Chainsaw, wild grin) slaps a freshly-printed absurd T-shirt onto a press, ink splats in red/cyan halftone, finished shirts fling out on a line; he holds one up like a trophy. Cream/red-cyan riso grade. Loop on the shirt slap. |
+
+> Tips: keep each a TRUE 10s seamless loop (match first/last frame) since it cycles forever on
+> the board. Match each clip's accent color to the game's palette (already in the table) so the
+> board reads as one cohesive set. If a loop seam is visible, hold a 0.5s static beat at the
+> start/end and crossfade in your editor.
