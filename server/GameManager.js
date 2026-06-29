@@ -481,6 +481,11 @@ export class GameManager {
     this._pendingGame = null;
     // Pure state reset lives on the Room (scores+coins → 0, charactersLocked → false).
     this.rm.room.newNight();
+    // Phase 3: drop the cached night-winner so a fresh night recomputes from scratch
+    // (a new coin flip among the new top scorers, not last night's frozen result).
+    // Room.js is not ours to touch, so we clear the cache field here at the GameManager
+    // seam — newNight() is the single place a night ends.
+    this.rm.room._nightWinnerId = null;
     console.log("[GameManager] NEW_NIGHT — scores reset, characters unlocked; back to board.");
     broadcastRoster(this.rm); // scoreboard/roster surfaces refresh to all-zero, no winner
     // Land on the board; the next picked game re-opens character select (now unlocked).
@@ -489,14 +494,76 @@ export class GameManager {
     this._parkAll("¡Nueva noche! Marcadores a cero. El anfitrión elige juego.");
   }
 
-  /** Host: jump to ceremony (terminal). */
+  /** Build the ceremony payload: a ranked, tie-broken standings + the night's winner.
+   *
+   *  PURE-ish helper (no socket writes) so the payload shape is unit-testable in
+   *  isolation (test/ceremony.test.mjs calls this directly). It DOES have one side
+   *  effect by design: the FIRST time it runs it caches the chosen winner on the room
+   *  (`room._nightWinnerId`) so re-entry (a second TO_CEREMONY) is STABLE — a sudden-
+   *  death coin-flip among tied leaders must not re-roll a different winner on replay.
+   *
+   *  Reads p.score / p.name / p.character / p.isPablo / p.color / p.id off the
+   *  persistent Player records via room.allPlayers() — we CANNOT use ctx.scoreboard()
+   *  here because toCeremony() runs AFTER _teardownModule() (no live _ctx), and that
+   *  projection omits `character` anyway (which the scene needs for the winner video +
+   *  sprite + one-liner).
+   *
+   *  @returns {{ standings: Array<{id,name,character,score,isPablo,color,tie}>, winnerId: string|null }}
+   */
+  buildCeremonyPayload() {
+    const room = this.rm.room;
+    // include everyone who has a slot this night (incl. in-grace disconnects — they
+    // still earned their score). Sort score desc; stable tie order by joinIndex so the
+    // standings list itself is deterministic (the WINNER among ties is the coin flip).
+    const players = [...room.allPlayers()].sort(
+      (a, b) => (b.score || 0) - (a.score || 0) || (a.joinIndex || 0) - (b.joinIndex || 0),
+    );
+
+    // top score + everyone sharing it = the tie group (the coin-flip pool).
+    const topScore = players.length ? (players[0].score || 0) : null;
+    const leaders = players.filter((p) => (p.score || 0) === topScore);
+    const isGenuineTie = leaders.length > 1;
+
+    const standings = players.map((p) => ({
+      id: p.id,
+      name: p.name,
+      character: p.character || null,
+      score: p.score || 0,
+      isPablo: !!p.isPablo,
+      color: p.displayColor || p.color || "#888888",
+      // flag a row that genuinely shares the top score with at least one other player.
+      tie: isGenuineTie && (p.score || 0) === topScore,
+    }));
+
+    // WINNER — computed ONCE then cached on the room so a second TO_CEREMONY (re-entry,
+    // onSettled replay, or the host bouncing back to the scene) reuses the SAME winner.
+    // Sudden-death tie = a server-side coin flip among the tied leaders (Math.random is
+    // fine on the server; the result is frozen by the cache so the TV never sees it change).
+    let winnerId = room._nightWinnerId || null;
+    const stillValid = winnerId && players.some((p) => p.id === winnerId);
+    if (!stillValid) {
+      if (!leaders.length) {
+        winnerId = null; // 0 players → no winner; the scene handles null gracefully
+      } else if (leaders.length === 1) {
+        winnerId = leaders[0].id; // clear leader
+      } else {
+        winnerId = leaders[Math.floor(Math.random() * leaders.length)].id; // coin flip
+      }
+      room._nightWinnerId = winnerId; // freeze it for stable re-entry
+    }
+
+    return { standings, winnerId };
+  }
+
+  /** Host: jump to ceremony (terminal). Crowns the best Couso of the night. */
   toCeremony() {
     if (this._introTimer) { clearTimeout(this._introTimer); this._introTimer = null; }
     if (this._tutorialTimer) { clearTimeout(this._tutorialTimer); this._tutorialTimer = null; }
     if (this._portalTimer) { clearTimeout(this._portalTimer); this._portalTimer = null; }
     this._teardownModule();
+    const { standings, winnerId } = this.buildCeremonyPayload();
     this._setPhase(PHASE.CEREMONY);
-    toTV(this.rm, SCENE.CEREMONY, {});
+    toTV(this.rm, SCENE.CEREMONY, { standings, winnerId });
     this._parkAll("¡Ceremonia de despedida!");
   }
 

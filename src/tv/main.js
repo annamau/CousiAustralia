@@ -19,6 +19,7 @@ import { BracketScene } from "./scenes/BracketScene.js";
 import { TeeKoScene } from "./scenes/TeeKoScene.js";
 import { ScoreboardScene } from "./scenes/ScoreboardScene.js";
 import { PortalScene } from "./scenes/PortalScene.js";
+import { CeremonyScene } from "./scenes/CeremonyScene.js";
 import { FibbageMockScene } from "./scenes/FibbageMockScene.js";
 import { PauseMenu } from "./core/PauseMenu.js";
 import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
@@ -59,6 +60,10 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
   sm.register(SCENE.TEEKO, (c) => new TeeKoScene(c));
   sm.register(SCENE.SCOREBOARD, (c) => new ScoreboardScene(c));
   sm.register(SCENE.PORTAL, (c) => new PortalScene(c));
+  // Phase 3 finale. NOT added to GAME_SCENES (main.js:~110) → it gets the generic black
+  // wipe-in transition, and its payload arrives via the onSettled→onTV replay path
+  // (which CeremonyScene reads in BOTH enter() and onTV()).
+  sm.register(SCENE.CEREMONY, (c) => new CeremonyScene(c));
 
   // single per-frame heartbeat: our tween engine + shake + particles + scene idle.
   // (We use our own Tweens, not GSAP — GSAP's ticker is frozen in this bundle.)
