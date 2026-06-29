@@ -71,7 +71,10 @@ export class CeremonyScene extends Scene {
   // BOTH paths read the payload. enter() covers the immediate handoff; onTV() covers the
   // onSettled replay after the black wipe-in (GAME_SCENES excludes us, so we DO get it).
   async enter(data) {
-    AudioManager.music("portal"); // warm bed; voice() ducks it under the one-liner
+    // P4: the credits/ceremony bed is the "Couso Show" lobby song (the warm lo-fi theme),
+    // per the D1 music decision — not the old procedural "portal" bed. voice() ducks it
+    // under the winner's one-liner; the winner video has its own audio over the top.
+    AudioManager.music("lobby");
     this._render(data);
   }
 

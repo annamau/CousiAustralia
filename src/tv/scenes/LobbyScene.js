@@ -10,7 +10,7 @@ import { stickerCard, heading, fitHeading, label } from "../core/ui.js";
 import { Tweens } from "../core/tween.js";
 import { AudioManager } from "../audio/AudioManager.js";
 import { GameBox } from "../core/GameBox.js";
-import { GAME_META, BOARD_ORDER } from "../../shared/gameMeta.js";
+import { GAME_META, BOARD_ORDER, CHORUS_WINDOWS } from "../../shared/gameMeta.js";
 import { HOST } from "../../shared/protocol.js";
 import { makeJugarButton } from "../core/JugarButton.js";
 
@@ -114,7 +114,9 @@ export class LobbyScene extends Scene {
   _loadGame(gid) {
     this._selected = gid;
     const meta = GAME_META[gid], gt = THEMES[gid] || T;
-    AudioManager.music(gid); // preview this game's music
+    // P4: loop just this game's CHORUS while it's highlighted on the board (the hook),
+    // not the whole ~2.5-min song. The window is a {start,end} pair from gameMeta.
+    AudioManager.music(gid, CHORUS_WINDOWS[gid]);
     this.panel.removeChildren().forEach((c) => c.destroy());
 
     // The card is WIDE — it spans from the left margin to a margin short of the carousel
