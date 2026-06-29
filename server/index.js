@@ -165,7 +165,7 @@ startWS(server, rm, hooks);
 server.listen(PORT, () => {
   const line = "─".repeat(46);
   console.log(`\n${line}`);
-  console.log("  🎉  DESPEDIDA DE PABLO — servidor en marcha");
+  console.log("  🎉  The F.A.B.I.O of one Pablo — servidor en marcha");
   console.log(line);
   console.log(`  📺  TV (anfitrión):  http://${IP}:${PORT}/tv`);
   console.log(`  📱  Móviles:         http://${IP}:${PORT}`);

@@ -44,6 +44,14 @@ html, body {
   text-shadow: 4px 4px 0 var(--coral);
 }
 .brand span { color: var(--cream); -webkit-text-stroke: 0; }
+/* "The F.A.B.I.O of one Pablo: The Game" — longer wordmark, smaller + tighter than the
+   default brand, with the acronym popping and a small subtitle line. */
+.brand-fabio { font-size: clamp(28px, 9vw, 56px); line-height: 1.0; margin: 5vh 0 0; }
+.brand-fabio span { color: var(--cream); }
+.brand-fabio .brand-sub {
+  display: inline-block; color: var(--coral); -webkit-text-stroke: 0;
+  font-size: 0.62em; text-shadow: 3px 3px 0 var(--ink); margin-top: 2px;
+}
 .tag { text-align: center; color: var(--cream2); font-size: 17px; font-weight: 800; margin: 2px 0 6px; }
 
 /* fields */

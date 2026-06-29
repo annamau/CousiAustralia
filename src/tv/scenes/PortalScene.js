@@ -22,7 +22,7 @@ export class PortalScene extends Scene {
     }
     this.root.addChild(g);
 
-    this.wm = heading("DESPEDIDA DE PABLO", { font: "Lilita One", size: 100, fill: T.a, shadow: T.b, shadowOffset: 6 });
+    this.wm = heading("The F.A.B.I.O of one Pablo", { font: "Lilita One", size: 76, fill: T.a, shadow: T.b, shadowOffset: 6 });
     this.wm.pivot.set(this.wm.width / 2, this.wm.height / 2);
     this.wm.x = DESIGN.w / 2; this.wm.y = DESIGN.h / 2;
     this.root.addChild(this.wm);

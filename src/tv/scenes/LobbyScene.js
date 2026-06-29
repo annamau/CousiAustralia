@@ -82,12 +82,12 @@ export class LobbyScene extends Scene {
   }
 
   _titleBar() {
-    // one-line wide wordmark: "DESPEDIDA DE PABLO". fitHeading auto-shrinks it to span
-    // the left region without overlapping the box column on the right; bar matches width.
+    // one-line wide wordmark. fitHeading auto-shrinks it to span the left region
+    // without overlapping the box column on the right; bar matches width.
     const MAXW = (BOX_X - BOX / 2 - 30) - LEFT_X - 24; // stop before the carousel mask
-    this.title = fitHeading("DESPEDIDA DE PABLO",
+    this.title = fitHeading("The F.A.B.I.O of one Pablo: The Game",
       { font: "Lilita One", size: 132, fill: T.a, shadow: T.b, shadowOffset: 6, letterSpacing: 2 },
-      MAXW, 64);
+      MAXW, 40);
     this.title.x = LEFT_X; this.title.y = TITLE_Y; this.root.addChild(this.title);
     // accent underline sized to the fitted GLYPH width (the _main text, not the
     // shadow-padded container) so it tracks the visible letters tightly.

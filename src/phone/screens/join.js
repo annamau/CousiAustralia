@@ -8,7 +8,7 @@ export function renderJoin(app, data, net) {
 
   app.innerHTML = `
     <div class="screen join">
-      <h1 class="brand">DESPEDIDA<br><span>DE PABLO</span></h1>
+      <h1 class="brand brand-fabio">The <span>F.A.B.I.O</span><br>of one Pablo<br><span class="brand-sub">The Game</span></h1>
       <p class="tag">Entra desde el móvil para despedir a Couso como se merece</p>
       <label class="fld">
         <span>Tu nombre</span>
