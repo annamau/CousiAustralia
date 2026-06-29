@@ -24,6 +24,9 @@ export function buildSnapshot(rm, player) {
     roster: room.roster(),
     // the player's current per-player prompt (so RESUME lands on the exact screen)
     prompt: player ? player.currentPrompt : null,
+    // P3: the board highlight index so a reconnecting VIP's phone knows which game
+    // is highlighted (the remote prompt also carries it, but include here for clarity)
+    boardIndex: room.boardIndex,
   };
 }
 

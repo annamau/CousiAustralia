@@ -270,7 +270,10 @@ export class LobbyScene extends Scene {
       box.pivot.set(BOX / 2, BOX / 2); // center the box on its position
       box._slot = i;
       box.eventMode = "static"; box.cursor = "pointer";
-      box.on("pointertap", () => this._loadGame(gid));
+      // P3 BUG 1 FIX: tapping a box is an explicit pick (same as JUGAR). Send
+      // HOST.PICK_GAME so the server owns the selection; do NOT call _loadGame
+      // locally (would desync room.boardIndex from the TV visible state).
+      box.on("pointertap", () => this.ctx.send?.(HOST.PICK_GAME, { game: gid }));
       this.reel.addChild(box);
       this._boxes.push({ gid, box });
     });
@@ -311,10 +314,12 @@ export class LobbyScene extends Scene {
   }
 
   _roll(dir) {
-    // infinite both ways: modular index so up past first → last, down past last → first
-    const cur = BOARD_ORDER.indexOf(this._selected);
-    const next = ((cur + dir) % N + N) % N;
-    this._loadGame(BOARD_ORDER[next]);
+    // P3 BUG 1 FIX: the server owns the highlight index. Send a nav intent;
+    // the server's selectedIndex push (via onTV) drives the carousel.
+    // Do NOT move _selected locally — that would desync room.boardIndex from
+    // the TV, making BOARD_PICK fire the wrong game.
+    // dir<0 = _arrow("up",-1,...) = scroll up; dir>0 = scroll down.
+    this.ctx.send?.(HOST.BOARD_NAV, { dir: dir < 0 ? "up" : "down" });
   }
 
   // Endless-wheel layout: each box sits at its SHORTEST signed distance from the
@@ -429,6 +434,21 @@ export class LobbyScene extends Scene {
     if (this._playersTxt) this._playersTxt.text = "Jugadores: " + this._roster.filter((p) => p.connected !== false).length;
   }
   setCode() {} setQR() {}
+
+  /** Receive the GAME_SELECT TV payload from the server (via main.js applyTV → sm.onTV).
+   *  P3: consume selectedIndex to drive the board highlight from the server's boardIndex. */
+  onTV(data) {
+    if (data && typeof data.selectedIndex === "number") {
+      const idx = data.selectedIndex;
+      if (idx >= 0 && idx < N && BOARD_ORDER[idx] !== this._selected) {
+        this._loadGame(BOARD_ORDER[idx]);
+      }
+    }
+    if (data && data.players) this.setRoster(data.players);
+    // P3 BUG 2 FIX: do NOT call setRoster(standings) — standings fields differ
+    // (no `connected` field) and would overwrite the roster + miscount players.
+    // The board does not render a ranking panel; JoinLobbyScene handles that.
+  }
 
   update(dt) {
     this._t += dt;

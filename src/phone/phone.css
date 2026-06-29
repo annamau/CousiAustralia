@@ -399,6 +399,34 @@ html, body {
 .slogan-cell:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--ink); }
 .slogan-cell.sel { border-color: var(--sage); box-shadow: 0 5px 0 var(--sage); outline: 3px solid var(--sage); }
 
+/* ── P3: VIP board-remote (GAME_SELECT_REMOTE) ────────────────────────────────
+   Scroll-free; reuses .screen, .vip-badge, .big-btn, .wait-vip. */
+.remote-vip {
+  justify-content: center;
+  align-items: center;
+  gap: 18px;
+}
+.remote-now {
+  font-family: var(--display); font-weight: 400; font-size: clamp(20px, 6vw, 28px);
+  text-align: center; color: var(--cream);
+  background: var(--surface); border: 4px solid var(--ink); border-radius: 16px;
+  padding: 16px 20px; width: 100%; max-width: 420px;
+  box-shadow: 4px 4px 0 rgba(28,26,38,.4);
+}
+/* d-pad: stacked UP + DOWN, each ≥96px tall, ≥24px gap */
+.dpad {
+  display: flex; flex-direction: column; gap: 24px;
+  width: 100%; max-width: 360px;
+}
+.dpad-btn {
+  height: 96px; font-size: 32px; letter-spacing: 1px;
+  display: flex; align-items: center; justify-content: center;
+}
+.remote-start {
+  width: 100%; max-width: 360px;
+  font-size: 30px; height: 72px;
+}
+
 /* reconnect banner + toast */
 .reconnect {
   position: fixed; top: 0; left: 0; right: 0; z-index: 50;

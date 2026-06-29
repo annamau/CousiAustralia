@@ -12,12 +12,14 @@ import { renderBet } from "./screens/bet.js";
 import { renderDraw } from "./screens/draw.js";
 import { renderBuild } from "./screens/build.js";
 import { renderSlogan } from "./screens/slogan.js";
+import { renderRemote } from "./screens/remote.js";
 
 const SCREENS = {
   join: renderJoin,
   lobby: renderLobby,
   waiting: renderWaiting,
   wait: renderWaiting, // server SCREEN.WAIT → the waiting screen
+  game_select_remote: renderRemote, // P3: VIP TV-remote for the board
   character_select: renderCharacterSelect,
   text_entry: renderTextEntry,
   vote: renderVote,

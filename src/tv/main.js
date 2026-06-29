@@ -167,6 +167,14 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
     if (e.key === "Escape") { pause.toggle({ onBoard: isBoard(), inGame: inGame() }); return; }
     if (pause.visible) return; // menu open swallows hotkeys
     if (e.key === "s" || e.key === "S") ctx.send(HOST.START_GAME, {});
+    // P3 keyboard backup: ArrowUp/Down move the board highlight via HOST.BOARD_NAV;
+    // Enter picks the highlighted game via HOST.BOARD_PICK.
+    // These converge on room.boardIndex (same as the VIP phone path) so the TV and
+    // phone stay in sync. The host socket is trusted — no isPablo check needed here.
+    else if (e.key === "ArrowUp") ctx.send(HOST.BOARD_NAV, { dir: "up" });
+    else if (e.key === "ArrowDown") ctx.send(HOST.BOARD_NAV, { dir: "down" });
+    else if (e.key === "Enter") ctx.send(HOST.BOARD_PICK, {});
+    // 1-6 = direct PICK_GAME by index (TV-keyboard backup, same as before)
     else if (e.key === "1") ctx.send(HOST.PICK_GAME, { game: GAME.FIBBAGE });
     else if (e.key === "2") ctx.send(HOST.PICK_GAME, { game: GAME.SPLIT });
     else if (e.key === "3") ctx.send(HOST.PICK_GAME, { game: GAME.QUIXORT });

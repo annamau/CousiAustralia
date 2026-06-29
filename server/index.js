@@ -145,6 +145,24 @@ const hooks = {
       }
       return;
     }
+    // P3: VIP phone drives the board highlight via BOARD_NAV / BOARD_PICK intents.
+    // The isPablo + GAME_SELECT phase gate is the load-bearing authz line — a non-VIP
+    // BOARD_NAV must change ZERO state. The 120ms throttle stops a held arrow flooding.
+    if (action === ACTION.BOARD_NAV) {
+      if (player.isPablo && rm.room.phase === PHASE.GAME_SELECT &&
+          (payload?.dir === "up" || payload?.dir === "down")) {
+        const now = Date.now();
+        if (!player._lastNavAt || now - player._lastNavAt > 120) {
+          player._lastNavAt = now;
+          gm.boardNav(payload.dir);
+        }
+      }
+      return;
+    }
+    if (action === ACTION.BOARD_PICK) {
+      if (player.isPablo && rm.room.phase === PHASE.GAME_SELECT) gm.boardPick();
+      return;
+    }
     // VIP presses EMPEZAR from the main lobby → open the game board (start())
     // VIP presses EMPEZAR from a per-game lobby → start round 1 (empezar())
     if (action === HOST.EMPEZAR) {

@@ -12,6 +12,7 @@ import { pushCharacterSelect } from "./characterFlow.js";
 import { tutorialSteps } from "./tutorials.js";
 import { DINO_ANIM } from "../src/shared/characters.js";
 import { S2C } from "../src/shared/protocol.js";
+import { BOARD_ORDER, GAME_META } from "../src/shared/gameMeta.js";
 
 // How long to hold INTRO before stepping into the tutorial (shortened title sting)
 const INTRO_HOLD_SEC = TIMING.INTRO_SEC; // 2s
@@ -144,6 +145,73 @@ export class GameManager {
     if (this._emoteWatchdog) { clearTimeout(this._emoteWatchdog); this._emoteWatchdog = null; }
   }
 
+  // ── BOARD REMOTE (P3) ─────────────────────────────────────────────────────
+
+  /** Build standings sorted score desc, joinIndex asc (same as pushLobby in index.js). */
+  _buildStandings() {
+    return [...this.rm.room.allPlayers()]
+      .sort((a, b) => (b.score || 0) - (a.score || 0) || (a.joinIndex || 0) - (b.joinIndex || 0))
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        score: p.score || 0,
+        color: p.displayColor || p.color || "#888888",
+        isPablo: !!p.isPablo,
+      }));
+  }
+
+  /** Push the board TV payload (selectedIndex + standings) and the right phone
+   *  screen to every connected player (VIP gets the remote, others get wait).
+   *  Sets currentPrompt on each so buildSnapshot carries it for RESUME. */
+  _pushBoardRemote() {
+    const room = this.rm.room;
+    const index = room.boardIndex;
+    const gameId = BOARD_ORDER[index];
+    const gameName = GAME_META[gameId]?.name || gameId;
+    const standings = this._buildStandings();
+
+    // TV payload
+    toTV(this.rm, SCENE.GAME_SELECT, {
+      games: BOARD_ORDER,
+      selectedIndex: index,
+      standings,
+    });
+
+    // Phone prompts — P3 BUG 3 FIX: iterate allPlayers() (not connectedPlayers())
+    // so a VIP who is momentarily disconnected still gets currentPrompt written.
+    // On reconnect, buildSnapshot reads currentPrompt and restores the remote.
+    // toPlayer pushes only to connected players (no socket otherwise).
+    for (const p of room.allPlayers()) {
+      if (p.isPablo) {
+        const data = {
+          isVip: true,
+          games: BOARD_ORDER.map((id) => ({ id, name: GAME_META[id]?.name || id })),
+          index,
+          current: { id: gameId, name: gameName },
+        };
+        p.currentPrompt = { screen: SCREEN.GAME_SELECT_REMOTE, data };
+        if (p.connected) toPlayer(this.rm, p.id, S2C.PROMPT, { screen: SCREEN.GAME_SELECT_REMOTE, data });
+      } else {
+        const data = { message: "El VIP está eligiendo el juego… mira la tele", isVip: false };
+        p.currentPrompt = { screen: SCREEN.WAIT, data };
+        if (p.connected) toPlayer(this.rm, p.id, S2C.PROMPT, { screen: SCREEN.WAIT, data });
+      }
+    }
+  }
+
+  /** VIP phone sends BOARD_NAV {dir:"up"|"down"}: move the board highlight. */
+  boardNav(dir) {
+    const room = this.rm.room;
+    const N = BOARD_ORDER.length;
+    room.boardIndex = ((room.boardIndex + (dir === "up" ? -1 : 1)) % N + N) % N;
+    this._pushBoardRemote();
+  }
+
+  /** VIP phone sends BOARD_PICK: pick the highlighted game (→ pickGame). */
+  boardPick() {
+    this.pickGame(BOARD_ORDER[this.rm.room.boardIndex]);
+  }
+
   // ── TICK LOOP ─────────────────────────────────────────────────────────────
 
   _startTick() {
@@ -203,8 +271,8 @@ export class GameManager {
     // From this point every player's chosen Couso is permanent for the whole night.
     this.rm.room.setCharactersLocked(true);
     this._setPhase(PHASE.GAME_SELECT);
-    toTV(this.rm, SCENE.GAME_SELECT, { games: Object.values(GAME) });
-    this._parkAll("¡Empieza el juego! Espera al anfitrión.");
+    // P3: push the board TV payload (with selectedIndex) + phone remote to VIP
+    this._pushBoardRemote();
     this._startTick();
   }
 
@@ -465,8 +533,8 @@ export class GameManager {
     if (this._portalTimer) { clearTimeout(this._portalTimer); this._portalTimer = null; }
     this._teardownModule();
     this._setPhase(PHASE.GAME_SELECT);
-    toTV(this.rm, SCENE.GAME_SELECT, { games: Object.values(GAME) });
-    this._parkAll("Espera al anfitrión para elegir el siguiente juego.");
+    // P3: push board TV payload (selectedIndex) + phone remote to VIP
+    this._pushBoardRemote();
   }
 
   /** Volver al tablero — abort from a game / game-lobby / intro / scoreboard → board. */
@@ -485,8 +553,8 @@ export class GameManager {
     this._clearVoiceQueue();
     this._pendingGame = null;
     this._setPhase(PHASE.GAME_SELECT);
-    toTV(this.rm, SCENE.GAME_SELECT, { games: Object.values(GAME) });
-    this._parkAll("Vuelta al tablero. El anfitrión elige otro juego.");
+    // P3: push board TV payload (selectedIndex) + phone remote to VIP
+    this._pushBoardRemote();
   }
 
   /** Host: "nueva noche" — wipe all scores, UNLOCK characters (so the party
@@ -605,6 +673,16 @@ export class GameManager {
         break;
       case HOST.PICK_GAME:
         this.pickGame(payload.game, sockEntry);
+        break;
+      case HOST.BOARD_NAV:
+        // TV keyboard backup: ArrowUp/Down → move board highlight (no isPablo check — host socket is trusted)
+        if (this.rm.room.phase === PHASE.GAME_SELECT && (payload?.dir === "up" || payload?.dir === "down")) {
+          this.boardNav(payload.dir);
+        }
+        break;
+      case HOST.BOARD_PICK:
+        // TV keyboard backup: Enter → pick highlighted game
+        if (this.rm.room.phase === PHASE.GAME_SELECT) this.boardPick();
         break;
       case HOST.EMPEZAR:
         // TV-initiated start: route the min-players error to the VIP's PHONE.

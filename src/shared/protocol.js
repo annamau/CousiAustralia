@@ -116,6 +116,8 @@ export const ACTION = Object.freeze({
   // platform-shared
   SELECT_CHARACTER: "select_character", // {characterId}  pick your Couso persona (join + per-game)
   SAY_PHRASE: "say_phrase", // {}                  play MY character's one-liner aloud on the TV
+  BOARD_NAV: "board_nav", // {dir:"up"|"down"} VIP moves the board highlight
+  BOARD_PICK: "board_pick", // {}              VIP picks the highlighted game
   SUBMIT_TEXT: "submit_text", // {text}            generic free-text answer/lie/slogan
   VOTE: "vote", // {choice}          generic single-choice vote (id or "SI"/"NO")
   READY: "ready", // {}              "I've read it / continue"
@@ -134,6 +136,7 @@ export const SCREEN = Object.freeze({
   // platform-shared
   CHARACTER_SELECT: "character_select", // {characters:[{id,name,sprite,color,sheet,tint,taken}], current, action, title}
   WAIT: "wait", // {message}         "esperando al resto…"
+  GAME_SELECT_REMOTE: "game_select_remote", // VIP's TV-remote for the board
   TEXT_ENTRY: "text_entry", // {prompt, placeholder, maxLen, seconds}
   VOTE: "vote", // {prompt, options:[{id,label}], seconds}
   VOTE_BINARY: "vote_binary", // {prompt, seconds}   SÍ / NO buttons
@@ -191,6 +194,8 @@ export const CUE = Object.freeze({
 export const HOST = Object.freeze({
   START_GAME: "start_game", // {}              lobby → first game-select
   PICK_GAME: "pick_game", // {game}            board → that game's GAME_LOBBY
+  BOARD_NAV: "board_nav", // {dir:"up"|"down"} TV keyboard backup: move board highlight
+  BOARD_PICK: "board_pick", // {}              TV keyboard backup: pick the highlighted game
   EMPEZAR: "empezar", // {}                     VIP (or host) starts round 1 from GAME_LOBBY
   ADD_BOT: "add_bot", // {}                     add a CPU bot (solo/duo playtesting)
   EMOTE_DONE: "emote_done", // {seq}            TV → server: the game-lobby emote `seq` finished; release next

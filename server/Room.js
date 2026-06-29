@@ -22,6 +22,9 @@ export class Room {
     // persists ALL NIGHT across reconnects. Lives on the persistent Room (not a
     // socket / currentPrompt) so it survives RESUME. Host "new night" clears it.
     this.charactersLocked = false;
+    // PHASE 3: the server owns the GAME_SELECT highlight index (boardIndex).
+    // The phone VIP sends BOARD_NAV {dir}; the TV observes selectedIndex.
+    this.boardIndex = 0;
   }
 
   get joinUrl() {
@@ -156,6 +159,7 @@ export class Room {
       p.coins = 0;
     }
     this.charactersLocked = false;
+    this.boardIndex = 0; // reset board highlight for the fresh night
   }
 
   /** The public ROSTER projection (no secrets). */
