@@ -1,9 +1,10 @@
 # Game Theme Songs — "The F.A.B.I.O of one Pablo: The Game"
 
-6 full original songs, one per game, Jackbox-style — about **Couso** (Pablo Couso, leaving
-for Australia) and the game's idea. Each a **different genre/instrumental vibe** matched to the
-game's mechanic + Couso's personality/life. **Plays in the END-OF-GAME credits/scoreboard** while
-the scores count up.
+7 full original songs: **1 LOBBY/menu theme** (background bed while players join — §0 below)
++ **6 per-game songs** (one each, Jackbox-style, played in the END-OF-GAME credits/scoreboard
+while the scores count up). All about **Couso** (Pablo Couso, leaving for Australia) and the
+game's idea — each a **different genre/instrumental vibe** matched to its mechanic + Couso's
+personality/life.
 
 **How to use:** each block below is a single self-contained **FlowMusic** prompt — paste the whole
 thing (style tags + lyrics). Lyrics are **18+ Spanish roast** (Castilian, Gijón/Galician flavor)
@@ -20,6 +21,65 @@ the crew: Rancaño, Braña, Moris, su hermana Marta, Amandi, Pruden, Sanpedro ·
 > NOTE: FlowMusic/Suno-class tools may soften hard profanity (coño/cabrón/hijos de puta). If a
 > word gets bleeped, regenerate or keep the instrumental + dub the line. Each chorus has a clean-ish
 > English hook so the song still slaps even if a verse gets filtered.
+
+---
+
+## 0 · LOBBY / MAIN MENU THEME — plays while players join (before any game)
+**Where:** the main lobby (QR + join screen), looping while people connect. **Design goal:** capture
+the whole game's universe (Couso, Gijón→Australia, the cariñoso roast) but **stay in the BACKGROUND**
+— a warm, hypnotic bed that doesn't fight for attention while you type your name + room code. Minimal,
+LOOPABLE, mostly instrumental with one soft chantable hook; no shouting, no busy verses.
+
+**Genre/vibe:** chill lo-fi hip-hop / "hub-world" lounge — boom-bap-soft drums, warm Rhodes/electric
+piano, mellow upright bass, a little flamenco/Spanish-guitar lick for the Gijón flavor, vinyl crackle,
+gentle "ooh" backing vocals. Sunset-before-the-party energy. Endless, head-nodding, friendly.
+
+```
+[Chill lo-fi hip-hop / hub-world lounge, soft boom-bap drums, warm Rhodes electric piano, mellow upright bass, a gentle Spanish nylon-guitar lick, vinyl crackle, soft "ooh" backing vocals, ~78 BPM, key F major, relaxed half-sung laid-back male vocal, warm and unintrusive, seamless loop, Spanish lyrics with a soft English hook]
+
+[Intro - instrumental, just Rhodes + vinyl crackle + a soft guitar lick, ~8s no vocals]
+
+[Verse 1 - soft, low energy, leaving space]
+Ponte cómodo, coge tu cubata,
+escanea el QR, que la noche arranca despacio.
+Es la última de Couso antes de Australia,
+sin prisa, mi rey… que aún falta gente en la sala.
+
+[Pre - hummed, barely there]
+(ooh-ooh-ooh) ve uniéndote,
+(ooh-ooh-ooh) que esto es para él.
+
+[Chorus - soft English hook, gentle]
+Welcome to the Couso show,
+take it easy, let it flow.
+Esta noche es para Pablo, nada más,
+de Gijón hasta Australia… ya verás.
+
+[Verse 2 - still mellow]
+Aquí están Rancaño, Braña y los demás,
+Marta por ahí, y el cubata sin parar.
+Nadie se va sin un buen homenaje,
+seis juegos, un cabrón… y un billete de viaje.
+
+[Bridge - mostly instrumental, soft guitar solo, a whisper]
+(susurro) se nos va… pero esta noche es nuestra…
+(ooh-ooh) Couso, Couso…
+
+[Chorus - soft English hook]
+Welcome to the Couso show,
+take it easy, let it flow.
+Únete tranquilo, sin correr,
+que la despedida… va a doler de bien.
+
+[Outro - fades back to instrumental loop, Rhodes + crackle, ready to repeat]
+(ooh-ooh-ooh… Couso… ooh-ooh-ooh…)
+```
+
+> Tips: keep it **quiet in the mix** (it sits under name-entry), and ask FlowMusic for a **seamless
+> loop / no hard ending** since it cycles while players trickle in. Render long (2–3 min) so it doesn't
+> obviously repeat. Drop at `public/assets/audio/music/lobby.ogg` (the lobby already calls
+> `AudioManager.music("lobby")`-style on the board; the main menu / join screen uses the same bed).
+> If you want it auto-wired to the lobby/intro, that's a tiny engine hook — just ask.
 
 ---
 
