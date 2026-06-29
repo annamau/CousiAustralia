@@ -14,7 +14,8 @@ import { RoomManager } from "./RoomManager.js";
 import { GameManager } from "./GameManager.js";
 import { BotDriver } from "./BotDriver.js";
 import { startWS } from "./ws.js";
-import { loadContent } from "./content.js";
+import { loadContent, loadContentFromDb } from "./content.js";
+import { initDb } from "./db.js";
 import { toTV, broadcastRoster } from "./send.js";
 import { pushCharacterSelect, handleSelectCharacter } from "./characterFlow.js";
 import { HOST, SCENE, ACTION, PHASE, LIMITS } from "../src/shared/protocol.js";
@@ -40,7 +41,7 @@ function lanIP() {
 
 const IP = process.env.HOST_IP || lanIP();
 
-loadContent(); // banks + token_values (absent → drafts read literal)
+loadContent(); // JSON banks + token_values → _banks (always-present fallback)
 
 const rm = new RoomManager({ ip: IP, port: PORT });
 const gm = new GameManager(rm);
@@ -204,6 +205,11 @@ const server = createServer(async (req, res) => {
 });
 
 startWS(server, rm, hooks);
+
+// Boot: DB init → DB-sourced banks (overwrite _banks if equal to JSON) → listen.
+// loadContent() already ran above (JSON fallback always in _banks first).
+await initDb();
+await loadContentFromDb();
 
 server.listen(PORT, () => {
   const line = "─".repeat(46);

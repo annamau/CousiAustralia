@@ -2,6 +2,12 @@
 // node:test + node:assert, ESM.
 // Run: node --test test/duckdb_p1a.test.mjs
 
+// DuckDB takes an EXCLUSIVE file lock — only one process may open a .duckdb file, and
+// `node --test` runs test FILES in parallel worker processes. Give this file its own
+// DB path (set BEFORE db.js is imported) so it never contends for the real party DB
+// or the sibling test file's DB.
+if (!process.env.DESPEDIDA_DB_PATH) process.env.DESPEDIDA_DB_PATH = `/tmp/despedida_p1a_${process.pid}.duckdb`;
+
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -300,7 +306,9 @@ describe("server/db.js — real module", () => {
     assert.ok(names.includes("night_players"), "night_players table exists");
     assert.ok(names.includes("game_results"), "game_results table exists");
     assert.ok(names.includes("snapshots"), "snapshots table exists");
-
-    await mod.closeDb();
+    // Do NOT closeDb() the shared module singleton — other test FILES share the
+    // fromCache singleton in the same process; closing it would poison/flake their
+    // DB tests. closeDb's safety is tested above against a LOCAL instance. Process
+    // exit flushes the WAL.
   });
 });

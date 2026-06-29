@@ -4,21 +4,40 @@
 import { mkdirSync } from "node:fs";
 import { DuckDBInstance } from "@duckdb/node-api";
 
-const DB_PATH = "data/despedida.duckdb";
+// Default to the party DB; tests can point at an isolated file via DESPEDIDA_DB_PATH
+// so concurrent test files don't share one DuckDB singleton. Production leaves it unset.
+const DB_PATH = process.env.DESPEDIDA_DB_PATH || "data/despedida.duckdb";
+const DB_DIR = DB_PATH.includes("/") ? DB_PATH.slice(0, DB_PATH.lastIndexOf("/")) : ".";
 
 let _instance = null;
 let _conn = null;
 let dbReady = false;
 let _signalsRegistered = false;
+let _initInFlight = null; // shared promise so concurrent initDb() calls don't race the open
 
 export async function initDb() {
+  if (dbReady && _conn) return;        // idempotent: already initialized
+  if (_initInFlight) return _initInFlight; // a concurrent init is already running → await it
+  _initInFlight = _doInit();
+  try { await _initInFlight; } finally { _initInFlight = null; }
+}
+
+async function _doInit() {
   try {
-    mkdirSync("data", { recursive: true });
+    mkdirSync(DB_DIR, { recursive: true });
     _instance = await DuckDBInstance.fromCache(DB_PATH);
     _conn = await _instance.connect();
-    // Lock down: no external file access, no reconfiguration after this.
-    await _conn.run("SET enable_external_access=false");
-    await _conn.run("SET lock_configuration=true");
+    // Lock down: no external file access, no reconfiguration after this. These are
+    // wrapped because lock_configuration is GLOBAL to the DuckDB instance — a second
+    // connect() on the same cached instance (e.g. a re-init) would throw "Cannot
+    // change configuration: it is locked". That's the DESIRED end-state, so a lock
+    // error here is non-fatal (the instance is already hardened).
+    try {
+      await _conn.run("SET enable_external_access=false");
+      await _conn.run("SET lock_configuration=true");
+    } catch (e) {
+      if (!/lock/i.test(String(e?.message))) throw e; // re-throw anything that isn't the lock
+    }
     // ── content ───────────────────────────────────────────────────────────────
     await _conn.run(
       "CREATE TABLE IF NOT EXISTS banks(game VARCHAR PRIMARY KEY, doc JSON, updated_at TIMESTAMP DEFAULT now())"
@@ -95,4 +114,7 @@ export async function closeDb() {
     _conn?.closeSync?.();
     _instance?.closeSync?.();
   } catch { /* ignore */ }
+  // Flip the readiness flag so callers (isDbReady / tryDB) correctly treat the DB as
+  // unavailable after close — otherwise tryDB would still attempt the dead connection.
+  dbReady = false;
 }
