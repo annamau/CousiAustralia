@@ -1,4 +1,73 @@
-# VEO Character Reveals — "Despedida de Pablo" (Smash Bros style)
+# VEO Character Reveals — "The F.A.B.I.O of one Pablo: The Game" (Smash Bros style)
+
+> ⬇️ The MASTER TRAILER prompt (roster montage + Gijón→Australia world-view finale) is the
+> first section. The 9 individual character reveals follow below it.
+
+---
+
+## ★ MASTER TRAILER — single VEO prompt (~15s, "everyone is here" finale)
+
+**Game title (on-screen):** "The F.A.B.I.O of one Pablo: The Game"
+**Vibe:** epic + funny videogame trailer, Super Smash Bros "everyone is here" energy.
+**Note on one-shot generation:** VEO can't fit 9 perfectly-distinct characters in one clip —
+this prompt is written so it reads as a *high-energy ensemble montage* that lands on the hero
+finale. If a character blurs, that's fine for the montage; the finale lineup is the money shot.
+For a polished result, generate this AND your 9 existing reveals, then intercut. If you want
+maximum fidelity on the lineup, feed the 9 green-screen Couso PNGs as references.
+
+> **PROMPT (paste into VEO):**
+> A bombastic videogame launch trailer, Super Smash Bros "new challengers" energy, ~15 seconds, 16:9.
+>
+> OPENING (0–2s): black screen, deep bass rumble; the words "9 CHALLENGERS… ONE PABLO" flash and
+> shatter. A driving epic orchestral-trap beat kicks in.
+>
+> RAPID-FIRE MONTAGE (2–9s): a fast, rhythmic montage of NINE comedic cartoon-hero versions of the
+> SAME curly-haired, blue-eyed Spanish man, each bursting into frame for under a second with a hard
+> whip-cut and a color-flash on the beat — a hyperactive chibi TODDLER sprinting; a smug guy in
+> sunglasses raising a cocktail on a sliding sofa; a disco-slasher revving a chainsaw made of pink
+> hearts; a sleepy man in plaid pajamas yawning with a cane and mug; a guy in an Israel-flag t-shirt
+> hopping with a spinning dreidel; a revolutionary in a blue bandana raising a fist under a red
+> hammer-and-sickle flag; an armored KNIGHT charging with a glowing sword and shield; a dazed man
+> giving a thumbs-up beside a crashed blue scooter; and a moody figure leaning on a giant glowing
+> neon letter "M". Each gets a one-word name-flash in a bold accent color and a punchy clang.
+>
+> SHOWDOWN (9–12.5s): hard cut to a wide HERO SHOT — all NINE Cousos assembled together in an
+> epic group lineup on a rooftop in Gijón, Spain at golden hour (the city, the Asturian coast and
+> the Cantabrian sea behind them), striking confident Smash-style poses, capes and flags blowing,
+> god-rays and lens flares, a triumphant brass-and-choir swell.
+>
+> WORLD PULL-OUT FINALE (12.5–15s): the camera ROCKETS upward off the rooftop, the nine heroes
+> shrinking below, soaring up through clouds and into space to reveal the spinning Earth; a glowing
+> golden arc draws across the globe from GIJÓN, SPAIN all the way down to AUSTRALIA, where the
+> camera swoops in to find one tiny lone Couso standing in the red Outback, waving cheerfully with a
+> little "g'day" shrug. The huge beveled game logo "The F.A.B.I.O of one Pablo: The Game" SLAMS onto
+> the world-view shot with an impact zoom and screen shake, accent-colored and gold-trimmed. A hype
+> Spanish male announcer bellows the final line; a small card reads "PRÓXIMAMENTE… EN AUSTRALIA"
+> (coming soon… in Australia). Freeze on the logo over the Spain-to-Australia arc, confetti and
+> embers raining.
+>
+> Style: cinematic 3D videogame-trailer render, Smash Bros "everyone is here" grandeur, dramatic
+> rim lighting, volumetric haze, fast beat-synced cuts with subtle handheld shake, high contrast,
+> bold saturated color, epic orchestral-trap + brass-and-choir score, deep bass impacts on every
+> name-flash and the logo slam, a Spanish male hype announcer. Affectionate, raunchy-comedic roast
+> tone — a loving send-off, never mean. Consistent face across all nine: curly dark hair, blue eyes.
+>
+> Announcer final line (hype Spanish, over the world shot): "¡Nueve Pablos… un solo Couso… y se nos va a Australia, cabrones!"
+
+**Build tips for the master trailer**
+- VEO's clip ceiling is usually ~8s, so generate this as TWO ~8s gens — (A) opening + montage,
+  (B) showdown + world pull-out — and cut them together; or generate the **showdown + Gijón→Australia
+  finale alone** (9–15s description) as the hero clip and prepend your 9 existing reveals as the montage.
+- For the **Gijón→Australia** geography to read, you can also generate the world-pull-out as its own
+  shot ("camera rockets from a Gijón rooftop up to space, a golden arc traces Spain→Australia, swoop
+  down to a lone Couso waving in the Outback, logo slam") and composite the lineup onto it.
+- Keep the **same logo animation + announcer voice** as the 9 reveals so the whole package feels like
+  one game. The 18+ word "cabrones" may get softened by VEO — drop the announcer line in afterward
+  with the cloned voice if so.
+
+---
+
+# VEO Character Reveals — the 9 individual reveals (Smash Bros style)
 
 9 character-reveal trailers, one per Couso persona. ~8s each, Smash-Bros-cinematic
 reimagining (polished 3D-ish hero render, NOT the flat sprite), with a name slam +
