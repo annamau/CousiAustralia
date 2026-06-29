@@ -5,3 +5,4 @@ dist/
 .vite/
 # generated assets are large; keep prompts in git, art/audio out unless small
 # (revisit: we may commit final OGG/PNG once curated)
+data/
