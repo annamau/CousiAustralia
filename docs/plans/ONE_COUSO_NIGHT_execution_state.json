@@ -16,7 +16,7 @@
   },
   "phases": {
     "P1": { "title": "Character lock for the night", "gear": "FULL", "status": "po-accepted; consistency-check running", "model": "sonnet", "loops": 1, "gates": "loop1: build+21 lock+131+878 green (orch-reverified); F3 regression fixed (WAIT screen+currentPrompt); F1/F4/F5/F6/F7/F8 fixed; F2 left (pre-existing); scope clean (5 owned files+test); tests now call REAL _enterGameLobby + handleSelectCharacter (not decorative)", "po_review": "ACCEPTED — goal alignment confirmed, no drift, observable via NEW_NIGHT log, clean revert", "consistency": "ab2a1ffed04b2a98e" },
-    "P2": { "title": "Cumulative night scoreboard", "gear": "LITE", "status": "pending", "model": "sonnet", "loops": 0 },
+    "P2": { "title": "Cumulative night scoreboard", "gear": "LITE", "status": "po-accepted; review+consistency running", "model": "sonnet", "loops": 0, "p1_commit": "c15906c", "gates": "build+131+878 green (orch-reverified); single owned file ScoreboardScene.js", "browser_verify": "PASS — screenshot shows TOTAL DE LA NOCHE + crowned leader (gold stroke+crown glyph+1.04x pop) + deltas/spine/Pablo-tag preserved; 5 rows render, leaderScale=1.04 confirmed", "po_review": "ACCEPTED", "reviewer": "a7bbe433ed30d26fc" },
     "P4": { "title": "Corner speech bubble + voice queue", "gear": "FULL", "status": "pending", "model": "sonnet", "loops": 0 },
     "P3": { "title": "CeremonyScene finale", "gear": "FULL", "status": "pending", "model": "sonnet", "loops": 0 },
     "P5": { "title": "Co-playtest all 6 games (LIVE with user)", "gear": "n/a", "status": "pending", "model": "n/a", "loops": 0 }
