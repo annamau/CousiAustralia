@@ -194,6 +194,7 @@ export const HOST = Object.freeze({
   EMPEZAR: "empezar", // {}                     VIP (or host) starts round 1 from GAME_LOBBY
   ADD_BOT: "add_bot", // {}                     add a CPU bot (solo/duo playtesting)
   EMOTE_DONE: "emote_done", // {seq}            TV → server: the game-lobby emote `seq` finished; release next
+  CUE_DONE: "cue_done", // {id}                 TV → server: COUSO_LINE cue `id` finished; release the next queued line
   SKIP_TUTORIAL: "skip_tutorial", // {}         VIP-only (SALTAR): skip the tutorial, start the game now
   NEXT: "next", // {}                          advance a held beat / continue final scoreboard
   SKIP: "skip", // {}                          abort current game → board (Volver al tablero)

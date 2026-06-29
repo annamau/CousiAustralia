@@ -22,6 +22,7 @@ const PORTAL_HOLD_SEC = 7;
 // Which emote a freshly-joined / freshly-picked Pablo plays in the game lobby.
 const JOIN_EMOTE = DINO_ANIM.kick ? "kick" : "move";
 const EMOTE_WATCHDOG_MS = 3000; // force-dequeue a head if the TV never ACKs (lost msg / frozen tab)
+const VOICE_WATCHDOG_MS = 9000; // force-release a Couso line if the TV never ACKs CUE_DONE (a one-liner reads in well under this, even ducked)
 
 export class GameManager {
   constructor(rm) {
@@ -39,6 +40,61 @@ export class GameManager {
     // payload as `emote`; the TV ACKs with HOST.EMOTE_DONE {seq} and we dequeue.
     this._emoteQueue = [];
     this._emoteSeq = 0;  // monotonic; never reset on re-push, only per game-lobby entry
+    // ── Couso voice-line queue (server-authoritative; one line plays at a time) ──
+    // Mirrors the emote queue: SAY_PHRASE enqueues, the head fires a COUSO_LINE cue
+    // (carrying its `seq` as `id`), the TV ACKs with HOST.CUE_DONE {id}, and we
+    // release the next. A watchdog force-releases a head a TV never ACKs.
+    this._voiceQueue = [];
+    this._voiceSeq = 0;
+    this._voiceWatchdog = null;
+  }
+
+  // ── VOICE-LINE QUEUE (Couso one-liners) ────────────────────────────────────
+
+  /** Enqueue a Couso one-liner; plays immediately when it becomes the head.
+   *  Returns the assigned seq (used as the cue `id` the TV ACKs). */
+  enqueueVoice({ character, name, text } = {}) {
+    const seq = ++this._voiceSeq;
+    this._voiceQueue.push({ character, name, text, seq });
+    if (this._voiceQueue.length === 1) this._playVoiceHead();
+    return seq;
+  }
+
+  /** Fire the COUSO_LINE cue for the current head (or no-op if empty) + arm its
+   *  watchdog. The cue carries `id:seq` so the TV's HOST.CUE_DONE can match it. */
+  _playVoiceHead() {
+    const h = this._voiceQueue[0];
+    if (!h) return;
+    sendCue(this.rm, CUE.COUSO_LINE, { character: h.character, name: h.name, text: h.text, id: h.seq });
+    this._armVoiceWatchdog();
+  }
+
+  /** Arm a watchdog for the current head: if the TV never ACKs CUE_DONE (dropped
+   *  message / backgrounded tab), force-release after a grace so the queue can't
+   *  deadlock. Re-armed per head. */
+  _armVoiceWatchdog() {
+    if (this._voiceWatchdog) { clearTimeout(this._voiceWatchdog); this._voiceWatchdog = null; }
+    this._voiceWatchdog = setTimeout(() => {
+      this._voiceWatchdog = null;
+      const h = this._voiceQueue[0];
+      if (h) this.voiceDone(h.seq);
+    }, VOICE_WATCHDOG_MS);
+  }
+
+  /** TV reports a Couso line finished. Dequeue iff `id` matches the head (stale/
+   *  out-of-order ACKs ignored), clear the watchdog, then play the next head. */
+  voiceDone(id) {
+    const h = this._voiceQueue[0];
+    if (!h || h.seq !== id) return; // stale ACK — ignore
+    this._voiceQueue.shift();
+    if (this._voiceWatchdog) { clearTimeout(this._voiceWatchdog); this._voiceWatchdog = null; }
+    this._playVoiceHead();
+  }
+
+  /** Reset the voice queue (NOT the seq) — fresh night / leaving the runway. */
+  _clearVoiceQueue() {
+    this._voiceQueue = [];
+    if (this._voiceWatchdog) { clearTimeout(this._voiceWatchdog); this._voiceWatchdog = null; }
   }
 
   // ── EMOTE QUEUE (game lobby) ───────────────────────────────────────────────
@@ -178,6 +234,7 @@ export class GameManager {
     if (this._tutorialTimer) { clearTimeout(this._tutorialTimer); this._tutorialTimer = null; }
     this._teardownModule(); // any previous game's timers gone
     this._clearEmoteQueue(); // fresh lobby: drop any stale queued emotes (seq is preserved)
+    this._clearVoiceQueue(); // …and any stale queued Couso lines (seq preserved)
     this._pendingGame = gameId;
     this._setPhase(PHASE.GAME_LOBBY, gameId);
     this._startTick();
@@ -404,6 +461,7 @@ export class GameManager {
     if (this._portalTimer) { clearTimeout(this._portalTimer); this._portalTimer = null; }
     this._teardownModule();
     this._clearEmoteQueue();
+    this._clearVoiceQueue();
     this._pendingGame = null;
     this._setPhase(PHASE.GAME_SELECT);
     toTV(this.rm, SCENE.GAME_SELECT, { games: Object.values(GAME) });
@@ -419,6 +477,7 @@ export class GameManager {
     if (this._portalTimer) { clearTimeout(this._portalTimer); this._portalTimer = null; }
     this._teardownModule();
     this._clearEmoteQueue();
+    this._clearVoiceQueue();
     this._pendingGame = null;
     // Pure state reset lives on the Room (scores+coins → 0, charactersLocked → false).
     this.rm.room.newNight();
@@ -460,6 +519,10 @@ export class GameManager {
       case HOST.EMOTE_DONE:
         // TV ACK that the current game-lobby emote finished; release the next.
         this.emoteDone(payload?.seq);
+        break;
+      case HOST.CUE_DONE:
+        // TV ACK that the current Couso voice line finished; release the next.
+        this.voiceDone(payload?.id);
         break;
       case HOST.NEXT:
         this.next(sockEntry);

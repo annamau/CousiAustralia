@@ -26,6 +26,7 @@ import { AudioManager } from "../audio/AudioManager.js";
 import { GAME_META } from "../../shared/gameMeta.js";
 import { HOST } from "../../shared/protocol.js";
 import { PlayerCharacter } from "../core/PlayerCharacter.js";
+import { showSpeechBubble } from "../core/SpeechBubble.js";
 
 // right-hand join card geometry
 const CARD_W = 380, CARD_X = DESIGN.w - CARD_W - 80, CARD_Y = 150, CARD_H = 560;
@@ -55,6 +56,12 @@ export class GameLobbyScene extends Scene {
     this._last = null;
     this._cards = new Map();   // playerId -> PlayerCharacter
     this._lastEmoteSeq = -1;   // highest emote seq we've already played/ACKed
+    // ── Couso voice-line DISPLAY queue (one bubble on screen at a time) ─────────
+    // couso_line cues arrive with a server-assigned `id`; we buffer them and show
+    // ONE bubble at a time. When a bubble dismisses we ACK with HOST.CUE_DONE {id}
+    // so the server releases the next queued line, then pump the local queue.
+    this._bubbleQ = [];        // pending {text,name,character,id}
+    this._bubbleLive = null;   // the live showSpeechBubble handle (or null)
 
     this._bgG = new Graphics(); this.root.addChild(this._bgG);
     this._chrome = new Container(); this.root.addChild(this._chrome);     // built-once UI
@@ -345,63 +352,39 @@ export class GameLobbyScene extends Scene {
   onCue(cue, args) {
     if (cue === "sfx") { AudioManager.cue(args?.name); return; }
     if (cue === "voice") { AudioManager.voice(args?.alias); return; }
-    // a player tapped "say my phrase" → speak the persona's one-liner + speech bubble
+    // a player tapped "say my phrase" → speak the persona's one-liner + speech bubble.
+    // The server voice queue serializes these, but a TV-side display queue guarantees
+    // ONE bubble on screen at a time even if cues arrive back-to-back.
     if (cue === "couso_line") {
       AudioManager.voice(args?.character || null);          // plays cloned-voice OGG if present, else ducks
-      this._speechBubble(args?.text || "", args?.name || "", args?.character || null);
+      this._bubbleQ.push({
+        text: args?.text || "", name: args?.name || "",
+        character: args?.character || null, id: args?.id,
+      });
+      this._pumpBubble();
       return;
     }
   }
 
-  // A Couso one-liner bubble: pops above the speaking persona's card (or screen center
-  // if it can't be located), holds, then fades. Purely cosmetic feedback for SAY_PHRASE.
-  _speechBubble(text, name, characterId) {
-    if (!text) return;
-    if (this._bubble) { this._bubble.destroy({ children: true }); this._bubble = null; }
-    // find the speaking player's card by character id (so the bubble points at them)
-    let anchor = null;
-    for (const card of this._cards.values()) {
-      if (card._character === characterId) { anchor = card; break; }
-    }
-    const W = 560;
-    let tailY = 150;
-    const bub = new Container();
-    const body = stickerCard(W, 150, { fill: NEUTRAL.paper, radius: 22, outlineW: 6 });
-    bub.addChild(body);
-    const who = label((name || "").toUpperCase(), { size: 22, fill: hex("#e2654e"), font: "Lilita One" });
-    who.x = 26; who.y = 16; bub.addChild(who);
-    const line = new Text({
-      text: `"${text}"`,
-      style: new TextStyle({ fontFamily: "Nunito", fontSize: 27, fontWeight: "800", fill: hex(NEUTRAL.ink), wordWrap: true, wordWrapWidth: W - 52, lineHeight: 32 }),
+  // Show the next queued Couso line — ONE bubble at a time. If a bubble is already
+  // live, do nothing (it'll pump again from its own onDone). On natural dismissal we
+  // ACK the server with HOST.CUE_DONE {id} so it releases the next queued line, then
+  // pump the local queue for any that arrived while this one held.
+  _pumpBubble() {
+    if (this._bubbleLive) return;            // one at a time
+    const head = this._bubbleQ.shift();
+    if (!head) return;
+    this._bubbleLive = showSpeechBubble({
+      text: head.text,
+      name: head.name,
+      layer: this._promptC,
+      track: (t) => this.track(t),
+      onDone: () => {
+        this._bubbleLive = null;
+        if (this.ctx?.send && head.id != null) this.ctx.send(HOST.CUE_DONE, { id: head.id });
+        this._pumpBubble();
+      },
     });
-    line.x = 26; line.y = 50; bub.addChild(line);
-    // grow the bubble body if the wrapped text is tall
-    const bodyH = Math.max(150, 60 + line.height + 24);
-    if (bodyH > 150) { body.destroy(); const nb = stickerCard(W, bodyH, { fill: NEUTRAL.paper, radius: 22, outlineW: 6 }); bub.addChildAt(nb, 0); tailY = bodyH; }
-    // tail (sits at the bottom edge of the — possibly grown — bubble)
-    const tail = new Graphics();
-    tail.moveTo(W / 2 - 18, tailY).lineTo(W / 2 + 18, tailY).lineTo(W / 2, tailY + 28).closePath()
-      .fill({ color: hex(NEUTRAL.paper) }).stroke({ color: hex(NEUTRAL.ink), width: 6 });
-    bub.addChild(tail);
-
-    // position: above the anchor card if found, else top-center of the roster band
-    const ax = anchor ? anchor.x : (ROSTER_LEFT + ROSTER_W / 2);
-    const ay = anchor ? (anchor._homeY ?? anchor.y) : ROSTER_CY;
-    bub.x = Math.max(ROSTER_LEFT, Math.min(ROSTER_RIGHT - W, ax - W / 2));
-    bub.y = ay - 320;
-    bub.alpha = 0; bub.scale.set(0.7);
-    this._promptC.addChild(bub);
-    this._bubble = bub;
-
-    this.track(Tweens.to(bub, { alpha: 1 }, { duration: 0.18 }));
-    this.track(Tweens.to(bub.scale, { x: 1, y: 1 }, { duration: 0.32, ease: "back.out" }));
-    // auto-dismiss after ~3.4s — a PURE delay timer (not an alpha tween, which would
-    // fight the pop-in above and drag the bubble's alpha up over 3.4s).
-    this.track(Tweens.delay(3.4).then(() => {
-        if (this._bubble !== bub) return;
-        this.track(Tweens.to(bub, { alpha: 0 }, { duration: 0.4, onComplete: () => { bub.destroy({ children: true }); if (this._bubble === bub) this._bubble = null; } }));
-        this.track(Tweens.to(bub.scale, { x: 0.85, y: 0.85 }, { duration: 0.4 }));
-    }));
   }
 
   onPhase() {}
@@ -412,5 +395,15 @@ export class GameLobbyScene extends Scene {
     for (const card of this._cards.values()) card.update(dt);
     // readiness prompt pulse
     if (this._prompt) this._prompt.alpha = 0.7 + Math.sin(this._t * 3) * 0.3;
+  }
+
+  // Scene teardown: drop any pending voice lines and force-destroy the live bubble.
+  // super.exit() kills every tracked tween + destroys the root, but we still clear
+  // the queue array and null the live handle so a re-entered scene starts clean and
+  // the killed bubble never fires a stale onDone/CUE_DONE.
+  async exit() {
+    this._bubbleQ = [];
+    if (this._bubbleLive) { this._bubbleLive.kill(); this._bubbleLive = null; }
+    await super.exit();
   }
 }

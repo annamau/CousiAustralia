@@ -15,9 +15,9 @@ import { GameManager } from "./GameManager.js";
 import { BotDriver } from "./BotDriver.js";
 import { startWS } from "./ws.js";
 import { loadContent } from "./content.js";
-import { toTV, broadcastRoster, cue } from "./send.js";
+import { toTV, broadcastRoster } from "./send.js";
 import { pushCharacterSelect, handleSelectCharacter } from "./characterFlow.js";
-import { HOST, SCENE, ACTION, PHASE, LIMITS, CUE } from "../src/shared/protocol.js";
+import { HOST, SCENE, ACTION, PHASE, LIMITS } from "../src/shared/protocol.js";
 import { characterById } from "../src/shared/characters.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -121,7 +121,10 @@ const hooks = {
         const now = Date.now();
         if (!player._lastPhraseAt || now - player._lastPhraseAt > 2000) {
           player._lastPhraseAt = now;
-          cue(rm, CUE.COUSO_LINE, { character: ch.id, name: ch.name, text: ch.oneliner });
+          // Enqueue on the server voice queue (one line plays at a time). The queue
+          // fires the COUSO_LINE cue for the head and only releases the next when the
+          // TV ACKs HOST.CUE_DONE — so lines never overlap, even across players.
+          gm.enqueueVoice({ character: ch.id, name: ch.name, text: ch.oneliner });
         }
       }
       return;
