@@ -438,7 +438,12 @@ export class JoinLobbyScene extends Scene {
 
   setCode(code) {
     if (!this._codeTxt || !code) return;
-    this._codeTxt.text = code;
+    // _codeTxt is a heading() CONTAINER ({_main, _shadow} Text children) — setting
+    // `.text` on the container does nothing visible (the old "----" stays on the two
+    // child Texts). Update BOTH child Texts, then re-center on the new glyph width.
+    if (this._codeTxt._main) this._codeTxt._main.text = code;
+    if (this._codeTxt._shadow) this._codeTxt._shadow.text = code;
+    if (!this._codeTxt._main) this._codeTxt.text = code; // fallback if it's a plain Text
     this._codeTxt.pivot.set(this._codeTxt.width / 2, 0);
   }
 

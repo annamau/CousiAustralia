@@ -199,6 +199,24 @@ export class GameManager {
     }
   }
 
+  /** Re-emit the current phase's TV payload — for a TV (host) reload/reconnect mid-night,
+   *  so the big screen repaints the live scene instead of a blank one. The TV client also
+   *  resumes to the right scene from the WELCOME snapshot; this gives that scene its data. */
+  repushTV() {
+    const phase = this.rm.room.phase;
+    if (phase === PHASE.GAME_SELECT) {
+      this._pushBoardRemote(); // board carousel + selectedIndex + standings (+ VIP remote)
+    } else if (phase === PHASE.GAME_LOBBY) {
+      this._pushGameLobby();
+    } else if (phase === PHASE.GAME && this._module?.onTvReconnect && this._ctx) {
+      // let the active game module re-emit its own TV state if it knows how
+      try { this._module.onTvReconnect(this._ctx); } catch (e) { console.error("onTvReconnect:", e); }
+    }
+    // LOBBY is handled by index.js safeLobby() (it owns the QR build); INTRO/TUTORIAL/
+    // SCOREBOARD/PORTAL/CEREMONY are short transient beats — the client resumes to the
+    // scene from the snapshot and the next server event repaints it.
+  }
+
   /** VIP phone sends BOARD_NAV {dir:"up"|"down"}: move the board highlight. */
   boardNav(dir) {
     const room = this.rm.room;

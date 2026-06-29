@@ -117,9 +117,27 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
     }
   }
 
+  // Did the TV connect to a night that's ALREADY UNDERWAY? (a mid-night reload of the
+  // big screen). If so we must NOT replay the broken-room/trailer cabinet intro — jump
+  // straight to the live scene so no game/lobby state is lost. The cabinet intro plays
+  // ONLY on a genuine COLD boot: PHASE.LOBBY with zero players joined. The moment anyone
+  // has joined (or any later phase), a reload resumes in place — no repeated door anim.
+  let _resumed = false;
   const net = new TvNet({
     onWelcome: (d) => {
       sm.current?.onWelcome?.(d);
+      const snap = d.snapshot;
+      const onIntro = sm.current?.key === BROKEN_ROOM_KEY || sm.current?.key === GAME_INTRO_KEY;
+      if (snap && !_resumed && onIntro) {
+        const joined = snap.roster?.players?.length || 0;
+        const nightUnderway = (snap.phase && snap.phase !== PHASE.LOBBY) || joined > 0;
+        if (nightUnderway) {
+          _resumed = true;
+          _introDone = true; // neutralize the trailer's one-shot goLobby
+          const key = keyFor(snap.phase || PHASE.LOBBY, snap.game);
+          sm.goTo(key, snap.state || {}, { transition: false });
+        }
+      }
       if (d.snapshot?.roster) sm.current?.setRoster?.(d.snapshot.roster.players);
       if (d.roomCode) sm.current?.setCode?.(d.roomCode);
     },
@@ -188,6 +206,11 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
     else if (e.key === "6") ctx.send(HOST.PICK_GAME, { game: GAME.TEEKO });
     else if (e.key === "n" || e.key === "N") ctx.send(HOST.NEXT, {});
     else if (e.key === "b" || e.key === "B") ctx.send(HOST.ADD_BOT, {}); // +CPU bot (solo/duo test)
+    else if (e.key === "m" || e.key === "M") {
+      // toggle master mute (audio boots MUTED by default while developing)
+      const muted = AudioManager.toggleMute();
+      console.log(`[audio] ${muted ? "MUTED" : "unmuted"} (press M to toggle)`);
+    }
   });
 
   window.__despedida = { app, net, sm, audio: AudioManager, send: ctx.send, Tweens, pause };

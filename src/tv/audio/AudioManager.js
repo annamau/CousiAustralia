@@ -44,14 +44,29 @@ class Bus {
     this.musicVol = LS("despedida_vol_music", 0.55);
     this.sfxVol = LS("despedida_vol_sfx", 0.85);
     this._duckMul = 1; // ducking multiplier applied on top of musicVol
+    // Master MUTE — DEFAULT ON for now (silent boot so it doesn't bother people during
+    // dev). Toggle with the M key (main.js) or the ⚙ menu. Persisted across reloads.
+    // 1 = muted, 0 = audible. Applied to the master gain (kills music+sfx+voice at once).
+    this.muted = LS("despedida_muted", 1) ? true : false;
   }
+
+  // ── master mute (the M key / ⚙) ─────────────────────────────────────────────
+  _masterLevel() { return this.muted ? 0 : 0.9; }
+  setMuted(on) {
+    this.muted = !!on;
+    SET("despedida_muted", this.muted ? 1 : 0);
+    this._ensure();
+    if (this.master) this.master.gain.value = this._masterLevel();
+  }
+  toggleMute() { this.setMuted(!this.muted); return this.muted; }
+  isMuted() { return this.muted; }
 
   _ensure() {
     if (this.ctx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     this.ctx = new AC();
-    this.master = this.ctx.createGain(); this.master.gain.value = 0.9; this.master.connect(this.ctx.destination);
+    this.master = this.ctx.createGain(); this.master.gain.value = this._masterLevel(); this.master.connect(this.ctx.destination);
     this.bgmGain = this.ctx.createGain(); this.bgmGain.gain.value = this.musicVol; this.bgmGain.connect(this.master);
     this.sfxGain = this.ctx.createGain(); this.sfxGain.gain.value = this.sfxVol; this.sfxGain.connect(this.master);
     this.voiceGain = this.ctx.createGain(); this.voiceGain.gain.value = 1.0; this.voiceGain.connect(this.master);

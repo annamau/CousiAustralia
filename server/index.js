@@ -71,8 +71,11 @@ async function pushLobby() {
 const safeLobby = () => pushLobby().catch((e) => console.error("pushLobby failed:", e));
 const hooks = {
   onTvConnected: () => {
-    // Always push lobby on TV connect so they see the QR immediately
+    // On TV (re)connect, repaint whatever scene is live so a mid-night reload doesn't
+    // land on a blank/stale screen. LOBBY → push the QR/roster/standings; any other
+    // phase → ask the GameManager to re-emit that phase's TV payload (board, game, …).
     if (rm.room.phase === "lobby") safeLobby();
+    else gm.repushTV();
   },
   onPlayerJoin: (player, isResume) => {
     if (rm.room.phase === "lobby") {
