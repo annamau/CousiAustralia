@@ -9,7 +9,8 @@ import { toPlayer, broadcastRoster } from "./send.js";
 export function selectPromptData(room, player, { title = "Elige tu Couso", inGameLobby } = {}) {
   const taken = room.takenCharacters(player.id);
   // derive from phase if not explicitly passed (so refreshes stay lobby-aware)
-  const lobby = inGameLobby ?? (room.phase === PHASE.GAME_LOBBY);
+  // D3: char-select is also reachable in the main LOBBY (PHASE.LOBBY)
+  const lobby = inGameLobby ?? (room.phase === PHASE.GAME_LOBBY || room.phase === PHASE.LOBBY);
   return {
     title,
     action: ACTION.SELECT_CHARACTER,
@@ -18,9 +19,11 @@ export function selectPromptData(room, player, { title = "Elige tu Couso", inGam
     // PHASE 1: once the night is locked, the pick is permanent — the phone hides
     // the "CAMBIAR" (change) affordance so nobody tries to re-pick.
     locked: room.charactersLocked,
-    // the VIP can start the game once they've picked a character (game-lobby only)
-    canStart: lobby && player.isPablo && !!player.character,
-    waitingForVip: lobby && !player.isPablo,
+    // D3: the per-pick EMPEZAR button only shows in an explicit per-game lobby (inGameLobby===true).
+    // In the main LOBBY (PHASE.LOBBY), the VIP starts via a separate START_GAME handoff
+    // — canStart here would create TWO conflicting start paths. Main lobby start is P2b/P3.
+    canStart: (inGameLobby === true) && player.isPablo && !!player.character,
+    waitingForVip: (inGameLobby === true) && !player.isPablo,
     characters: CHARACTERS.map((c) => ({
       id: c.id, name: c.name, sprite: c.sprite, color: c.color, sheet: c.sheet, tint: c.tint,
       taken: taken.has(c.id) && c.id !== player.character,
@@ -54,11 +57,18 @@ export function handleSelectCharacter(rm, player, payload) {
   if (res.ok) {
     // confirm to the picker (updated taken set) + refresh others so the taken
     // character greys out live + update the roster (TV avatars).
-    const inLobby = rm.room.phase === PHASE.GAME_LOBBY;
+    // D3: char-select confirmation message is appropriate in both GAME_LOBBY and LOBBY
+    const inLobby = rm.room.phase === PHASE.GAME_LOBBY || rm.room.phase === PHASE.LOBBY;
     const title = inLobby
       ? (player.isPablo ? "¡Listo! Pulsa EMPEZAR cuando estéis todos." : "¡Listo! Espera a que el VIP empiece.")
       : "¡Listo! Espera al resto.";
-    pushCharacterSelect(rm, player, { title });
+    // BUG 2 FIX: compute inGameLobby STRICTLY (only true in the per-game lobby).
+    // The confirmation re-push must NOT use the phase-derived default (which would
+    // include PHASE.LOBBY and make canStart===true for the VIP in the main lobby,
+    // creating two conflicting start paths). In PHASE.LOBBY: inGameLobby=false →
+    // canStart stays false. In PHASE.GAME_LOBBY: inGameLobby=true → canStart works.
+    const inGameLobby = rm.room.phase === PHASE.GAME_LOBBY;
+    pushCharacterSelect(rm, player, { title, inGameLobby });
     refreshAllSelects(rm);
     broadcastRoster(rm);
     return true;

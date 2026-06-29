@@ -45,14 +45,26 @@ loadContent(); // banks + token_values (absent → drafts read literal)
 const rm = new RoomManager({ ip: IP, port: PORT });
 const gm = new GameManager(rm);
 
-// Push the lobby scene to the TV (QR + roster). Used on TV connect + roster changes.
+// Push the lobby scene to the TV (QR + roster + cumulative night standings).
+// standings is sorted score desc, joinIndex asc — mirrors buildCeremonyPayload.
+// We read directly from room.allPlayers() (no ctx between games).
 async function pushLobby() {
   const { dataUrl, url } = await rm.room.qr();
+  const standings = [...rm.room.allPlayers()]
+    .sort((a, b) => (b.score || 0) - (a.score || 0) || (a.joinIndex || 0) - (b.joinIndex || 0))
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      score: p.score || 0,
+      color: p.displayColor || p.color || "#888888",
+      isPablo: !!p.isPablo,
+    }));
   toTV(rm, SCENE.LOBBY, {
     qr: dataUrl,
     url,
     code: rm.room.code,
     players: rm.room.roster().players,
+    standings,
   });
 }
 
@@ -106,7 +118,11 @@ const hooks = {
     // platform-level: character selection is handled here, not by a game module
     if (action === ACTION.SELECT_CHARACTER) {
       const picked = handleSelectCharacter(rm, player, payload);
-      if (rm.room.phase === PHASE.LOBBY) safeLobby();
+      if (rm.room.phase === PHASE.LOBBY) {
+        safeLobby(); // re-push the LOBBY TV scene (QR + roster)
+        // D3: a lobby pick also notifies the GameManager for roster refresh consistency
+        if (picked) gm.onCharacterPicked(player);
+      }
       // refresh the per-game lobby TV so picked Pablos show on the roster live, and
       // trigger this Pablo-dino's emote on the TV (server-queued, one at a time).
       // Only on a pick that actually landed (a rejected "taken" pick changes nothing).
@@ -129,9 +145,15 @@ const hooks = {
       }
       return;
     }
-    // VIP (first joiner) presses EMPEZAR in the per-game lobby to start round 1
+    // VIP presses EMPEZAR from the main lobby → open the game board (start())
+    // VIP presses EMPEZAR from a per-game lobby → start round 1 (empezar())
     if (action === HOST.EMPEZAR) {
-      if (player.isPablo && rm.room.phase === PHASE.GAME_LOBBY) gm.empezar(player);
+      if (player.isPablo && rm.room.phase === PHASE.LOBBY) {
+        // D3: in the main lobby the EMPEZAR intent opens the board, same as HOST.START_GAME
+        gm.start();
+      } else if (player.isPablo && rm.room.phase === PHASE.GAME_LOBBY) {
+        gm.empezar(player);
+      }
       return;
     }
     // VIP presses SALTAR during the tutorial to start the game now (non-VIP ignored)

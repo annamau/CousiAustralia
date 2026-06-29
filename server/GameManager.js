@@ -187,7 +187,7 @@ export class GameManager {
 
   // ── PUBLIC ENTRY POINTS ───────────────────────────────────────────────────
 
-  /** Host: start the night (LOBBY → GAME_SELECT). */
+  /** Host: start the night (LOBBY → GAME_SELECT). Night-locks characters here (once). */
   start(sockEntry) {
     const room = this.rm.room;
     if (room.phase !== PHASE.LOBBY) {
@@ -199,21 +199,19 @@ export class GameManager {
       if (sockEntry) errorTo(sockEntry, "min_players", `Se necesitan al menos ${LIMITS.MIN_PLAYERS} jugadores.`);
       return;
     }
+    // D3: night-lock happens HERE (once, when the board opens) — not in empezar().
+    // From this point every player's chosen Couso is permanent for the whole night.
+    this.rm.room.setCharactersLocked(true);
     this._setPhase(PHASE.GAME_SELECT);
     toTV(this.rm, SCENE.GAME_SELECT, { games: Object.values(GAME) });
     this._parkAll("¡Empieza el juego! Espera al anfitrión.");
     this._startTick();
   }
 
-  /** Host: pick a game (LOBBY/GAME_SELECT → INTRO → GAME). The board IS the selection
-   *  screen now, so picking from the LOBBY auto-starts the night. */
+  /** Host: pick a game (GAME_SELECT → INTRO → GAME). D3: no per-game lobby.
+   *  The board (GAME_SELECT) is where the VIP chooses; picking goes straight to INTRO. */
   pickGame(gameId, sockEntry) {
     const room = this.rm.room;
-    if (room.phase === PHASE.LOBBY) {
-      // board → starting a game directly; move into selection then continue
-      this._setPhase(PHASE.GAME_SELECT);
-      this._startTick(); // guarded against double-start internally
-    }
     if (room.phase !== PHASE.GAME_SELECT) {
       if (sockEntry) errorTo(sockEntry, "not_now", "No se puede elegir juego ahora.");
       return;
@@ -223,9 +221,35 @@ export class GameManager {
       if (sockEntry) errorTo(sockEntry, "not_now", "Juego desconocido.");
       return;
     }
-    // → that game's OWN lobby (QR/join/character-select/intro). Players JOIN here, so
-    // we do NOT gate on minPlayers at pick time — the EMPEZAR gate enforces it.
-    this._enterGameLobby(gameId);
+    // D3: gate on min-players HERE (empezar is now dead; nobody else checks)
+    const minPlayers = mod.minPlayers || LIMITS.MIN_PLAYERS;
+    const connected = room.connectedPlayers().length;
+    if (connected < minPlayers) {
+      if (sockEntry) {
+        errorTo(sockEntry, "min_players", `Faltan jugadores: necesitáis ${minPlayers} (sois ${connected}).`);
+      } else {
+        // VIP phone path: route to the VIP player's socket
+        const vip = room.pablo();
+        if (vip && vip.id) {
+          toPlayer(this.rm, vip.id, S2C.ERROR, { code: "min_players", message: `Faltan jugadores: necesitáis ${minPlayers} (sois ${connected}).` });
+        }
+      }
+      return; // phase stays GAME_SELECT
+    }
+    // Clean up any previous game's state before starting the next
+    this._pendingGame = gameId;
+    this._teardownModule();
+    this._clearEmoteQueue();
+    this._clearVoiceQueue();
+    // D3: straight to INTRO — no per-game lobby
+    if (this._introTimer) { clearTimeout(this._introTimer); this._introTimer = null; }
+    this._setPhase(PHASE.INTRO, gameId);
+    toTV(this.rm, SCENE[gameId.toUpperCase()] || gameId, { state: "intro" });
+    this._parkAll("¡Empieza el juego! Mira la tele.");
+    this._introTimer = setTimeout(() => {
+      this._introTimer = null;
+      this._enterTutorial(mod, gameId);
+    }, INTRO_HOLD_SEC * 1000);
   }
 
   /** Open the per-game lobby for `gameId`. (NEW phase between board and the game.) */
@@ -303,11 +327,8 @@ export class GameManager {
       this.refreshGameLobby({ blocked: true });
       return;
     }
-    // PHASE 1: lock the night on the FIRST game start. Idempotent — flipping true
-    // again on later games is harmless. From here, picks persist all night + survive
-    // reconnect (the flag lives on the persistent Room, not a socket). Use the
-    // canonical setter so there's one place that flips the night-lock.
-    this.rm.room.setCharactersLocked(true);
+    // D3: night-lock moved to start() — empezar() no longer sets it.
+    // (Kept comment so a grep for setCharactersLocked finds the surviving call in start())
     this._setPhase(PHASE.INTRO, gameId);
     toTV(this.rm, SCENE[gameId.toUpperCase()] || gameId, { state: "intro" });
     this._parkAll("¡Empieza el juego! Mira la tele.");
@@ -486,12 +507,19 @@ export class GameManager {
     // Room.js is not ours to touch, so we clear the cache field here at the GameManager
     // seam — newNight() is the single place a night ends.
     this.rm.room._nightWinnerId = null;
-    console.log("[GameManager] NEW_NIGHT — scores reset, characters unlocked; back to board.");
+    console.log("[GameManager] NEW_NIGHT — scores reset, characters unlocked; back to lobby.");
     broadcastRoster(this.rm); // scoreboard/roster surfaces refresh to all-zero, no winner
-    // Land on the board; the next picked game re-opens character select (now unlocked).
-    this._setPhase(PHASE.GAME_SELECT);
-    toTV(this.rm, SCENE.GAME_SELECT, { games: Object.values(GAME) });
-    this._parkAll("¡Nueva noche! Marcadores a cero. El anfitrión elige juego.");
+    // BUG 1 FIX: land in PHASE.LOBBY (not GAME_SELECT) so start() can re-run
+    // and re-apply the night-lock on night 2. Landing in GAME_SELECT would skip
+    // the start() gated on PHASE.LOBBY, leaving characters permanently unlocked.
+    this._setPhase(PHASE.LOBBY);
+    // Re-push char-select to every non-spectator so they can pick their Couso for
+    // the new night (characters are now unlocked again after newNight()).
+    for (const p of this.rm.room.connectedPlayers()) {
+      if (!p.spectator) {
+        pushCharacterSelect(this.rm, p, { title: "Nueva noche — elige tu Couso" });
+      }
+    }
   }
 
   /** Build the ceremony payload: a ranked, tie-broken standings + the night's winner.
@@ -599,8 +627,9 @@ export class GameManager {
         this.skip(sockEntry); // abort current game/lobby → the board
         break;
       case HOST.TO_GAME_LOBBY:
-        // back to THIS game's per-game lobby (from mid-game/scoreboard)
-        if (this._pendingGame) this._enterGameLobby(this._pendingGame);
+        // D3: per-game lobby is gone — repoint to skip() → GAME_SELECT board.
+        // (The pause menu's "back to lobby" now returns to the board, not a dead phase.)
+        this.skip(sockEntry);
         break;
       case HOST.TO_CEREMONY:
         this.toCeremony();
@@ -672,12 +701,17 @@ export class GameManager {
   }
 
   /** Called from index.js when a player PICKS a character (intent), so a fresh pick
-   *  in the game-lobby triggers that Pablo-dino's emote. Safe to call any phase. */
+   *  in the main lobby or game-lobby triggers a roster refresh + emote. */
   onCharacterPicked(player) {
-    if (this.rm.room.phase !== PHASE.GAME_LOBBY) return;
     if (!player || player.spectator) return;
-    this._enqueueEmote(player.id);
-    this._pushGameLobby();
+    const phase = this.rm.room.phase;
+    if (phase === PHASE.GAME_LOBBY) {
+      this._enqueueEmote(player.id);
+      this._pushGameLobby();
+    }
+    // In PHASE.LOBBY the TV scene is LOBBY (handled by pushLobby in index.js);
+    // the broadcastRoster in characterFlow.handleSelectCharacter already updates
+    // the roster — nothing more needed here for LOBBY phase picks.
   }
 
   /** Called from lifecycle hooks when a player's grace expires. */
