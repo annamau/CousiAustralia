@@ -421,6 +421,22 @@ function authorName(ctx, authorId) {
   return ctx.player(authorId)?.name || "?";
 }
 
+/**
+ * Human twisters still EXPECTED to submit this round: routed a twist, not Gene,
+ * and still CONNECTED. Used by BOTH the onIntent close-early gate and the
+ * onPlayerLeave disconnect re-check so they agree on the same denominator. A
+ * twister whose connection dropped (connected===false) is excluded immediately —
+ * even though their player record lingers during the disconnect grace — so the
+ * twist phase advances early instead of hanging to twistDeadline. (Mirrors the
+ * answer/vote branches, which exclude the just-disconnected player via the
+ * connected filter inside ctx.players()/expectedSubmitters.)
+ */
+function liveHumanTwisters(state, ctx) {
+  return [...state.routing.values()].filter(
+    (tid) => tid !== GENE && ctx.player(tid)?.connected === true
+  );
+}
+
 // ─── Sub-state: VOTE ──────────────────────────────────────────────────────────
 
 function advanceToVote(state, ctx) {
@@ -676,20 +692,20 @@ const surviveTheInternet = {
         message: "¡Enviado! Ahora alguien lo va a retorcer…",
       });
 
-      const total = ctx.players().length;
+      const total = ctx.expectedSubmitters();
       const count = state.answers.size;
       ctx.tv(SCENE.SURVIVE, {
         state: "answer",
         prompt: ctx.resolveTokens(q.text),
         count,
         total,
-        seconds: Math.max(0, Math.round((state.answerDeadline - Date.now()) / 1000)),
+        ...ctx.deadlinePayload(state.answerDeadline),
       });
 
-      if (count >= total) {
+      ctx.maybeAdvanceWhen(count, total, () => {
         ctx.cue(CUE.EVERYONE_IN);
         advanceToTwist(state, ctx);
-      }
+      });
       return;
     }
 
@@ -711,20 +727,22 @@ const surviveTheInternet = {
         message: "¡Zasca enviado! A ver si cuela…",
       });
 
-      // Count human twists vs human twisters expected.
-      const humanTwisters = [...state.routing.values()].filter((tid) => tid !== GENE && ctx.player(tid));
+      // Count human twists vs human twisters expected. A twister counts only if
+      // they were routed a twist AND are still CONNECTED — a disconnected twister
+      // can never submit, so leaving them in the denominator would hang the phase.
+      const humanTwisters = liveHumanTwisters(state, ctx);
       const submitted = [...state.twists.keys()].filter((tid) => tid !== GENE).length;
       ctx.tv(SCENE.SURVIVE, {
         state: "twist",
         count: submitted,
         total: humanTwisters.length,
-        seconds: Math.max(0, Math.round((state.twistDeadline - Date.now()) / 1000)),
+        ...ctx.deadlinePayload(state.twistDeadline),
       });
 
-      if (submitted >= humanTwisters.length) {
+      ctx.maybeAdvanceWhen(submitted, humanTwisters.length, () => {
         ctx.cue(CUE.EVERYONE_IN);
         advanceToVote(state, ctx);
-      }
+      });
       return;
     }
 
@@ -755,14 +773,14 @@ const surviveTheInternet = {
           ...(it.photo ? { photo: it.photo } : {}),
         })),
         count: state.votes.size,
-        seconds: Math.max(0, Math.round((state.voteDeadline - Date.now()) / 1000)),
+        ...ctx.deadlinePayload(state.voteDeadline),
       });
 
-      const eligibleVoters = ctx.players().length;
-      if (state.votes.size >= eligibleVoters) {
+      const eligibleVoters = ctx.expectedSubmitters();
+      ctx.maybeAdvanceWhen(state.votes.size, eligibleVoters, () => {
         ctx.cue(CUE.EVERYONE_IN);
         advanceToReveal(state, ctx);
-      }
+      });
     }
   },
 
@@ -797,8 +815,27 @@ const surviveTheInternet = {
     const state = this._state;
     if (!state) return;
 
-    if (state.subState === "vote") {
-      const eligibleVoters = ctx.players().length;
+    // A disconnected player can never submit — re-check the all-in condition so
+    // the phase advances EARLY instead of hanging to the hard timer. The
+    // ctx.after(...) timer remains the inviolable backstop in every case.
+    if (state.subState === "answer") {
+      // expected = remaining connected non-spectator players (leaver excluded).
+      const expected = ctx.expectedSubmitters();
+      if (expected > 0 && state.answers.size >= expected) {
+        advanceToTwist(state, ctx);
+      }
+    } else if (state.subState === "twist") {
+      // Mirror the onIntent twist gate: count human twisters still CONNECTED.
+      // On the immediate-drop path the leaver's record still exists (grace not
+      // expired) but connected===false, so we must exclude by connectedness — not
+      // record presence — to drop them from the denominator NOW (matches answer/vote).
+      const humanTwisters = liveHumanTwisters(state, ctx);
+      const submitted = [...state.twists.keys()].filter((tid) => tid !== GENE).length;
+      if (humanTwisters.length > 0 && submitted >= humanTwisters.length) {
+        advanceToVote(state, ctx);
+      }
+    } else if (state.subState === "vote") {
+      const eligibleVoters = ctx.expectedSubmitters();
       if (eligibleVoters > 0 && state.votes.size >= eligibleVoters) {
         advanceToReveal(state, ctx);
       }

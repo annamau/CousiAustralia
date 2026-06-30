@@ -382,14 +382,16 @@ const quixort = {
         count: state.submissions.size,
         total: totalPlayers,
         practice: !!item.is_practice,
-        seconds: Math.max(0, Math.round((state.sortDeadline - Date.now()) / 1000)),
+        ...ctx.deadlinePayload(state.sortDeadline),
       });
 
-      // If ALL connected players have submitted, advance early
-      if (state.submissions.size >= totalPlayers) {
+      // If ALL connected non-spectator players have submitted, advance early.
+      // Spectators are gated out of onIntent so they can never submit — counting
+      // them in the denominator would hang the sort phase to sortDeadline.
+      ctx.maybeAdvanceWhen(state.submissions.size, ctx.expectedSubmitters(), () => {
         ctx.cue(CUE.EVERYONE_IN);
         advanceToReveal(state, ctx);
-      }
+      });
     }
   },
 
@@ -441,7 +443,8 @@ const quixort = {
     // If sort phase: dropped player's last order (or none) will score 0.
     // Check if remaining connected players have all submitted → advance early.
     if (state.subState === "sort") {
-      const totalConnected = ctx.players().length; // now excludes the dropped player
+      // Spectator-excluding (matches the close-early gate); leaver already excluded.
+      const totalConnected = ctx.expectedSubmitters();
       if (totalConnected > 0 && state.submissions.size >= totalConnected) {
         advanceToReveal(state, ctx);
       }

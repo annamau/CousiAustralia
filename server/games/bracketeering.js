@@ -745,13 +745,13 @@ const bracketeering = {
         commentator: ctx.resolveTokens(q.commentator || ""),
         count,
         total,
-        seconds: Math.max(0, Math.round((state.answerDeadline - Date.now()) / 1000)),
+        ...ctx.deadlinePayload(state.answerDeadline),
       });
 
-      if (count >= total) {
+      ctx.maybeAdvanceWhen(count, ctx.expectedSubmitters(), () => {
         ctx.cue(CUE.EVERYONE_IN);
         buildBracketAndStart(state, ctx);
-      }
+      });
       return;
     }
 
@@ -796,13 +796,13 @@ const bracketeering = {
         matchNo: state.matchIdx + 1,
         matchTotal: round.length,
         pot: potTotal(state),
-        seconds: Math.max(0, Math.round((state.betDeadline - Date.now()) / 1000)),
+        ...ctx.deadlinePayload(state.betDeadline),
       });
 
-      if (state.bets.size >= ctx.players().length) {
+      ctx.maybeAdvanceWhen(state.bets.size, ctx.expectedSubmitters(), () => {
         ctx.cue(CUE.EVERYONE_IN);
         resolveCurrentMatch(state, ctx);
-      }
+      });
       return;
     }
   },
@@ -859,12 +859,12 @@ const bracketeering = {
     if (!state) return;
 
     if (state.subState === "answer") {
-      const total = ctx.players().length;
+      const total = ctx.expectedSubmitters();
       if (total > 0 && state.answers.size >= total) {
         buildBracketAndStart(state, ctx);
       }
     } else if (state.subState === "bet") {
-      const total = ctx.players().length;
+      const total = ctx.expectedSubmitters();
       if (total > 0 && state.bets.size >= total) {
         resolveCurrentMatch(state, ctx);
       }

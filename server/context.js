@@ -8,6 +8,11 @@ import {
 } from "./send.js";
 import { bankFor, resolveTokens as resolveTokensFn } from "./content.js";
 import { msg } from "../src/shared/protocol.js";
+import {
+  deadlinePayload,
+  expectedSubmitters as expectedSubmittersFn,
+  maybeAdvanceWhen,
+} from "./countdown.js";
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -202,6 +207,16 @@ export function makeContext(rm, gameId, gameManager) {
     return resolveTokensFn(str);
   }
 
+  // ── countdown contract ────────────────────────────────────────────────────
+  // The contract lives in ./countdown.js (one auditable place, dependency-free).
+  // `deadlinePayload` and `maybeAdvanceWhen` are imported as-is; expectedSubmitters
+  // is bound to this room.
+
+  /** Connected, non-spectator players expected to submit this phase. */
+  function expectedSubmitters() {
+    return expectedSubmittersFn(rm.room);
+  }
+
   const _bank = bankFor(gameId);
   const config = _bank?.config || {};
 
@@ -245,6 +260,10 @@ export function makeContext(rm, gameId, gameManager) {
     bank,
     resolveTokens,
     config,
+    // countdown contract
+    deadlinePayload,
+    expectedSubmitters,
+    maybeAdvanceWhen,
     // callbacks
     flagCallback,
     callbacks,

@@ -526,7 +526,7 @@ const fibbage = {
 
       // Update TV count
       const q = state.questions[state.questionIdx];
-      const total = ctx.players().length;
+      const total = ctx.expectedSubmitters();
       const count = state.lies.size;
       ctx.tv(SCENE.FIBBAGE, {
         state: "write",
@@ -534,14 +534,14 @@ const fibbage = {
         promptShort: ctx.resolveTokens(q.prompt_short || q.prompt),
         count,
         total,
-        seconds: Math.max(0, Math.round((state.writeDeadline - Date.now()) / 1000)),
+        ...ctx.deadlinePayload(state.writeDeadline),
       });
 
       // If everyone has submitted, advance early
-      if (count >= total) {
+      ctx.maybeAdvanceWhen(count, total, () => {
         ctx.cue(CUE.EVERYONE_IN);
         advanceToVote(state, ctx, q);
-      }
+      });
       return;
     }
 
@@ -570,14 +570,14 @@ const fibbage = {
         question: ctx.resolveTokens(q.prompt_short || q.prompt),
         options: state.options.map((o) => ({ id: o.id, label: o.label })),
         count: state.votes.size,
-        seconds: Math.max(0, Math.round((state.voteDeadline - Date.now()) / 1000)),
+        ...ctx.deadlinePayload(state.voteDeadline),
       });
 
       // If everyone who could vote has voted, advance early
-      const eligibleVoters = ctx.players().length;
-      if (state.votes.size >= eligibleVoters) {
+      const eligibleVoters = ctx.expectedSubmitters();
+      ctx.maybeAdvanceWhen(state.votes.size, eligibleVoters, () => {
         advanceToReveal(state, ctx, q);
-      }
+      });
     }
   },
 
@@ -634,10 +634,19 @@ const fibbage = {
   onPlayerLeave(player, ctx) {
     const state = this._state;
     if (!state) return;
-    // If write phase: their pending lie slot is just dropped (they never submitted)
-    // If vote phase: their vote slot is empty — check if we can now advance
-    if (state.subState === "vote") {
-      const eligibleVoters = ctx.players().length; // now excludes the dropped player
+    // A disconnected player can never submit — re-check the all-in condition so the
+    // phase advances EARLY instead of hanging to the hard deadline. The
+    // writeDeadline / voteDeadline ctx.after(...) timers remain the backstop. The
+    // expected count is spectator-excluding (matches the close-early gates above).
+    if (state.subState === "write") {
+      // Mirror the write close-early gate (count >= expected).
+      const expected = ctx.expectedSubmitters(); // now excludes the dropped player
+      if (state.lies.size >= expected && expected > 0) {
+        const q = state.questions[state.questionIdx];
+        if (q) advanceToVote(state, ctx, q);
+      }
+    } else if (state.subState === "vote") {
+      const eligibleVoters = ctx.expectedSubmitters(); // now excludes the dropped player
       if (state.votes.size >= eligibleVoters && eligibleVoters > 0) {
         const q = state.questions[state.questionIdx];
         if (q) advanceToReveal(state, ctx, q);

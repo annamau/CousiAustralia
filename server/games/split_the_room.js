@@ -446,7 +446,7 @@ const splitTheRoom = {
         dilemmaTemplate: displayTemplate,
         count: 1,
         total: 1,
-        seconds: Math.max(0, Math.round((state.fillDeadline - Date.now()) / 1000)),
+        ...ctx.deadlinePayload(state.fillDeadline),
       });
 
       ctx.cue(CUE.EVERYONE_IN);
@@ -480,20 +480,22 @@ const splitTheRoom = {
       const dilemma = state.dilemmas[state.roundIdx];
       const rawTemplate = ctx.resolveTokens(dilemma.dilemma);
       const completedDilemma = spliceFill(rawTemplate, state.fill || "______");
-      const votersAll = ctx.players().filter((p) => p.id !== authorId);
+      // Eligible voters exclude the author AND spectators (spectators are gated
+      // out of onIntent and can never vote — counting them would hang the phase).
+      const votersAll = ctx.players().filter((p) => !p.spectator && p.id !== authorId);
       ctx.tv(SCENE.SPLIT, {
         state: "vote",
         dilemma: completedDilemma,
         count: state.votes.size,
         total: votersAll.length,
-        seconds: Math.max(0, Math.round((state.voteDeadline - Date.now()) / 1000)),
+        ...ctx.deadlinePayload(state.voteDeadline),
       });
 
       // Advance early if all eligible voters have voted
-      if (state.votes.size >= votersAll.length) {
+      ctx.maybeAdvanceWhen(state.votes.size, votersAll.length, () => {
         ctx.cue(CUE.EVERYONE_IN);
         advanceToReveal(state, ctx);
-      }
+      });
     }
   },
 
@@ -576,9 +578,11 @@ const splitTheRoom = {
     if (!state) return;
 
     if (state.subState === "vote") {
-      // Dropped player's vote slot is empty — check if remaining eligible voters all voted
+      // Dropped player's vote slot is empty — check if remaining eligible voters all
+      // voted. Mirror the onIntent gate: exclude the author AND spectators so the
+      // re-check and close-early agree (leaver already excluded from ctx.players()).
       const authorId = state.authorOrder[state.authorIdx % state.authorOrder.length];
-      const votersAll = ctx.players().filter((p) => p.id !== authorId);
+      const votersAll = ctx.players().filter((p) => !p.spectator && p.id !== authorId);
       if (votersAll.length > 0 && state.votes.size >= votersAll.length) {
         advanceToReveal(state, ctx);
       }

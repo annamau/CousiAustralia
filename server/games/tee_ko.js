@@ -347,7 +347,9 @@ function startDraw(state, ctx) {
 }
 
 function drawsExpected(ctx) {
-  return ctx.players().length * DRAWINGS_PER_PLAYER;
+  // Per-player base excludes spectators (they can't submit) — spectators must
+  // never inflate the denominator or the draw phase hangs to drawDeadline.
+  return ctx.expectedSubmitters() * DRAWINGS_PER_PLAYER;
 }
 
 function drawsCollected(state) {
@@ -436,7 +438,8 @@ function pushBuildHand(state, ctx, playerId, seconds) {
 }
 
 function buildsExpected(ctx) {
-  return ctx.players().length;
+  // Spectators can't build — exclude them so the build phase doesn't hang.
+  return ctx.expectedSubmitters();
 }
 
 // ─── GAUNTLET ─────────────────────────────────────────────────────────────────
@@ -747,13 +750,13 @@ const teeKo = {
         state: "draw",
         count: done,
         total: ctx.players().length,
-        seconds: Math.max(0, Math.round((state.drawDeadline - Date.now()) / 1000)),
+        ...ctx.deadlinePayload(state.drawDeadline),
       });
 
-      if (drawsCollected(state) >= drawsExpected(ctx)) {
+      ctx.maybeAdvanceWhen(drawsCollected(state), drawsExpected(ctx), () => {
         ctx.cue(CUE.EVERYONE_IN);
         startSlogan(state, ctx);
-      }
+      });
       return;
     }
 
@@ -790,13 +793,13 @@ const teeKo = {
         state: "slogan",
         count: done,
         total: ctx.players().length,
-        seconds: Math.max(0, Math.round((state.slogDeadline - Date.now()) / 1000)),
+        ...ctx.deadlinePayload(state.slogDeadline),
       });
 
-      if (slogansCollected(state) >= ctx.players().length * SLOGANS_PER_PLAYER) {
+      ctx.maybeAdvanceWhen(slogansCollected(state), ctx.expectedSubmitters() * SLOGANS_PER_PLAYER, () => {
         ctx.cue(CUE.EVERYONE_IN);
         advanceToBuild(state, ctx);
-      }
+      });
       return;
     }
 
@@ -821,13 +824,13 @@ const teeKo = {
         state: "build",
         count: state.builtBy.size,
         total: ctx.players().length,
-        seconds: Math.max(0, Math.round((state.buildDeadline - Date.now()) / 1000)),
+        ...ctx.deadlinePayload(state.buildDeadline),
       });
 
-      if (state.builtBy.size >= buildsExpected(ctx)) {
+      ctx.maybeAdvanceWhen(state.builtBy.size, buildsExpected(ctx), () => {
         ctx.cue(CUE.EVERYONE_IN);
         advanceToGauntlet(state, ctx);
-      }
+      });
       return;
     }
 
@@ -848,9 +851,11 @@ const teeKo = {
       ctx.cue(CUE.VOTE_TICK);
       ctx.promptPlayer(player.id, SCREEN.WAIT, { message: "Voto echado. A ver quién sobrevive." });
 
-      // Eligible voters = connected players who don't own EITHER shirt in this match.
+      // Eligible voters = connected NON-SPECTATOR players who don't own EITHER
+      // shirt in this match. Spectators can't vote (gated out of onIntent), so
+      // counting them would make `votes.size >= eligible` unsatisfiable → hang.
       const eligible = ctx.players().filter(
-        (p) => shirtA?.authorId !== p.id && shirtB?.authorId !== p.id
+        (p) => !p.spectator && shirtA?.authorId !== p.id && shirtB?.authorId !== p.id
       ).length;
 
       ctx.tv(SCENE.TEEKO, {
@@ -859,10 +864,13 @@ const teeKo = {
         shirtB: shirtCard(shirtB),
         count: state.votes.size,
         total: ctx.players().length,
-        seconds: Math.max(0, Math.round((state.voteDeadline - Date.now()) / 1000)),
+        ...ctx.deadlinePayload(state.voteDeadline),
         suddenDeath: isSuddenDeath(state),
       });
 
+      // NOTE: kept open-coded (not routed through maybeAdvanceWhen) — the
+      // `eligible > 0` guard is load-bearing: with 0 eligible voters,
+      // `votes.size (0) >= 0` would wrongly resolve the match. Correctness > uniformity.
       if (eligible > 0 && state.votes.size >= eligible) {
         ctx.cue(CUE.EVERYONE_IN);
         resolveMatch(state, ctx);
@@ -918,13 +926,41 @@ const teeKo = {
     const state = this._state;
     if (!state) return;
 
+    // A disconnected player can never submit — re-check the all-in condition so
+    // the phase advances EARLY instead of hanging to the hard timer. Each
+    // ctx.after(...) timer stays the inviolable backstop. Mirrors the onIntent
+    // close-early gates with the leaver already excluded from ctx.players().
+    if (state.subState === "draw") {
+      const expected = drawsExpected(ctx);
+      if (expected > 0 && drawsCollected(state) >= expected) {
+        startSlogan(state, ctx);
+      }
+      return;
+    }
+    if (state.subState === "slogan") {
+      const expected = ctx.expectedSubmitters() * SLOGANS_PER_PLAYER;
+      if (expected > 0 && slogansCollected(state) >= expected) {
+        advanceToBuild(state, ctx);
+      }
+      return;
+    }
+    if (state.subState === "build") {
+      const expected = buildsExpected(ctx);
+      if (expected > 0 && state.builtBy.size >= expected) {
+        advanceToGauntlet(state, ctx);
+      }
+      return;
+    }
+
     // If the room emptied of eligible voters during a match, resolve early.
+    // Mirror the onIntent gauntlet gate EXACTLY (non-spectator, non-owner) so the
+    // re-check and the close-early agree on the same eligible-voter denominator.
     if (state.subState === "gauntlet") {
       const [idA, idB] = state.roundPairs[state.pairIdx] || [];
       const shirtA = state.shirts.get(idA);
       const shirtB = state.shirts.get(idB);
       const eligible = ctx.players().filter(
-        (p) => shirtA?.authorId !== p.id && shirtB?.authorId !== p.id
+        (p) => !p.spectator && shirtA?.authorId !== p.id && shirtB?.authorId !== p.id
       ).length;
       if (eligible > 0 && state.votes.size >= eligible) {
         resolveMatch(state, ctx);
