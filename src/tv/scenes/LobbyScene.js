@@ -28,9 +28,14 @@ const LEFT_W = 760;                   // left panel width
 const PANEL_H = CONTENT_BOT - CONTENT_TOP; // left panel fills the content band
 
 const BOX = 480;                     // square box size (fits the content band w/ peeks)
-const BOX_X = DESIGN.w - 440;        // carousel center x (boxes centered here)
+// Carousel box gets the SAME margin from the right screen edge as the left card has from
+// the left edge (LEFT_X). Box right edge = DESIGN.w - LEFT_X → BOX_X = that minus BOX/2.
+const RIGHT_MARGIN = LEFT_X;         // symmetric with the left card
+const BOX_X = DESIGN.w - RIGHT_MARGIN - BOX / 2; // box right edge sits RIGHT_MARGIN from the edge
 const BOX_GAP = 560;                 // vertical spacing between boxes (selected→peek)
-const DOTS_X = Math.min(DESIGN.w - 44, BOX_X + BOX / 2 + 56); // breadcrumbs RIGHT of boxes
+// Dots breadcrumbs sit INSIDE the right margin — just LEFT of the box (not past its right
+// edge), so the whole carousel cluster stays within the symmetric margin.
+const DOTS_X = BOX_X - BOX / 2 - 34;
 
 // MARCADOR ribbon (cumulative night standings) — docked in the TOP-RIGHT band, ABOVE
 // the carousel mask (which starts at CONTENT_TOP-10). The wordmark is capped to the
@@ -258,8 +263,14 @@ export class LobbyScene extends Scene {
     // so the outline ENCLOSES every inner component (title, desc, the wide preview, JUGAR).
     // Title/desc still wrap at the original narrower column for readability.
     const PEEK_X = 44;
-    const PEEK_RIGHT = (BOX_X - BOX / 2 - 30) - 40 - LEFT_X; // stop ~40px short of the boxes
-    const pw = PEEK_RIGHT + 44;          // card right edge = preview right edge + padding
+    // The card stops short of the carousel, leaving a gutter for the dots breadcrumbs
+    // (which now live LEFT of the box, inside the symmetric right margin). DOTS_X is the
+    // dots' center; reserve ~30px each side of it so the card never overlaps them.
+    // card RIGHT edge (screen space) = LEFT_X + pw = LEFT_X + PEEK_RIGHT + 44, and we want
+    // that to land ~30px left of the dots' center → solve for PEEK_RIGHT.
+    const CARD_PAD_R = 44;
+    const PEEK_RIGHT = (DOTS_X - 30) - LEFT_X - CARD_PAD_R;
+    const pw = PEEK_RIGHT + CARD_PAD_R;  // card right edge = preview right edge + padding
     const ph = PANEL_H;
     const textW = LEFT_W;                 // title/desc wrap within the original column width
     const card = stickerCard(pw, ph, { fill: gt.bg, radius: 26, outlineW: 7 });
@@ -351,7 +362,9 @@ export class LobbyScene extends Scene {
         const vw = vid.videoWidth || 16, vh = vid.videoHeight || 9;
         const s = Math.min(w / vw, h / vh);
         const rw = vw * s, rh = vh * s;                 // rendered video size
-        const rx = x + (w - rw) / 2, ry = y + (h - rh) / 2; // centered in the band
+        // LEFT-align the video to the band's left edge so its left edge lines up with the
+        // title + subtitle (all flush at PEEK_X). Vertically centered in the band.
+        const rx = x, ry = y + (h - rh) / 2;
         spr.width = rw; spr.height = rh; spr.x = rx; spr.y = ry;
         const mask = new Graphics();
         mask.roundRect(rx, ry, rw, rh, 14).fill({ color: 0xffffff });
