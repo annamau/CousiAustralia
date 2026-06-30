@@ -12,7 +12,6 @@ import { AudioManager } from "../audio/AudioManager.js";
 import { GameBox } from "../core/GameBox.js";
 import { GAME_META, BOARD_ORDER, CHORUS_WINDOWS } from "../../shared/gameMeta.js";
 import { HOST } from "../../shared/protocol.js";
-import { makeJugarButton } from "../core/JugarButton.js";
 
 const T = theme("lobby");
 const N = BOARD_ORDER.length;       // 6 games
@@ -273,20 +272,19 @@ export class LobbyScene extends Scene {
     // Taller than before so the video is actually watchable; sits between the desc and JUGAR.
     const peekW = PEEK_RIGHT - PEEK_X;
     const peekY = Math.min(ph - 360, desc.y + desc.height + 28);
-    const peekH = (ph - 132) - peekY - 24; // fill down to ~the JUGAR row, with a margin
+    // No JUGAR button anymore — the video extends all the way to the bottom margin so it
+    // fills the space the button used to take. (You start a game by clicking the CARD;
+    // phones still start via the VIP remote.)
+    const peekH = (ph - 44) - peekY; // fill down to the bottom card margin
     const peek = this._sneakPeek(gt, peekW, peekH);
     peek.x = PEEK_X; peek.y = peekY; card.addChild(peek);
     this._previewPlaceholder = peek; // the video hides this filmstrip once it loads
     // try the looping preview video on top of the filmstrip (falls back to it if absent).
     this._loadPreviewVideo(gid, card, PEEK_X, peekY, peekW, peekH, gt);
-    // JUGAR — per-game press effect (see JugarButton.js)
-    const btn = makeJugarButton(gt, {
-      track: (t) => this.track(t),
-      particles: this.ctx.particles,
-      onFire: (g) => this.ctx.send?.(HOST.PICK_GAME, { game: g }),
-      gid,
-    });
-    btn.x = (textW - 320) / 2; btn.y = ph - 132; card.addChild(btn); // centered under the text column
+
+    // Click the whole card to play this game (replaces the JUGAR button).
+    card.eventMode = "static"; card.cursor = "pointer";
+    card.on("pointertap", () => this.ctx.send?.(HOST.PICK_GAME, { game: gid }));
 
     // morph-in pop
     card.alpha = 0; card.scale.set(0.96);
@@ -344,9 +342,10 @@ export class LobbyScene extends Scene {
       try {
         const tex = Texture.from(vid);
         const spr = new Sprite(tex);
-        // COVER-fit into the band (fill + crop), then mask to the rounded band rect.
+        // CONTAIN-fit into the band (whole frame visible, never cropped), centered;
+        // the themed card bg shows through any letterbox. Masked to the rounded rect.
         const vw = vid.videoWidth || 16, vh = vid.videoHeight || 9;
-        const s = Math.max(w / vw, h / vh);
+        const s = Math.min(w / vw, h / vh);
         spr.width = vw * s; spr.height = vh * s;
         spr.x = x + (w - spr.width) / 2; spr.y = y + (h - spr.height) / 2;
         const mask = new Graphics();
