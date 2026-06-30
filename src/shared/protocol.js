@@ -210,6 +210,9 @@ export const HOST = Object.freeze({
   PICK_CALLBACK: "pick_callback", // {text}    inject a harvested line into a {{BLANK}}
   TO_CEREMONY: "to_ceremony", // {}            jump to the Australia send-off
   NEW_NIGHT: "new_night", // {}                host: reset all scores AND coins + unlock characters for a fresh night
+  // P4: crash-recovery resume prompt (shown at TV boot when a recent snapshot exists).
+  RESUME_NIGHT: "resume_night", // {}         host chose "retomar la noche anterior"
+  FRESH_NIGHT: "fresh_night",   // {}         host chose "empezar de cero"
 });
 
 /** Platform-wide timing/keepalive truth (resolves review Blocker #2). The Godot

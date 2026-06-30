@@ -123,21 +123,36 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
   // ONLY on a genuine COLD boot: PHASE.LOBBY with zero players joined. The moment anyone
   // has joined (or any later phase), a reload resumes in place — no repeated door anim.
   let _resumed = false;
+  // ctx.send must be set BEFORE onWelcome may need it (for the resume prompt).
+  // We assign it here (not after net.connect()) so the first onWelcome can already use it.
+  ctx.send = (action, payload) => net.send("c2s/host", { action, payload });
+
   const net = new TvNet({
     onWelcome: (d) => {
-      sm.current?.onWelcome?.(d);
       const snap = d.snapshot;
       const onIntro = sm.current?.key === BROKEN_ROOM_KEY || sm.current?.key === GAME_INTRO_KEY;
-      if (snap && !_resumed && onIntro) {
-        const joined = snap.roster?.players?.length || 0;
-        const nightUnderway = (snap.phase && snap.phase !== PHASE.LOBBY) || joined > 0;
-        if (nightUnderway) {
-          _resumed = true;
-          _introDone = true; // neutralize the trailer's one-shot goLobby
-          const key = keyFor(snap.phase || PHASE.LOBBY, snap.game);
-          sm.goTo(key, snap.state || {}, { transition: false });
+
+      // P4: if the snapshot is resumable and we're still on the boot screen, show the
+      // resume prompt BEFORE any mid-night fast-resume logic fires. The overlay waits
+      // for the host's choice; HOST.RESUME_NIGHT / HOST.FRESH_NIGHT are sent from there.
+      if (snap?.resumable && onIntro && !_resumed) {
+        sm.current?.onWelcome?.(snap);
+        // Do NOT auto-resume — wait for host's explicit pick. Fall through to roster/code.
+      } else {
+        sm.current?.onWelcome?.(d);
+        // Mid-night fast-resume: snap has actual phase (non-lobby, no resumable flag).
+        if (snap && !_resumed && onIntro) {
+          const joined = snap.roster?.players?.length || 0;
+          const nightUnderway = (snap.phase && snap.phase !== PHASE.LOBBY) || joined > 0;
+          if (nightUnderway) {
+            _resumed = true;
+            _introDone = true; // neutralize the trailer's one-shot goLobby
+            const key = keyFor(snap.phase || PHASE.LOBBY, snap.game);
+            sm.goTo(key, snap.state || {}, { transition: false });
+          }
         }
       }
+
       if (d.snapshot?.roster) sm.current?.setRoster?.(d.snapshot.roster.players);
       if (d.roomCode) sm.current?.setCode?.(d.roomCode);
     },

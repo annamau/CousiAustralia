@@ -41,12 +41,28 @@ export function onHello(rm, socketId, d, hooks) {
     // TV (host) binds; re-bind hostId on (re)connect.
     rm.room.hostId = socketId;
     const token = d.token || makeToken();
+    // P4: if a recent crash-recovery snapshot exists (stashed on rm._bootSnap at boot),
+    // include a resumable summary in WELCOME so the TV can show the resume prompt.
+    const bootSnap = rm._bootSnap || null;
+    const resumable = bootSnap ? {
+      resumable: true,
+      playerCount: (bootSnap.players || []).length,
+      phase: bootSnap.phase,
+      savedAt: bootSnap.savedAt || null,
+      // Include a brief leader summary so the TV prompt can show "líder: Y".
+      leader: (() => {
+        const ps = (bootSnap.players || []).filter((p) => !p.isBot);
+        if (!ps.length) return null;
+        const sorted = ps.slice().sort((a, b) => (b.score || 0) - (a.score || 0));
+        return sorted[0].name || null;
+      })(),
+    } : { resumable: false };
     toSocket(sockEntry, S2C.WELCOME, {
       role: ROLE.TV,
       token,
       roomCode: rm.room.code,
       you: null,
-      snapshot: buildSnapshot(rm, null),
+      snapshot: { ...buildSnapshot(rm, null), ...resumable },
     });
     broadcastRoster(rm);
     hooks?.onTvConnected?.();

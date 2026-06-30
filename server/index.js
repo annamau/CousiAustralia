@@ -17,6 +17,7 @@ import { BotDriver } from "./BotDriver.js";
 import { startWS } from "./ws.js";
 import { loadContent, loadContentFromDb } from "./content.js";
 import { initDb } from "./db.js";
+import * as snapshots from "./snapshots.js";
 import { toTV, broadcastRoster } from "./send.js";
 import { pushCharacterSelect, handleSelectCharacter } from "./characterFlow.js";
 import { HOST, SCENE, ACTION, PHASE, LIMITS } from "../src/shared/protocol.js";
@@ -79,6 +80,12 @@ async function pushLobby() {
 }
 
 const safeLobby = () => pushLobby().catch((e) => console.error("pushLobby failed:", e));
+
+// P4: send the resume prompt to the TV on first connection if a recent snapshot exists.
+// The TV's BrokenRoomScene/boot flow shows the prompt when WELCOME carries resumable:true.
+// The snapshot is stashed on rm._bootSnap at boot; consumed once when the host picks
+// RESUME_NIGHT (hydrate) or FRESH_NIGHT (discard).
+
 const hooks = {
   onTvConnected: () => {
     // On TV (re)connect, repaint whatever scene is live so a mid-night reload doesn't
@@ -104,6 +111,20 @@ const hooks = {
     gm.onPlayerDrop(player);
   },
   onHost: (action, payload, sockEntry) => {
+    // P4: resume-prompt responses — host picks RESUME or FRESH before the night begins.
+    if (action === HOST.RESUME_NIGHT) {
+      if (rm._bootSnap) {
+        snapshots.hydrateRoom(rm, rm._bootSnap);
+        rm._bootSnap = null; // consumed
+      }
+      gm.onHost(HOST.RESUME_NIGHT, payload, sockEntry);
+      return;
+    }
+    if (action === HOST.FRESH_NIGHT) {
+      rm._bootSnap = null; // discard
+      gm.onHost(HOST.FRESH_NIGHT, payload, sockEntry);
+      return;
+    }
     // SET_PABLO: always valid in lobby + game_select; also handled inside GameManager
     if (action === HOST.SET_PABLO && payload.playerId) {
       rm.room.setPablo(payload.playerId);
@@ -215,10 +236,18 @@ const server = createServer(async (req, res) => {
 
 startWS(server, rm, hooks);
 
-// Boot: DB init → DB-sourced banks (overwrite _banks if equal to JSON) → listen.
+// Boot: DB init → DB-sourced banks → snapshot check → listen.
 // loadContent() already ran above (JSON fallback always in _banks first).
 await initDb();
 await loadContentFromDb();
+
+// P4: check for a recent crash-recovery snapshot.
+// If one exists, stash it so the TV resume-prompt can access it.
+// hydrateRoom is NOT called yet — the host must explicitly pick RESUME or FRESH.
+const _bootSnap = await snapshots.loadSnapshot();
+// Expose the boot snap to the WELCOME builder and the TV resume prompt.
+// We store it on the RoomManager (already a singleton) so lifecycle.js can read it.
+rm._bootSnap = _bootSnap || null;
 
 server.listen(PORT, () => {
   const line = "─".repeat(46);

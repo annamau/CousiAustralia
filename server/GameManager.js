@@ -9,6 +9,7 @@ import {
 import { makeContext } from "./context.js";
 import { registry } from "./games/index.js";
 import * as analytics from "./analytics.js";
+import * as snapshots from "./snapshots.js";
 import { pushCharacterSelect } from "./characterFlow.js";
 import { tutorialSteps } from "./tutorials.js";
 import { DINO_ANIM } from "../src/shared/characters.js";
@@ -262,6 +263,9 @@ export class GameManager {
     if (!game) delete phasePayload.game;
     if (!state) delete phasePayload.state;
     broadcast(this.rm, S2C.PHASE, phasePayload);
+    // P4: fire-and-forget snapshot after every phase transition (night-level recovery).
+    // NEVER awaited — must not block the event loop. Errors are swallowed by .catch(()=>{}).
+    void snapshots.saveSnapshot(this.rm.room).catch(() => {});
   }
 
   /** Park all connected players on the waiting screen (no active task). */
@@ -615,6 +619,43 @@ export class GameManager {
     }
   }
 
+  // ── P4 RESUME / FRESH NIGHT ───────────────────────────────────────────────
+
+  /** Host chose RESUME_NIGHT: the snapshot has already been hydrated into the room
+   *  by index.js at boot. Push the live scene (board + phone prompts if GAME_SELECT;
+   *  lobby if LOBBY; ceremony if CEREMONY). */
+  _resumeNight() {
+    const phase = this.rm.room.phase;
+    broadcastRoster(this.rm); // bring every newly-connected socket up to date
+    if (phase === PHASE.GAME_SELECT) {
+      this._pushBoardRemote();
+      this._startTick();
+    } else if (phase === PHASE.CEREMONY) {
+      const { standings, winnerId } = this.buildCeremonyPayload();
+      toTV(this.rm, SCENE.CEREMONY, { standings, winnerId });
+      this._parkAll("¡Ceremonia de despedida!");
+    } else {
+      // LOBBY or any other safe phase — the TV renders the join lobby naturally
+      // (index.js's onTvConnected → safeLobby covers it). Nothing extra needed.
+    }
+  }
+
+  /** Host chose FRESH_NIGHT: forget the snapshot, go to LOBBY (the normal boot path). */
+  _freshNight() {
+    // Wipe any hydrated state and start a clean room (LOBBY, no players).
+    // Player._seq stays wherever it is — fresh joiners just get higher ids (no collision risk).
+    this.rm.room.players.clear();
+    this.rm.room._joinSeq = 0;
+    this.rm.room.phase = PHASE.LOBBY;
+    this.rm.room.game = null;
+    this.rm.room.boardIndex = 0;
+    this.rm.room.charactersLocked = false;
+    this.rm.room._nightWinnerId = null;
+    broadcastRoster(this.rm);
+    // Broadcast LOBBY phase without triggering another snapshot (it's fine if one fires).
+    broadcast(this.rm, S2C.PHASE, { phase: PHASE.LOBBY });
+  }
+
   /** Build the ceremony payload: a ranked, tie-broken standings + the night's winner.
    *
    *  PURE-ish helper (no socket writes) so the payload shape is unit-testable in
@@ -741,6 +782,16 @@ export class GameManager {
         break;
       case HOST.NEW_NIGHT:
         this.newNight();
+        break;
+      case HOST.RESUME_NIGHT:
+        // P4: the TV host chose to resume the previous night. index.js's onHost has
+        // already called hydrateRoom(rm, rm._bootSnap) (and cleared _bootSnap); here we
+        // just push the live state for the (now-restored) phase.
+        this._resumeNight();
+        break;
+      case HOST.FRESH_NIGHT:
+        // P4: host chose to start fresh — discard the pending snapshot and stay in LOBBY.
+        this._freshNight();
         break;
       case HOST.SET_PABLO:
         // SET_PABLO still handled at index.js level, but also safe to handle here

@@ -53,3 +53,15 @@ export class Player {
 
 export const MAX = LIMITS.MAX_PLAYERS;
 export const MIN = LIMITS.MIN_PLAYERS;
+
+/**
+ * bumpSeqTo — advance the module-level _seq floor to at least `n`.
+ * Called by hydrateRoom after injecting snapshot players so that the first
+ * room.addPlayer() after a resume produces a non-colliding id (e.g. if the
+ * snapshot had p1..p6, the next joiner gets p7, not p1).
+ *
+ * @param {number} n  — the minimum value _seq should be set to
+ */
+export function bumpSeqTo(n) {
+  if (typeof n === "number" && n > _seq) _seq = n;
+}

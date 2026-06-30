@@ -17,6 +17,7 @@ import { DESIGN } from "../core/App.js";
 import { Scene } from "../core/Scene.js";
 import { hex, NEUTRAL } from "../../shared/theme.js";
 import { Tweens } from "../core/tween.js";
+import { ResumePromptOverlay } from "./ResumePromptScene.js";
 
 // ── Valve-style broken-fluorescent flicker string ────────────────────────────
 // Each char maps: 'a'→0.0 … 'm'→1.0 … 'z'→2.0 (alphabet position / 12).
@@ -116,6 +117,30 @@ export class BrokenRoomScene extends Scene {
   }
 
   async enter() {}
+
+  /**
+   * P4: called by main.js onWelcome when the server sends a WELCOME with resumable info.
+   * If the snapshot is resumable AND this scene is still the active one (not yet started),
+   * show the resume prompt overlay. The overlay sends HOST.RESUME_NIGHT or HOST.FRESH_NIGHT
+   * and then self-destructs; the BrokenRoomScene continues unmodified.
+   *
+   * @param {{ resumable?: boolean, playerCount?: number, leader?: string|null, savedAt?: string|null }} snap
+   */
+  onWelcome(snap) {
+    if (!snap || !snap.resumable) return;
+    if (this._started) return; // door already opening — too late for the prompt
+    if (this._resumeOverlay) return; // already shown
+    if (!this.ctx.send) return; // send not wired yet (should not happen, but guard)
+    this._resumeOverlay = new ResumePromptOverlay(
+      this,
+      {
+        playerCount: snap.playerCount || 0,
+        leader: snap.leader || null,
+        savedAt: snap.savedAt || null,
+      },
+      this.ctx.send
+    );
+  }
 
   // ── Room background ─────────────────────────────────────────────────────────
   _buildRoom() {
@@ -394,6 +419,11 @@ export class BrokenRoomScene extends Scene {
   // ── exit() — remove the keydown listener, then let super kill tweens + root ─
   async exit() {
     window.removeEventListener("keydown", this._onKey);
+    // P4: clean up the resume prompt overlay if still alive.
+    if (this._resumeOverlay) {
+      this._resumeOverlay.destroy();
+      this._resumeOverlay = null;
+    }
     await super.exit();
   }
 }
