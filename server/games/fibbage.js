@@ -422,6 +422,21 @@ function advanceToReveal(state, ctx, q) {
     if (delta > 0) ctx.addScore(pid, delta);
   }
 
+  // ── AWARD stats (ceremony) ──────────────────────────────────────────────────
+  // lieFools = how many votes landed on your lie(s) this round → "Mentiroso Mayor".
+  for (const [pid, s] of scores) {
+    if (s.fool > 0) ctx.recordStat?.(pid, "lieFools", Math.round(s.fool / foolPts), "add");
+  }
+  // truthFinds = you picked the real truth this round → "Detective de Couso".
+  const truthOpt = state.options.find((o) => o.isTruth);
+  if (truthOpt) {
+    for (const [voterId, optId] of state.votes) {
+      if (optId === truthOpt.id) ctx.recordStat?.(voterId, "truthFinds", 1, "add");
+    }
+  }
+  // trampas = your lie equalled the real answer (auto-flagged) → "El Tramposo".
+  for (const pid of state.trapas || []) ctx.recordStat?.(pid, "trampas", 1, "add");
+
   // Build reveal payload
   const votesByOption = new Map();
   for (const [pid, optId] of state.votes) {

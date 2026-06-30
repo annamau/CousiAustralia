@@ -570,12 +570,24 @@ function advanceToReveal(state, ctx) {
     votesByItem.set(itemId, (votesByItem.get(itemId) || 0) + 1);
   }
 
+  // ── AWARD stats (ceremony) ──────────────────────────────────────────────────
+  // twistVotes = votes earned by twists YOU wrote → "El Troll" (the marquee roast).
+  for (const it of state.items) {
+    if (it.twistAuthorId === GENE) continue;
+    const c = votesByItem.get(it.id) || 0;
+    if (c > 0) ctx.recordStat?.(it.twistAuthorId, "twistVotes", c, "add");
+  }
+
   // Best burn = most-voted human-authored item (matches scoreRound's logic).
   let bestItem = null, bestCount = 0;
   for (const it of state.items) {
     if (it.twistAuthorId === GENE) continue;
     const c = votesByItem.get(it.id) || 0;
     if (c > bestCount) { bestCount = c; bestItem = it; }
+  }
+  // gotBuried = a twist MADE FROM YOUR words won the round → "El Enterrado" (you looked worst).
+  if (bestItem && bestCount > 0 && bestItem.originalAuthorId && bestItem.originalAuthorId !== GENE) {
+    ctx.recordStat?.(bestItem.originalAuthorId, "gotBuried", 1, "add");
   }
   const bestBurn = bestItem && bestCount > 0
     ? { author: bestItem.author, twistAuthorId: bestItem.twistAuthorId,

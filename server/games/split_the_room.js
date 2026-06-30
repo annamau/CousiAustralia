@@ -321,6 +321,15 @@ function advanceToReveal(state, ctx) {
     ctx.addScore(author.id, points);
   }
 
+  // ── AWARD stats (ceremony) ──────────────────────────────────────────────────
+  // For the SCENARIO AUTHOR: splitDistance = how close to a perfect 50/50 split they got
+  // (kept as the MIN across the night → "El Más Divisivo"); landslidePct = how one-sided
+  // the room went (kept as MAX → "Capitán Obvio"). Only meaningful when people voted.
+  if (author && voters > 0) {
+    ctx.recordStat?.(author.id, "splitDistance", Math.abs(siPct - 50), "min");
+    ctx.recordStat?.(author.id, "landslidePct", Math.max(siPct, noPct), "max");
+  }
+
   // Cues
   if (superSplit && voters > 0) {
     ctx.cue(CUE.WIN_FANFARE);

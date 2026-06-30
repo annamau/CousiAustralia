@@ -19,7 +19,7 @@ import { Container, Graphics, Sprite, Texture } from "pixi.js";
 import { DESIGN } from "../core/App.js";
 import { Scene } from "../core/Scene.js";
 import { theme, hex, NEUTRAL } from "../../shared/theme.js";
-import { fitHeading, heading, label } from "../core/ui.js";
+import { fitHeading, heading, label, stickerCard } from "../core/ui.js";
 import { Tweens } from "../core/tween.js";
 import { PlayerCharacter } from "../core/PlayerCharacter.js";
 import { characterById } from "../../shared/characters.js";
@@ -51,6 +51,7 @@ export class CeremonyScene extends Scene {
     this._videoSprite = null; // its Pixi sprite
     this._winnerCard = null;  // the #1 PlayerCharacter (bob loop driven in update)
     this._cards = [];         // every PlayerCharacter on screen (for per-frame update)
+    this._awardsPanel = null; // the night-awards container (flanking the podium)
 
     // dark dramatic bg + faint accent dots (matches the other scenes' grammar).
     const g = new Graphics();
@@ -84,7 +85,10 @@ export class CeremonyScene extends Scene {
   _render(data) {
     if (!data || !Array.isArray(data.standings)) return;
     // signature so the same payload never double-builds, but a new one rebuilds cleanly.
-    const key = JSON.stringify({ s: data.standings.map((p) => [p.id, p.score]), w: data.winnerId });
+    const key = JSON.stringify({
+      s: data.standings.map((p) => [p.id, p.score]), w: data.winnerId,
+      a: Array.isArray(data.awards) ? data.awards.map((x) => x && x.key) : null,
+    });
     if (key === this._renderedKey) return;
     this._renderedKey = key;
 
@@ -175,6 +179,9 @@ export class CeremonyScene extends Scene {
 
     // 5) COMPACT STRIP — 4th+ as mini name-pills below the podium (fits DESIGN.w).
     if (rest.length) this._buildStrip(standings.slice(3, 9));
+
+    // 5b) NIGHT AWARDS — the funny "premios" flanking the podium (all-at-once reveal).
+    this._renderAwards(data.awards || []);
 
     // 6) host hint + the single generous SAFETY fallback (the host's N is the real exit).
     this._addHostHint();
@@ -339,15 +346,153 @@ export class CeremonyScene extends Scene {
       const sc = label(String(p.score ?? 0), { size: 26, fill: T.a, font: "Lilita One" });
       sc.anchor?.set?.(1, 0); sc.x = pillW - 22; sc.y = (pillH - sc.height) / 2; pill.addChild(sc);
       pill.x = x; pill.y = 0;
-      pill.alpha = 0;
+      // start visible (never stuck invisible on the enter()+onTV() double-render); a short
+      // staggered scale-pop is the only flourish.
+      pill.alpha = 1; pill.scale?.set?.(0.9);
       strip.addChild(pill);
-      // staggered fade-in after the podium has risen.
-      this.track(Tweens.to(pill, { alpha: 1 }, { duration: 0.3, delay: 1.5 + i * 0.08 }));
+      this.track(Tweens.to(pill.scale, { x: 1, y: 1 }, { duration: 0.25, delay: 0.6 + i * 0.06, ease: "back.out" }));
       x += pillW + gap;
     });
     strip.y = PODIUM_Y + 70;
     this.cardLayer.addChild(strip);
     this._strip = strip;
+  }
+
+  // ── NIGHT AWARDS (the "premios") ───────────────────────────────────────────────
+  // The server hands us `awards: [{ key, title, subtitle, winnerId, winnerName, value, kind }]`.
+  // We render them as small sticker-cards flanking the centered podium — ALL AT ONCE (one
+  // tracked fade/scale of the whole panel), so the funny prizes read at a glance while the
+  // champion stays the hero. The champion award (key:"champion") is ALREADY the podium hero,
+  // so we drop it here to avoid a duplicate. kind colour-codes the outline/title:
+  //   good / crown → warm gold (T.a)   |   bad (roast) → coral (T.b).
+  // Layout: two gutter columns — LEFT (outside the podium's left edge) and RIGHT (outside its
+  // right edge). The podium + 1.9× winner card + 900px video all live in the centre band, so
+  // the side gutters stay clear. Up to 16 awards fit (8 per column); if more arrive we keep
+  // the most "fun" ones (bad/roast + crown runner-up first) and the row height auto-shrinks
+  // so the column never overflows DESIGN.h.
+  _renderAwards(awards) {
+    if (!Array.isArray(awards) || !awards.length) return;
+
+    // drop the champion card (it IS the podium hero) and anything malformed.
+    let list = awards.filter((a) => a && a.title && a.key !== "champion");
+    if (!list.length) return;
+
+    // priority when we have to cut: roast (bad) first, then crown (runner-up/farolillo),
+    // then the good ones — the bad/roast prizes are the funniest payoff of the night.
+    const rank = (a) => (a.kind === "bad" ? 0 : a.kind === "crown" ? 1 : 2);
+    list = list.slice().sort((x, y) => rank(x) - rank(y));
+
+    const MAX = 16;                  // hard cap (8 per column)
+    if (list.length > MAX) list = list.slice(0, MAX);
+
+    // split into two balanced columns: left gets the first half, right the rest.
+    const perCol = Math.ceil(list.length / 2);
+    const cols = [list.slice(0, perCol), list.slice(perCol)];
+
+    // gutter geometry — the centre podium spans ~x:484→1436, so the gutters are the margins.
+    const COL_W = 410;
+    const colX = [40, DESIGN.w - 40 - COL_W];   // left gutter, right gutter
+    const headY = 150;                          // section heading baseline (below the title)
+    const rowsTop = headY + 64;                 // first card top
+    const bottomMargin = 60;
+    const band = DESIGN.h - rowsTop - bottomMargin;
+
+    // row height adapts to the fuller column so it never overflows the band.
+    const maxRows = Math.max(cols[0].length, cols[1].length);
+    const rowGap = 12;
+    let rowH = Math.floor((band - rowGap * (maxRows - 1)) / maxRows);
+    rowH = Math.max(76, Math.min(110, rowH));   // clamp to a readable range
+    const compact = rowH < 92;                  // shrink fonts when packed tight
+
+    const panel = new Container();
+    // Start VISIBLE — the awards must never get stuck invisible if an entrance tween is
+    // interrupted by the enter()+onTV() double-render. A short scale-pop is the only
+    // flourish (begins slightly scaled, settles to 1; alpha stays 1 the whole time).
+    panel.alpha = 1;
+    panel.scale.set(0.98);
+
+    cols.forEach((col, ci) => {
+      if (!col.length) return;
+      const x = colX[ci];
+      // a small section heading over each populated column.
+      const h = heading("PREMIOS", { font: "Lilita One", size: 34, fill: T.a, shadow: T.b, shadowOffset: 3 });
+      h.x = x + 6; h.y = headY;
+      panel.addChild(h);
+
+      col.forEach((a, i) => {
+        const card = this._awardCard(a, COL_W, rowH, compact);
+        card.x = x;
+        card.y = rowsTop + i * (rowH + rowGap);
+        panel.addChild(card);
+      });
+    });
+
+    this.fxLayer.addChild(panel);
+    this._awardsPanel = panel;
+    // ALL-AT-ONCE reveal: a short scale-pop only (panel is already alpha 1, so even if
+    // this tween is interrupted the awards stay visible). Settles after the podium rises.
+    this.track(Tweens.to(panel.scale, { x: 1, y: 1 }, { duration: 0.4, delay: 0.8, ease: "back.out" }));
+  }
+
+  // One award sticker-card: bold title, prominent winner name, small subtitle, optional value.
+  // Outline + title colour by kind (good/crown → gold T.a, bad/roast → coral T.b).
+  _awardCard(a, w, h, compact) {
+    const bad = a.kind === "bad";
+    const accent = bad ? T.b : T.a;            // coral roast vs warm gold
+    const card = stickerCard(w, h, {
+      fill: T.surface, outline: accent, outlineW: 4, radius: 14, shadow: 6,
+    });
+    const padX = 16;
+    const innerW = w - padX * 2;
+
+    // TITLE (the prize) — bold, accent-coloured, clipped to one line.
+    const title = fitHeading(String(a.title), { font: "Lilita One", size: compact ? 24 : 28, fill: accent, shadow: NEUTRAL.ink, shadowOffset: 2 }, innerW, 16);
+    title.x = padX; title.y = compact ? 8 : 10;
+    card.addChild(title);
+
+    // WINNER name — the prominent payoff line, in cream.
+    const who = label(String(a.winnerName || "—"), { size: compact ? 26 : 30, fill: NEUTRAL.cream, weight: "800" });
+    this._clipText(who, innerW);
+    who.x = padX; who.y = (compact ? 32 : 38);
+    card.addChild(who);
+
+    // SUBTITLE (the game/context) + optional VALUE on one small row at the bottom.
+    const subParts = [];
+    if (a.subtitle) subParts.push(String(a.subtitle));
+    const sub = label(subParts.join("") || "", { size: compact ? 16 : 18, fill: NEUTRAL.cream2, weight: "700" });
+    this._clipText(sub, innerW);
+    sub.x = padX; sub.y = h - (compact ? 22 : 26);
+    if (subParts.length) card.addChild(sub);
+
+    // VALUE pill (only when present) — right-aligned on the title row, accent-tinted.
+    if (a.value != null && String(a.value).length) {
+      const v = label(String(a.value), { size: compact ? 15 : 17, fill: NEUTRAL.ink, weight: "800" });
+      const vw = Math.min(v.width + 18, innerW * 0.55);
+      const vh = compact ? 22 : 26;
+      const pill = new Graphics();
+      pill.roundRect(0, 0, vw, vh, vh / 2).fill({ color: hex(accent) }).stroke({ color: hex(NEUTRAL.ink), width: 2 });
+      pill.x = w - padX - vw; pill.y = h - vh - 8;
+      card.addChild(pill);
+      v.x = pill.x + (vw - Math.min(v.width, vw - 12)) / 2; v.y = pill.y + (vh - v.height) / 2;
+      // hard-clip an over-long value to the pill width.
+      this._clipText(v, vw - 12);
+      card.addChild(v);
+    }
+
+    return card;
+  }
+
+  // Trim a Text to fit maxW by lopping characters + an ellipsis (no wrapping). Cheap + safe.
+  _clipText(t, maxW) {
+    if (!t || t.width <= maxW) return;
+    const full = t.text;
+    let lo = 0, hi = full.length;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      t.text = full.slice(0, mid) + "…";
+      if (t.width <= maxW) lo = mid; else hi = mid - 1;
+    }
+    t.text = full.slice(0, lo) + (lo < full.length ? "…" : "");
   }
 
   // A gold crown forced above the winner card (PlayerCharacter auto-crowns only the VIP).
@@ -419,7 +564,7 @@ export class CeremonyScene extends Scene {
     this.cardLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.heroLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.fxLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
-    this._title = null; this._hint = null; this._strip = null;
+    this._title = null; this._hint = null; this._strip = null; this._awardsPanel = null;
   }
 
   // exit() kills tracked tweens (base) + destroys the root. We ALSO stop & detach the

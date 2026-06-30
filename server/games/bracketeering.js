@@ -563,6 +563,20 @@ function resolveCurrentMatch(state, ctx) {
     ctx.addScore(winnerAnswer.authorId, BRACKET_CONSTS.AUTHOR_WIN_PTS);
   }
 
+  // ── AWARD stats (ceremony) ──────────────────────────────────────────────────
+  // roundsAdvanced = matches your answer won → "Rey de las Opiniones".
+  if (winnerAnswer && !winnerAnswer.isFiller && winnerAnswer.authorId) {
+    ctx.recordStat?.(winnerAnswer.authorId, "roundsAdvanced", 1, "add");
+  }
+  // betWinnings = net coins from your bets (positive only contributes to "El Apostador").
+  for (const [pid, d] of deltas) {
+    if (d > 0) ctx.recordStat?.(pid, "betWinnings", d, "add");
+  }
+  // firstRoundOuts = your REAL answer lost in round 1 (roundIdx 0) → "Eliminado Pronto".
+  if (state.roundIdx === 0 && loserAnswer && !loserAnswer.isFiller && loserAnswer.authorId) {
+    ctx.recordStat?.(loserAnswer.authorId, "firstRoundOuts", 1, "add");
+  }
+
   // Flavor: upset (lower-seed / b side surprise) vs Arn-won.
   const arnWin = !!winnerAnswer?.isFiller;
   const upset = winnerSide === "b"; // "b" is the lower-priority seed in each pair

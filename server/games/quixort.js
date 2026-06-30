@@ -254,6 +254,16 @@ function advanceToReveal(state, ctx) {
       ctx.addScore(p.id, points);
     }
 
+    // ── AWARD stats (ceremony) — only scored rounds where the player submitted ────
+    // orderError = blocks OUT of place this round, summed across rounds (MIN total →
+    // "La Mente"); perfectOrders = exact rounds; worstOrderError = worst single round.
+    if (!isPractice && submitted.length) {
+      const err = state.correctIds.length - correct;
+      ctx.recordStat?.(p.id, "orderError", err, "add");
+      ctx.recordStat?.(p.id, "worstOrderError", err, "max");
+      if (perfect) ctx.recordStat?.(p.id, "perfectOrders", 1, "add");
+    }
+
     perScore.push({
       playerId: p.id,
       name: p.name,

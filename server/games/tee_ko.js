@@ -487,6 +487,11 @@ function commitShirt(state, ctx, playerId, art, slogan) {
     png: art?.png || null,
     drawText: art?.drawText || null,
     drawId: art?.id || null,
+    // who originally DREW the art / WROTE the slogan (mashup → may differ from the builder).
+    // "HOUSE" pieces have owner "HOUSE"; recordStat no-ops on unknown ids. Used by the
+    // ceremony awards to split "El Artista" (drawing) from "Pluma de Oro" (slogan).
+    drawOwnerId: art?.owner || null,
+    sloganOwnerId: slogan?.owner || null,
     slogan: slogan ? ctx.resolveTokens(slogan.text) : "",
     sloganId: slogan?.id || null,
     wins: 0,
@@ -603,6 +608,22 @@ function resolveMatch(state, ctx) {
   // +1 night score per duel won (drives the final scoreboard).
   const duelPts = ctx.config.duel_win_points ?? 100;
   if (winShirt && winShirt.authorId) ctx.addScore(winShirt.authorId, duelPts);
+
+  // ── AWARD stats (ceremony) ──────────────────────────────────────────────────
+  // Credit the votes each shirt got to its ART owner (shirtVotes → "El Artista") and its
+  // SLOGAN owner (sloganVotes → "Pluma de Oro"), split so both skills can win. A shirt
+  // that got ZERO votes in its matchup → zeroVoteShirts for its builder ("La Peor Camiseta").
+  const creditShirt = (shirt, votes) => {
+    if (!shirt) return;
+    if (votes > 0) {
+      if (shirt.drawOwnerId) ctx.recordStat?.(shirt.drawOwnerId, "shirtVotes", votes, "add");
+      if (shirt.sloganOwnerId) ctx.recordStat?.(shirt.sloganOwnerId, "sloganVotes", votes, "add");
+    } else if (shirt.authorId) {
+      ctx.recordStat?.(shirt.authorId, "zeroVoteShirts", 1, "add");
+    }
+  };
+  creditShirt(shirtA, votesA);
+  if (shirtB) creditShirt(shirtB, votesB); // shirtB null on a bye → no matchup, no credit
 
   ctx.cue(CUE.REVEAL_STING);
   ctx.tv(SCENE.TEEKO, {
