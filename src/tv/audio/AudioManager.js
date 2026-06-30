@@ -353,74 +353,13 @@ class Bus {
       this._music = null;
     }
     if (this._musicNode) { try { this._musicNode.disconnect(); } catch {} this._musicNode = null; }
-    this._stopProcMusic();
     this._musicName = null;
   }
 
-  // ── procedural "hub" music (license-free placeholder until a CC0 OGG drops in) ─
-  // An upbeat looping bass + arpeggio groove for the game-select board. Plays only
-  // if the real OGG is absent; routed through bgmGain so the volume slider works.
-  hubMusic() {
-    if (this._musicName === "__hub") return;
-    this.stopMusic();
-    this._ensure();
-    if (!this.ctx) return;
-    this._musicName = "__hub";
-    // if a real board OGG exists, prefer it; else synth. Probe quickly.
-    const probe = new Audio("/assets/audio/music/portal.ogg");
-    probe.addEventListener("canplaythrough", () => { if (this._musicName === "__hub") this.music("portal"); }, { once: true });
-    probe.addEventListener("error", () => { if (this._musicName === "__hub") this._startProcMusic(); }, { once: true });
-    probe.load();
-    // also start synth immediately so there's no silent gap; music() stops it if OGG loads
-    this._startProcMusic();
-  }
-
-  _startProcMusic() {
-    this._stopProcMusic();
-    if (!this.ctx || !this.bgmGain) return;
-    const ctx = this.ctx;
-    const out = ctx.createGain(); out.gain.value = 0.5; out.connect(this.bgmGain);
-    this._procOut = out;
-    // C minor groovy hub: bass + bright arpeggio, 8-step loop @ ~112 BPM
-    const bpm = 112, step = 60 / bpm / 2; // eighth-notes
-    const bass = [130.81, 130.81, 196.00, 174.61, 155.56, 155.56, 196.00, 233.08]; // C3-ish walk
-    const arp = [523.25, 622.25, 783.99, 622.25, 698.46, 622.25, 587.33, 466.16];
-    let i = 0;
-    const tick = () => {
-      if (!this._procOut) return;
-      const t = ctx.currentTime + 0.02;
-      // bass (square, short)
-      this._note(bass[i % 8], t, step * 0.9, "square", 0.18, out);
-      // arp (triangle, plucky) on alternate-ish steps for movement
-      if (i % 2 === 0 || i % 8 === 5) this._note(arp[i % 8], t, step * 0.7, "triangle", 0.12, out);
-      // soft hat (noise) every step
-      this._hat(t, out);
-      i++;
-      this._procTimer = setTimeout(tick, step * 1000);
-    };
-    tick();
-  }
-  _note(freq, t, dur, type, vol, dest) {
-    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
-    o.type = type; o.frequency.setValueAtTime(freq, t);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.02);
-  }
-  _hat(t, dest) {
-    const n = Math.floor(this.ctx.sampleRate * 0.03);
-    const buf = this.ctx.createBuffer(1, n, this.ctx.sampleRate);
-    const d = buf.getChannelData(0); for (let k = 0; k < n; k++) d[k] = (Math.random() * 2 - 1) * (1 - k / n);
-    const src = this.ctx.createBufferSource(); src.buffer = buf;
-    const g = this.ctx.createGain(); g.gain.value = 0.04;
-    const hp = this.ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 7000;
-    src.connect(hp); hp.connect(g); g.connect(dest); src.start(t);
-  }
-  _stopProcMusic() {
-    if (this._procTimer) { clearTimeout(this._procTimer); this._procTimer = null; }
-    if (this._procOut) { try { this._procOut.disconnect(); } catch {} this._procOut = null; }
-  }
+  // (Removed: the procedural 8-bit "hub" board music — hubMusic/_startProcMusic/_note/
+  // _hat/_stopProcMusic. The board now plays each selected game's real chorus via the
+  // music() call in LobbyScene._loadGame, so the synth bed is no longer needed.)
+  // NOTE: _blip() above is SFX (not music) and stays.
 }
 
 export const AudioManager = new Bus();

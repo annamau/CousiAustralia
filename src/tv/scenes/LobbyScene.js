@@ -65,7 +65,10 @@ export class LobbyScene extends Scene {
     this._loadGame(this._selected);
   }
 
-  async enter() { AudioManager.hubMusic(); }
+  // The board's music is the SELECTED game's chorus, set by _loadGame() (which runs in
+  // setup and on every carousel change). No separate board bed — the 8-bit hubMusic was
+  // removed. Re-assert the current selection's chorus on (re)entry in case it was stopped.
+  async enter() { AudioManager.music(this._selected, CHORUS_WINDOWS[this._selected]); }
 
   _bg() {
     // a solid color rect we recolor on game change (whole-screen morph) + a dot layer
@@ -342,19 +345,23 @@ export class LobbyScene extends Scene {
       try {
         const tex = Texture.from(vid);
         const spr = new Sprite(tex);
-        // CONTAIN-fit into the band (whole frame visible, never cropped), centered;
-        // the themed card bg shows through any letterbox. Masked to the rounded rect.
+        // CONTAIN-fit the WHOLE frame (never cropped), then shrink the BOX to hug the
+        // rendered video exactly — no letterbox margin. The mask + ink border use the
+        // sprite's real rect, centered within the band, so the box fits the video.
         const vw = vid.videoWidth || 16, vh = vid.videoHeight || 9;
         const s = Math.min(w / vw, h / vh);
-        spr.width = vw * s; spr.height = vh * s;
-        spr.x = x + (w - spr.width) / 2; spr.y = y + (h - spr.height) / 2;
+        const rw = vw * s, rh = vh * s;                 // rendered video size
+        const rx = x + (w - rw) / 2, ry = y + (h - rh) / 2; // centered in the band
+        spr.width = rw; spr.height = rh; spr.x = rx; spr.y = ry;
         const mask = new Graphics();
-        mask.roundRect(x, y, w, h, 14).fill({ color: 0xffffff });
+        mask.roundRect(rx, ry, rw, rh, 14).fill({ color: 0xffffff });
         spr.mask = mask;
-        const frame = new Graphics(); // re-draw the ink border on top so it frames the video
-        frame.roundRect(x, y, w, h, 14).stroke({ color: hex(NEUTRAL.ink), width: 4 });
+        const frame = new Graphics(); // ink border hugging the video rect
+        frame.roundRect(rx, ry, rw, rh, 14).stroke({ color: hex(NEUTRAL.ink), width: 4 });
         spr.alpha = 0;
         card.addChild(mask, spr, frame);
+        // hide the band placeholder entirely (the box is now the video's own rect)
+        if (this._previewPlaceholder) this._previewPlaceholder.visible = false;
         this._previewSprite = spr; this._previewMask = mask; this._previewFrame = frame;
         // hide the placeholder filmstrip under it
         if (this._previewPlaceholder) this._previewPlaceholder.visible = false;
