@@ -1,23 +1,27 @@
-// E2E: Quixort / COUS-ORDEN over real sockets — TV + 3 phones.
-// Runway: VIP-skip tutorial → sort (PRACTICE round) → reveal → sort (first SCORED round)
-// → reveal → scoreboard (rows).
+// E2E: a FULL Quixort / COUS-ORDEN game over real sockets — TV + 3 phones.
+// Runway: VIP-skip tutorial → sort (PRACTICE) → reveal → [sort (SCORED) → reveal →
+// partial scoreboard] per scored round → TERMINAL scoreboard.
 //
-// Each round every phone gets screen:"quixort/reorder" with blocks[] + practice:bool. We
-// submit INTENT {action:"quixort/reorder", payload:{order:[blockId...]}} echoing the dealt
-// block ids (a valid permutation advances the round; close-early fires when all 3 submit).
+// quixort plays a practice list + SCORED_LISTS (3) scored lists = 4 sort rounds. Each
+// round every phone gets screen:"quixort/reorder" with blocks[] + practice:bool; we
+// submit INTENT {action:"quixort/reorder", payload:{order:[blockId...]}} echoing the
+// dealt block ids (a valid permutation advances; close-early fires when all 3 submit).
 //
-// The practice→first-scored hop is clean. After the first SCORED round the game emits its
-// partial scoreboard, then stalls (known platform bug: ctx.toScoreboard() tears down the
-// ctx and cancels the next-round timer — surfaced as a separate task). So we drive the
-// practice round + the first scored round + assert that scoreboard.
+// This proves the P5 stall fix: before it the game hung at the FIRST between-scored-round
+// scoreboard (ctx.toScoreboard() tore down the ctx, cancelling the next-round ctx.after
+// timer), so scored round 2 never started. We now drive ALL scored rounds, assert each
+// subsequent round's reorder prompt ARRIVES, and reach the real terminal scoreboard.
 import {
-  bootToGame, makeScore, awaitScoreboard, wait, C2S, S2C,
+  bootToGame, makeScore, awaitPartialScoreboard, awaitTerminalScoreboard,
+  wait, C2S, S2C,
 } from "./_e2e_helpers.mjs";
 
-console.log("\n=== Quixort E2E: practice + a scored round over real sockets ===\n");
+console.log("\n=== Quixort E2E: practice + all scored rounds over real sockets ===\n");
 
 const { ok, s } = makeScore();
 const { tv, phones } = await bootToGame({ game: "quixort", ok });
+
+const SCORED_ROUNDS = 3; // quixort SCORED_LISTS
 
 // Collect a fresh quixort/reorder prompt from every phone, then submit each order.
 async function driveSortRound(label) {
@@ -27,7 +31,7 @@ async function driveSortRound(label) {
     sortPrompts.length = 0;
     for (const p of phones) {
       const m = (p.inbox || []).slice().reverse().find(
-        (x) => x.t === S2C.PROMPT && x.d.screen === "quixort/reorder" && !x._consumed
+        (x) => x.t === S2C.PROMPT && x.d.screen === "quixort/reorder" && !x._consumed,
       );
       if (m) sortPrompts.push({ p, m });
     }
@@ -47,13 +51,16 @@ async function driveSortRound(label) {
 
 async function awaitReveal(label) {
   const reveal = await tv.until(
-    S2C.TV, (m) => m.d.scene === "quixort" && m.d.data?.state === "reveal", 9000
+    S2C.TV,
+    (m) => m.d.scene === "quixort" && m.d.data?.state === "reveal" && !m._consumedReveal,
+    9000,
   );
   ok(reveal, `${label}: TV reveal payload`);
+  if (reveal) reveal._consumedReveal = true;
   return reveal;
 }
 
-// 1) PRACTICE round.
+// 1) PRACTICE round (no scoring, no scoreboard before the first scored round).
 const r0 = await driveSortRound("practice");
 ok(r0?.practice === true, "first sort round is the PRACTICE round");
 ok(Array.isArray(r0?.blocks) && r0.blocks.length > 0, "reorder prompt carries non-empty blocks[]");
@@ -62,13 +69,23 @@ ok(rev0?.d.data?.practice === true, "practice reveal flagged practice:true");
 ok(Array.isArray(rev0?.d.data?.correctOrder), "reveal has correctOrder[]");
 ok(Array.isArray(rev0?.d.data?.perScore), "reveal has perScore[]");
 
-// 2) First SCORED round (practice → scored hop is clean, no scoreboard between).
-const r1 = await driveSortRound("scored round 1");
-ok(r1 && r1.practice === false, "second sort round is a SCORED round (practice:false)");
-await awaitReveal("scored round 1");
+// 2) ALL scored rounds. The practice→scored1 hop is clean (no scoreboard). Between each
+//    pair of SCORED rounds the game emits a PARTIAL scoreboard; after the LAST scored
+//    round it emits the TERMINAL (non-partial) scoreboard. The partial board after
+//    scored round k carries listIdx === k+1 (practice is list 0, scored are 1..3).
+for (let k = 1; k <= SCORED_ROUNDS; k++) {
+  const r = await driveSortRound(`scored round ${k}`);
+  ok(r && r.practice === false, `scored round ${k} is a SCORED round (practice:false)`);
+  await awaitReveal(`scored round ${k}`);
+  if (k < SCORED_ROUNDS) {
+    // not the last scored round → a between-round partial scoreboard, then round k+1 starts.
+    await awaitPartialScoreboard(tv, ok, { label: `after scored round ${k}`, minRound: k + 1 });
+  }
+}
 
-// 3) SCOREBOARD — the first scored round's scoreboard, with non-empty rows.
-await awaitScoreboard(tv, ok, { label: "scored-round scoreboard" });
+// 3) TERMINAL scoreboard — quixort's final round calls ctx.toScoreboard({rows}) with NO
+//    partial flag (the real end of game).
+await awaitTerminalScoreboard(tv, ok, { label: "end of game" });
 
 console.log(`\n=== RESULT: ${s.pass} passed, ${s.fail} failed ===\n`);
 process.exit(s.fail ? 1 : 0);

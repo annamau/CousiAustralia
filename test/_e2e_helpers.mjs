@@ -110,12 +110,11 @@ export async function bootToGame({ game, names = ["Lucía", "Diego", "Carmen"], 
 
 /** Assert a scoreboard TV payload (or PHASE) arrived with non-empty rows.
  *
- *  NOTE on `partial`: a known platform bug (see the repo's spawned task — calling
- *  ctx.toScoreboard() tears down the game ctx, which silently cancels the next-round
- *  ctx.after() timer) makes games STALL after their FIRST between-round scoreboard, so
- *  the terminal (endGame, non-partial) scoreboard is currently unreachable over the
- *  socket. The FIRST scoreboard a game emits is a real, socket-delivered scoreboard
- *  with the full rows[] — we accept it (partial or terminal) as the proving message.
+ *  Accepts EITHER a partial (between-round) or a terminal scoreboard — the FIRST one
+ *  a game emits. Single-elimination games (bracketeering, tee_ko) only ever emit ONE
+ *  scoreboard (their terminal), so this is exactly their end-of-game proof. The
+ *  multi-round harnesses instead use awaitPartialScoreboard + awaitTerminalScoreboard
+ *  to prove they advance through ALL rounds (the P5 stall fix).
  */
 export async function awaitScoreboard(tv, ok, { timeout = 14000, label = "scoreboard" } = {}) {
   const sbTv = await tv.until(S2C.TV, (m) => m.d.scene === "scoreboard", timeout);
@@ -129,6 +128,57 @@ export async function awaitScoreboard(tv, ok, { timeout = 14000, label = "scoreb
   const sbPhase = await tv.until(S2C.PHASE, (m) => m.d.phase === "scoreboard", 1500);
   ok(sbPhase, `${label}: reached phase scoreboard`);
   return sbPhase;
+}
+
+/** Wait for (and assert) a BETWEEN-round scoreboard: a scene:"scoreboard" TV payload
+ *  carrying `partial:true`. This is the board the game shows after a non-final round,
+ *  right before it schedules the next round. Used by multi-round harnesses to confirm
+ *  round N finished before driving round N+1.
+ *
+ *  `find` is non-destructive and matches the FIRST partial board ever seen; pass a
+ *  higher `minRound` (matched against the payload's roundIdx/listIdx/questionIdx) to
+ *  wait for a LATER partial board when a game has several.
+ */
+export async function awaitPartialScoreboard(
+  tv, ok, { timeout = 14000, label = "partial scoreboard", minRound = 1 } = {},
+) {
+  const roundOf = (d) =>
+    d?.roundIdx ?? d?.listIdx ?? d?.questionIdx ?? 1; // games use different keys
+  const sbTv = await tv.until(
+    S2C.TV,
+    (m) => m.d.scene === "scoreboard" && m.d.data?.partial === true && roundOf(m.d.data) >= minRound,
+    timeout,
+  );
+  ok(sbTv, `${label}: got a partial (between-round) scoreboard`);
+  if (sbTv) {
+    const rows = sbTv.d.data?.rows || [];
+    ok(Array.isArray(rows) && rows.length > 0, `${label}: partial board carries ${rows.length} rows`);
+  }
+  return sbTv;
+}
+
+/** Wait for (and assert) the TERMINAL scoreboard: a scene:"scoreboard" TV payload
+ *  whose `partial` is absent/false — the REAL end-of-game board emitted after the LAST
+ *  round (via ctx.endGame OR a non-partial ctx.toScoreboard). The poller's predicate
+ *  SKIPS any partial boards that arrived first, so this only resolves once the game has
+ *  driven through every round. This is the assertion the P5 stall fix unblocks: before
+ *  the fix the game hung at the first partial board and this never arrived.
+ */
+export async function awaitTerminalScoreboard(
+  tv, ok, { timeout = 16000, label = "terminal scoreboard" } = {},
+) {
+  const sbTv = await tv.until(
+    S2C.TV,
+    (m) => m.d.scene === "scoreboard" && !m.d.data?.partial,
+    timeout,
+  );
+  ok(sbTv, `${label}: reached the TERMINAL (non-partial) scoreboard`);
+  if (sbTv) {
+    ok(!sbTv.d.data?.partial, `${label}: payload has no partial flag (real end of game)`);
+    const rows = sbTv.d.data?.rows || [];
+    ok(Array.isArray(rows) && rows.length > 0, `${label}: terminal board carries ${rows.length} rows`);
+  }
+  return sbTv;
 }
 
 export { C2S, S2C, ROLE, HOST };

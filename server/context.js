@@ -114,6 +114,19 @@ export function makeContext(rm, gameId, gameManager) {
   // ── phase / sub-state ─────────────────────────────────────────────────────
 
   function setSubState(label) {
+    // P5 STALL FIX (2nd half): restore the AUTHORITATIVE room phase to GAME.
+    // A game module calls setSubState() at the start of every active sub-state
+    // (write/vote/reveal/sort/fill/answer/twist/…). It has always BROADCAST
+    // {phase: GAME, …} to clients — but it never wrote rm.room.phase, which is only
+    // mutated by GameManager._setPhase. After a BETWEEN-round scoreboard,
+    // _toScoreboard() leaves rm.room.phase === SCOREBOARD; when the next round resumes
+    // via setSubState() the field stayed SCOREBOARD, so GameManager.onIntent's
+    // `if (rm.room.phase !== PHASE.GAME) return` DROPPED every player intent for the
+    // whole next round — the second half of the multi-round stall. Writing the field
+    // here makes the server's authoritative phase agree with what setSubState already
+    // tells clients, so round 2+ accept input. (init→_startGame still sets GAME for
+    // round 1; this only matters when a round resumes after a partial scoreboard.)
+    rm.room.phase = PHASE.GAME;
     broadcast(rm, S2C.PHASE, { phase: PHASE.GAME, game: gameId, state: label });
   }
 

@@ -495,8 +495,20 @@ export class GameManager {
       ...payload,
     });
     this._parkAll("Mira la tele");
-    // Tear down the module timers but keep the module around for reference
-    if (this._ctx) this._ctx._teardown();
+    // P5 STALL FIX: only tear down the ctx for a TERMINAL scoreboard.
+    //   • partial:true  → BETWEEN-round scoreboard. The module is inside its reveal
+    //     callback and is about to schedule the next round via ctx.after(...). Tearing
+    //     down here flips ctx._torn=true, which makes that subsequently-scheduled
+    //     after() a NO-OP (context.js after(): `if (_torn) return {cancel(){}}`), so
+    //     the next round NEVER starts and the game hangs at the first partial board.
+    //     Leaving the ctx ALIVE lets the next-round timer survive. The module owns its
+    //     own round lifecycle and tears down at endGame / a terminal scoreboard.
+    //   • not partial   → TERMINAL scoreboard (the game's final board, e.g. quixort:311
+    //     / survive:635 call ctx.toScoreboard({rows}) once after the LAST round). The
+    //     game is over here, so tear down the per-round timers as before. (Games that
+    //     end via ctx.endGame() take the _endGame() path, which already fully tears
+    //     down via _teardownModule() — unchanged.)
+    if (!payload.partial && this._ctx) this._ctx._teardown();
   }
 
   /** Called by ctx.endGame(results) — game is fully over. */

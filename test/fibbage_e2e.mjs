@@ -1,5 +1,11 @@
-// E2E: a full Fibbage round over real sockets — TV + 3 phones.
-// start → pick Fibbage → write lies → vote → reveal → scoreboard.
+// E2E: a FULL Fibbage GAME over real sockets — TV + 3 phones, ALL 3 questions.
+// start → pick Fibbage → [write → vote → reveal → partial scoreboard] ×2 → 3rd round
+// → TERMINAL (non-partial) scoreboard.
+//
+// This proves the P5 stall fix: before it, the game hung at the first partial
+// scoreboard (ctx.toScoreboard() tore down the ctx, cancelling the next-round
+// ctx.after timer), so round 2 never started. We now assert round 2 AND round 3's
+// prompts ARRIVE and the game reaches its real end-of-game scoreboard.
 import WebSocket from "ws";
 import { msg, parse, C2S, S2C, ROLE, HOST } from "../src/shared/protocol.js";
 
@@ -86,47 +92,110 @@ if (!gamePhase) {
   console.log("    DEBUG tv inbox all types:", tv.inbox.map((m) => m.t).join(", "));
 }
 
-// WRITE: each phone should get a text_entry prompt (collect in parallel)
-const writePrompts = await Promise.all(
-  phones.map((p) => p.until(S2C.PROMPT, (m) => m.d.screen === "text_entry", () => true, 8000))
-);
-phones.forEach((p, i) => ok(writePrompts[i], `${p.name} got a text_entry (write) prompt`));
-ok(writePrompts[0]?.d.data.action === "submit_lie", "write prompt action is submit_lie");
-
-// each submits a distinct lie
-const lies = { Javi: "Una deuda con Hacienda", Marta: "Su ex de Vigo", Nacho: "El club de pádel" };
-for (const p of phones) p.send(C2S.INTENT, { action: "submit_lie", payload: { text: lies[p.name] } });
-
-// VOTE: each phone gets a vote prompt with options (collect in parallel)
-const votePrompts = await Promise.all(
-  phones.map((p) => p.until(S2C.PROMPT, (m) => m.d.screen === "vote", () => true, 8000))
-);
-phones.forEach((p, i) => { p.voteOpts = votePrompts[i]?.d.data.options; ok(votePrompts[i], `${p.name} got a vote prompt`); });
-const voteOpts = votePrompts[0]?.d.data.options;
-ok(Array.isArray(voteOpts) && voteOpts.length >= 3, "vote options include lies + truth (+decoy)");
-// at least one option should be disabled for its author (own lie)
-const someDisabled = phones.some((p) => (p.voteOpts || []).some((o) => o.disabled));
-ok(someDisabled, "a player's own lie is disabled in their options");
-
-// TV gets a vote scene payload
-const tvVote = await tv.until(S2C.TV, (m) => m.d.data?.state === "vote", () => true, 4000);
-ok(tvVote, "TV got fibbage vote scene payload");
-
-// each votes for the first ENABLED option (not their own lie)
-for (const p of phones) {
-  const pick = (p.voteOpts || []).find((o) => !o.disabled);
-  if (pick) p.send(C2S.INTENT, { action: "vote", payload: { choiceId: pick.id } });
+// Collect a FRESH (un-consumed) prompt of `screen` from every phone, marking each
+// consumed so a later round's poll can't match a stale earlier-round prompt (the
+// non-destructive inbox keeps every message forever). Returns [{p,m}].
+async function collectFresh(screen, action, timeout = 9000) {
+  const t0 = Date.now();
+  let got = [];
+  while (Date.now() - t0 < timeout) {
+    got = [];
+    for (const p of phones) {
+      const m = (p.inbox || []).slice().reverse().find(
+        (x) => x.t === S2C.PROMPT && x.d.screen === screen &&
+               (action ? x.d.data?.action === action : true) && !x._consumed,
+      );
+      if (m) got.push({ p, m });
+    }
+    if (got.length >= phones.length) break;
+    await wait(40);
+  }
+  return got;
 }
 
-// REVEAL: TV gets a reveal payload
-const tvReveal = await tv.until(S2C.TV, (m) => m.d.data?.state === "reveal", () => true, 6000);
-ok(tvReveal, "TV got fibbage reveal payload");
-ok(Array.isArray(tvReveal?.d.data.reveals), "reveal payload has reveals[]");
+// Wait for a scene:"scoreboard" TV payload for THIS round. `partial` picks the
+// between-round board (partial:true) vs the terminal one (partial absent/false).
+// We match by questionIdx so we never re-match a previous round's board.
+async function awaitScoreboardTv({ partial, questionIdx = null, timeout = 12000 }) {
+  return tv.until(
+    S2C.TV,
+    (m) => m.d.scene === "scoreboard"
+        && (partial ? m.d.data?.partial === true : !m.d.data?.partial)
+        && (questionIdx === null || m.d.data?.questionIdx === questionIdx),
+    timeout,
+  );
+}
 
-// eventually a SCOREBOARD (after the configured questions, or each question)
-const sb = await tv.until(S2C.TV, (m) => m.d.scene === "scoreboard", () => true, 12000)
-        || await tv.until(S2C.PHASE, (m) => m.d.phase === "scoreboard", () => true, 1000);
-ok(sb, "round progressed toward a scoreboard");
+const lieBank = [
+  { Javi: "Una deuda con Hacienda", Marta: "Su ex de Vigo", Nacho: "El club de pádel" },
+  { Javi: "Un máster sin terminar", Marta: "Una multa de tráfico", Nacho: "Un perro imaginario" },
+  { Javi: "Su primer Renault", Marta: "Una herencia secreta", Nacho: "El gimnasio del barrio" },
+];
+
+const TOTAL_QUESTIONS = 3; // fibbage QUESTIONS_PER_GAME
+
+// Drive ONE full question: write → vote → reveal. roundNum is 1-based.
+async function playRound(roundNum) {
+  // WRITE — every phone must get a FRESH text_entry/submit_lie. For round >= 2 this is
+  // the smoking gun the P5 stall fix unblocks (the next round actually started).
+  const writePrompts = await collectFresh("text_entry", "submit_lie");
+  ok(writePrompts.length >= phones.length, `round ${roundNum}: all phones got a write prompt (submit_lie)`);
+  if (writePrompts.length < phones.length) return false;
+
+  const lies = lieBank[(roundNum - 1) % lieBank.length];
+  for (const { p, m } of writePrompts) {
+    m._consumed = true;
+    p.send(C2S.INTENT, { action: "submit_lie", payload: { text: lies[p.name] || `mentira de ${p.name}` } });
+  }
+
+  // VOTE — every phone gets a fresh vote prompt; pick the first ENABLED option.
+  const votePrompts = await collectFresh("vote", "vote");
+  ok(votePrompts.length >= phones.length, `round ${roundNum}: all phones got a vote prompt`);
+  if (votePrompts.length < phones.length) return false;
+  if (roundNum === 1) {
+    const voteOpts = votePrompts[0].m.d.data.options;
+    ok(Array.isArray(voteOpts) && voteOpts.length >= 3, "vote options include lies + truth (+decoy)");
+    ok(votePrompts.some(({ m }) => (m.d.data.options || []).some((o) => o.disabled)),
+      "a player's own lie is disabled in their options");
+  }
+  for (const { p, m } of votePrompts) {
+    m._consumed = true;
+    const pick = (m.d.data.options || []).find((o) => !o.disabled);
+    if (pick) p.send(C2S.INTENT, { action: "vote", payload: { choiceId: pick.id } });
+  }
+
+  // REVEAL — TV reveal payload for this round.
+  const tvReveal = await tv.until(
+    S2C.TV, (m) => m.d.scene === "fibbage" && m.d.data?.state === "reveal" && !m._consumedReveal, 8000,
+  );
+  ok(tvReveal, `round ${roundNum}: TV reveal payload`);
+  if (tvReveal) {
+    tvReveal._consumedReveal = true;
+    ok(Array.isArray(tvReveal.d.data.reveals), `round ${roundNum}: reveal payload has reveals[]`);
+  }
+  return true;
+}
+
+// Round 1.
+await playRound(1);
+// Between rounds 1→2: a PARTIAL scoreboard, then round 2 must START (the P5 fix).
+ok(await awaitScoreboardTv({ partial: true, questionIdx: 1 }),
+  "after round 1: partial (between-round) scoreboard");
+
+// Round 2 — its write prompt ARRIVING is the proof the stall is fixed.
+await playRound(2);
+ok(await awaitScoreboardTv({ partial: true, questionIdx: 2 }),
+  "after round 2: partial (between-round) scoreboard");
+
+// Round 3 (final).
+await playRound(3);
+
+// TERMINAL scoreboard — fibbage ends via ctx.endGame({rows}) → non-partial board.
+const terminal = await awaitScoreboardTv({ partial: false, timeout: 14000 });
+ok(terminal, "reached the TERMINAL (non-partial) scoreboard after all 3 questions");
+ok(terminal && !terminal.d.data?.partial, "terminal scoreboard has no partial flag (real end of game)");
+ok(terminal && Array.isArray(terminal.d.data?.rows) && terminal.d.data.rows.length > 0,
+  `terminal scoreboard carries ${terminal?.d.data?.rows?.length ?? 0} rows`);
 
 console.log(`\n=== RESULT: ${pass} passed, ${fail} failed ===\n`);
 process.exit(fail ? 1 : 0);
