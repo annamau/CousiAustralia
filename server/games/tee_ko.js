@@ -329,7 +329,7 @@ function startDraw(state, ctx) {
   ctx.cue(CUE.WHOOSH);
 
   const total = ctx.players().length;
-  ctx.tv(SCENE.TEEKO, { state: "draw", count: 0, total, seconds: drawSeconds });
+  ctx.tv(SCENE.TEEKO, { state: "draw", count: 0, total, ...ctx.deadlinePayload(state.drawDeadline) });
 
   for (const p of ctx.players()) {
     ctx.promptPlayer(p.id, SCREEN.DRAW, {
@@ -371,7 +371,7 @@ function startSlogan(state, ctx) {
   ctx.cue(CUE.WHOOSH);
 
   const total = ctx.players().length;
-  ctx.tv(SCENE.TEEKO, { state: "slogan", count: 0, total, seconds: sloganSeconds });
+  ctx.tv(SCENE.TEEKO, { state: "slogan", count: 0, total, ...ctx.deadlinePayload(state.slogDeadline) });
 
   for (const p of ctx.players()) {
     ctx.promptPlayer(p.id, SCREEN.SLOGAN, {
@@ -415,7 +415,7 @@ function advanceToBuild(state, ctx) {
   ctx.cue(CUE.WHOOSH);
 
   const total = playerIds.length;
-  ctx.tv(SCENE.TEEKO, { state: "build", count: 0, total, seconds: buildSeconds });
+  ctx.tv(SCENE.TEEKO, { state: "build", count: 0, total, ...ctx.deadlinePayload(state.buildDeadline) });
 
   // Each player gets THEIR hand only (small payload: a few art pngs + slogan texts).
   for (const p of ctx.players()) {
@@ -543,7 +543,7 @@ function startMatch(state, ctx) {
     byeAuthor: state.roundBye ? (state.shirts.get(state.roundBye)?.author || null) : null,
     count: 0,
     total: ctx.players().length,
-    seconds: voteSeconds,
+    ...ctx.deadlinePayload(state.voteDeadline),
     suddenDeath: sudden,
   });
 

@@ -23,10 +23,10 @@ export function stickerCard(w, h, {
 /** Display heading with an offset shadow in an accent (printed-poster feel). */
 export function heading(text, {
   font = "Lilita One", size = 92, fill = NEUTRAL.cream, shadow = "#1c1a26",
-  shadowOffset = 4, letterSpacing = 1,
+  shadowOffset = 4, letterSpacing = 1, weight = "400",
 } = {}) {
   const c = new Container();
-  const styleBase = { fontFamily: font, fontSize: size, fontWeight: "400", letterSpacing };
+  const styleBase = { fontFamily: font, fontSize: size, fontWeight: weight, letterSpacing };
   const sh = new Text({ text, style: new TextStyle({ ...styleBase, fill: hex(shadow) }) });
   sh.x = shadowOffset; sh.y = shadowOffset;
   const main = new Text({ text, style: new TextStyle({ ...styleBase, fill: hex(fill) }) });

@@ -306,7 +306,7 @@ function startWrite(state, ctx, q) {
     promptShort,
     count: 0,
     total: totalPlayers,
-    seconds: writeSeconds,
+    ...ctx.deadlinePayload(state.writeDeadline),
   });
 
   // Each connected non-spectator player gets a text_entry prompt
@@ -363,7 +363,7 @@ function advanceToVote(state, ctx, q) {
     question: promptShort,
     options: options.map((o) => ({ id: o.id, label: o.label })),
     count: 0,
-    seconds: voteSeconds,
+    ...ctx.deadlinePayload(state.voteDeadline),
   });
 
   // Each player: show options but DISABLE their own lie

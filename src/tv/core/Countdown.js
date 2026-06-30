@@ -14,6 +14,7 @@
 // Colors come from THEMES[gid] (warm, flat, thick-outline; NO neon, NO emoji).
 import { Container, Graphics, Text, TextStyle } from "pixi.js";
 import { THEMES, hex, NEUTRAL } from "../../shared/theme.js";
+import { Tweens } from "./tween.js";
 
 function gt(gid) { return THEMES[gid] || THEMES.lobby; }
 
@@ -21,6 +22,16 @@ function gt(gid) { return THEMES[gid] || THEMES.lobby; }
 function txt(text, { font = "Nunito", size = 30, fill = NEUTRAL.cream, weight = "800", spacing = 0 } = {}) {
   return new Text({ text, style: new TextStyle({ fontFamily: font, fontSize: size, fontWeight: weight, fill: hex(fill), letterSpacing: spacing }) });
 }
+
+// The single weight each bundled DISPLAY face actually ships (see src/shared/fonts.css).
+// Requesting a weight no face provides makes the browser nearest-weight-match, so the
+// digit renders the right typeface but not at the asked weight. Use this so a digit
+// drawn with `font: T.display` asks for the face's REAL weight.
+const DISPLAY_WEIGHT = {
+  "Lilita One": "400", "Caprasimo": "400", "Oswald": "700", "Bungee": "400",
+  "Rubik Mono One": "400", "Anton": "400", "Bangers": "400",
+};
+function displayWeight(font) { return DISPLAY_WEIGHT[font] || "400"; }
 
 // ── the public factory ───────────────────────────────────────────────────────
 export function makeCountdown(gid, { seconds = 12, size = 220, onDone } = {}) {
@@ -49,8 +60,53 @@ export function makeCountdown(gid, { seconds = 12, size = 220, onDone } = {}) {
     if (c._remaining <= 0 && c._running) c._finish();
     c._draw(c._remaining / c._total);
   };
+  // Skew-proof sync: take the SERVER's absolute deadline (epoch ms) and re-derive
+  // the seconds-left from the LOCAL clock each call, so client/server clock skew
+  // never accumulates. setRemaining stays seconds-based (do not change it).
+  c.setDeadline = (deadlineTs) => {
+    c._deadlineTs = deadlineTs;
+    c.setRemaining((deadlineTs - Date.now()) / 1000);
+  };
   c.setTotal = (t) => { c._total = Math.max(0.001, t); c._remaining = Math.min(c._remaining, c._total); };
-  c.stop = () => { c._running = false; };
+  // Early-close beat: everyone submitted, so snap to zero with a pop + accent flash,
+  // then fire _finish once. Tweens-driven (NEVER rAF — backgrounded TV tabs throttle
+  // rAF). Idempotent and killable: stop()/exit kills the live tween via _collapseTws.
+  c.collapse = () => {
+    if (c._collapsing || c._fired) return;
+    c._collapsing = true;
+    c._running = false; // freeze the local drain; the beat owns the visual now
+    c._collapseTws = [];
+    // accent flash: a full-bleed tint over the widget that blooms then fades.
+    // Tracked on c._flash so an interrupted collapse (stop()/scene exit kills the
+    // tweens, so onComplete never runs) still destroys it instead of orphaning it.
+    const flash = new Graphics();
+    flash.rect(-c._size, -c._size, c._size * 2, c._size * 2).fill({ color: hex(T.b) });
+    flash.alpha = 0;
+    c.addChild(flash);
+    c._flash = flash;
+    c._collapseTws.push(Tweens.to(flash, { alpha: 0.55 }, { duration: 0.1, ease: "power2.out" }));
+    c._collapseTws.push(Tweens.to(flash, { alpha: 0 }, { duration: 0.28, delay: 0.1, ease: "power2.in" }));
+    // pop: scale 1 → 1.15 → 0, then finish
+    c._collapseTws.push(
+      Tweens.to(c.scale, { x: 1.15, y: 1.15 }, { duration: 0.12, ease: "back.out(2)" })
+    );
+    c._collapseTws.push(
+      Tweens.to(c.scale, { x: 0, y: 0 }, { duration: 0.22, delay: 0.12, ease: "power2.in",
+        onComplete: () => { try { c._flash?.destroy(); } catch {} c._flash = null; c._finish?.(); } })
+    );
+    // drain the digits to zero in lockstep with the pop
+    c._collapseTws.push(
+      Tweens.to(c, { _remaining: 0 }, { duration: 0.18, ease: "power2.in",
+        onUpdate: () => c._draw(Math.max(0, c._remaining) / c._total) })
+    );
+  };
+  c.stop = () => {
+    c._running = false;
+    (c._collapseTws || []).forEach((t) => { try { t.kill(); } catch {} });
+    // If a collapse was interrupted mid-flight, the scale-tween onComplete never
+    // ran, so destroy the orphaned flash here instead of leaking it.
+    if (c._flash) { try { c._flash.destroy(); } catch {} c._flash = null; }
+  };
   c._finish = () => {
     c._running = false;
     if (!c._fired) { c._fired = true; try { c._onDone?.(); } catch {} }
@@ -113,16 +169,16 @@ DRAWERS.quixort = {
 };
 
 // SURVIVE THE INTERNET — Y2K browser: a "loading…" progress bar that DRAINS inside
-// a fake browser chrome, plus a 3-dot spinner. (Fredoka, blue/magenta on cream.)
+// a fake browser chrome, plus a 3-dot spinner. (display font, blue/magenta on cream.)
 DRAWERS.survive_the_internet = {
   build(c, T, size) {
     const g = c._g = {};
     g.chrome = new Graphics(); c.addChild(g.chrome);
     g.bar = new Graphics(); c.addChild(g.bar);
     g.dots = new Graphics(); c.addChild(g.dots);
-    g.label = txt("cargando…", { font: "Fredoka", size: size * 0.13, fill: NEUTRAL.ink });
+    g.label = txt("cargando…", { font: T.display, size: size * 0.13, fill: NEUTRAL.ink });
     c.addChild(g.label);
-    g.secs = txt("12", { font: "Fredoka", size: size * 0.20, fill: T.b });
+    g.secs = txt("12", { font: T.display, weight: displayWeight(T.display), size: size * 0.20, fill: T.b });
     c.addChild(g.secs);
   },
   draw(c, T, size, frac, t) {
@@ -154,12 +210,12 @@ DRAWERS.survive_the_internet = {
 };
 
 // FIBBAGE — a circular ring of "bulbs" (marquee globes) that go out one-by-one as
-// time drains, with the number in the middle. (Shrikhand, amber/brick on brown.)
+// time drains, with the number in the middle. (display font, amber/brick on brown.)
 DRAWERS.fibbage = {
   build(c, T, size) {
     const g = c._g = {};
     g.ring = new Graphics(); c.addChild(g.ring);
-    g.num = txt("12", { font: "Shrikhand", size: size * 0.34, fill: T.a });
+    g.num = txt("12", { font: T.display, weight: displayWeight(T.display), size: size * 0.34, fill: T.a });
     g.num.anchor?.set?.(0.5);
     c.addChild(g.num);
     g.bulbs = 14;
@@ -186,13 +242,13 @@ DRAWERS.fibbage = {
 };
 
 // SPLIT THE ROOM — a vertical "tension gauge" that drains from the top, with a
-// center marker line (the 50/50 axis) and the number. (Fredoka, teal/gold on navy.)
+// center marker line (the 50/50 axis) and the number. (display font, teal/gold on navy.)
 DRAWERS.split_the_room = {
   build(c, T, size) {
     const g = c._g = {};
     g.tube = new Graphics(); c.addChild(g.tube);
     g.fill = new Graphics(); c.addChild(g.fill);
-    g.num = txt("12", { font: "Fredoka", size: size * 0.24, fill: NEUTRAL.cream });
+    g.num = txt("12", { font: T.display, weight: displayWeight(T.display), size: size * 0.24, fill: NEUTRAL.cream });
     g.num.anchor?.set?.(0.5);
     c.addChild(g.num);
   },
@@ -280,7 +336,7 @@ DRAWERS._generic = {
   build(c, T, size) {
     const g = c._g = {};
     g.ring = new Graphics(); c.addChild(g.ring);
-    g.num = txt("12", { font: T.display || "Nunito", size: size * 0.30, fill: T.a });
+    g.num = txt("12", { font: T.display || "Nunito", weight: displayWeight(T.display), size: size * 0.30, fill: T.a });
     g.num.anchor?.set?.(0.5);
     c.addChild(g.num);
   },

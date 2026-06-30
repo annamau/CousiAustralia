@@ -7,8 +7,14 @@ import { FONT_FAMILIES } from "../../shared/theme.js";
 export async function loadFonts() {
   try {
     // Kick off loads for each family at a representative size, then await readiness.
+    // Request BOTH 400 and 700 so weight-700-only faces (e.g. Oswald) are actually
+    // fetched up front — otherwise Pixi caches fallback metrics on first render and
+    // the real face never shows.
     await Promise.all(
-      FONT_FAMILIES.map((f) => document.fonts.load(`64px "${f}"`).catch(() => {}))
+      FONT_FAMILIES.flatMap((f) => [
+        document.fonts.load(`64px "${f}"`).catch(() => {}),
+        document.fonts.load(`700 64px "${f}"`).catch(() => {}),
+      ])
     );
     await document.fonts.ready;
   } catch {

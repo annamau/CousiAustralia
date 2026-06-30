@@ -33,6 +33,7 @@ export class TeeKoScene extends Scene {
     this.key = "tee_ko";
     this._t = 0;
     this._cd = null;          // active countdown (timed states)
+    this._themeDisplay = T.display; // P4 E2E reads this via __despedida.currentFont()
     this._texCache = new Map(); // dataURL → loaded Texture (avoid re-decoding the same png)
     this._bg();
     this.title = heading("COUSO K.O.", { font: "Bangers", size: 96, fill: T.a, shadow: T.c, shadowOffset: 6 });

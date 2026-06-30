@@ -5,9 +5,10 @@ import { Container, Graphics, Sprite, Assets } from "pixi.js";
 import { DESIGN } from "../core/App.js";
 import { Scene } from "../core/Scene.js";
 import { theme, hex, NEUTRAL } from "../../shared/theme.js";
-import { stickerCard, heading, label } from "../core/ui.js";
+import { stickerCard, heading, label, fitHeading } from "../core/ui.js";
 import { titleSting } from "../beats/index.js";
 import { enterSequence } from "../beats/enterReveals.js";
+import { makeCountdown } from "../core/Countdown.js";
 import { AudioManager } from "../audio/AudioManager.js";
 
 const T = theme("survive_the_internet");
@@ -24,8 +25,12 @@ export class SurviveScene extends Scene {
     super(ctx);
     this.key = "survive_the_internet";
     this._t = 0;
+    this._cd = null; // active countdown (timed sub-states own it)
+    this._themeDisplay = T.display; // P4 E2E reads this via __despedida.currentFont()
     this._bg();
-    this.title = heading("SOBREVIVE A COUSO", { font: "Fredoka", size: 70, fill: T.a, shadow: T.b, shadowOffset: 5 });
+    // Rubik Mono One is an extremely wide mono display — fit the long title hard so
+    // "SOBREVIVE A COUSO" never clips off-screen.
+    this.title = fitHeading("SOBREVIVE A COUSO", { font: T.display, size: 70, fill: T.a, shadow: T.b, shadowOffset: 5 }, DESIGN.w - 140);
     this.title.pivot.set(this.title.width / 2, 0);
     this.title.x = DESIGN.w / 2; this.title.y = 36;
     this.root.addChild(this.title);
@@ -48,7 +53,28 @@ export class SurviveScene extends Scene {
     this.root.addChild(g);
   }
 
-  _clear() { this.stage.removeChildren().forEach((c) => c.destroy()); }
+  _clear() {
+    if (this._cd) { this._cd.stop(); this._cd = null; } // kill its tweens before destroy
+    this.stage.removeChildren().forEach((c) => c.destroy());
+  }
+
+  // Spawn the per-game countdown for a timed sub-state (bottom-right).
+  _spawnCd(seconds) {
+    this._cd = makeCountdown("survive_the_internet", { seconds: Number.isFinite(seconds) ? seconds : 12, size: 190 });
+    this._cd.x = DESIGN.w - 230; this._cd.y = DESIGN.h - 200;
+    this.stage.addChild(this._cd);
+  }
+
+  // Re-sync on every timed payload: skew-proof deadline first, seconds fallback.
+  // Collapse (early-close pop) when everyone has submitted.
+  _syncCd(d) {
+    if (!this._cd) return;
+    if (Number.isFinite(d.deadlineTs)) this._cd.setDeadline(d.deadlineTs);
+    else if (Number.isFinite(d.seconds)) this._cd.setRemaining(d.seconds);
+    if (Number.isFinite(d.count) && Number.isFinite(d.total) && d.total > 0 && d.count >= d.total) {
+      this._cd.collapse();
+    }
+  }
 
   onTV(d) {
     if (!d || !d.state) return;
@@ -62,8 +88,10 @@ export class SurviveScene extends Scene {
     this._clear();
     const t = label(msg, { size: 44, fill: NEUTRAL.ink, weight: "800" });
     t.x = (DESIGN.w - t.width) / 2; t.y = 360; this.stage.addChild(t);
-    const p = label(`${count || 0}/${total || 0}`, { size: 60, fill: T.b, font: "Fredoka" });
+    const p = label(`${count || 0}/${total || 0}`, { size: 60, fill: T.b, font: T.display });
     p.x = (DESIGN.w - p.width) / 2; p.y = 440; this.stage.addChild(p);
+    this._spawnCd(d.seconds);
+    this._syncCd(d);
     this._hint("Tus palabras, sacadas de contexto. Que empiece la humillación.");
   }
 
@@ -79,6 +107,8 @@ export class SurviveScene extends Scene {
       card.x = ox + i * (cw + gap); card.y = 180;
       this.stage.addChild(card);
     }
+    this._spawnCd(d.seconds);
+    this._syncCd(d);
     this._hint("Vota la humillación más bestia desde el móvil.");
   }
 
@@ -86,13 +116,13 @@ export class SurviveScene extends Scene {
     this._clear();
     const items = (d.items || []).slice().sort((a, b) => (b.voteCount || 0) - (a.voteCount || 0));
     const top = items[0];
-    const t = heading("LA PEOR HUMILLACIÓN", { font: "Fredoka", size: 56, fill: T.b, shadow: NEUTRAL.ink, shadowOffset: 4 });
+    const t = fitHeading("LA PEOR HUMILLACIÓN", { font: T.display, size: 56, fill: T.b, shadow: NEUTRAL.ink, shadowOffset: 4 }, DESIGN.w - 160);
     t.pivot.set(t.width / 2, 0); t.x = DESIGN.w / 2; t.y = 150; this.stage.addChild(t);
     if (top) {
       const card = await this._fakeSite(top, 820, 480);
       card.x = (DESIGN.w - 820) / 2; card.y = 240; this.stage.addChild(card);
       this.ctx.particles?.burst(DESIGN.w / 2, 300, 120, T.b);
-      const votes = label(`${top.voteCount || 0} votos · ${top.author || ""}`, { size: 36, fill: NEUTRAL.ink, font: "Fredoka" });
+      const votes = label(`${top.voteCount || 0} votos · ${top.author || ""}`, { size: 36, fill: NEUTRAL.ink, font: T.display });
       votes.x = (DESIGN.w - votes.width) / 2; votes.y = DESIGN.h - 80; this.stage.addChild(votes);
     }
     this._hint("");
@@ -111,7 +141,7 @@ export class SurviveScene extends Scene {
     card.addChild(bar);
     bar.circle(28, 32, 9).fill({ color: hex(NEUTRAL.paper), alpha: 0.8 });
     bar.circle(56, 32, 9).fill({ color: hex(NEUTRAL.paper), alpha: 0.5 });
-    const site = label(plat.name, { size: 28, fill: NEUTRAL.cream, font: "Fredoka" });
+    const site = label(plat.name, { size: 28, fill: NEUTRAL.cream, font: T.display });
     site.x = 84; site.y = 18; card.addChild(site);
 
     const body = new Container(); body.x = 30; body.y = 90; card.addChild(body);
@@ -148,5 +178,13 @@ export class SurviveScene extends Scene {
 
   onCue(cue, args) { if (cue === "voice") AudioManager.voice(args?.alias); else if (cue === "sfx") AudioManager.cue(args?.name); }
   onPhase() {}
-  update(dt) { this._t += dt; this.title.scale.set(1 + Math.sin(this._t * 1.4) * 0.012); }
+  async exit() {
+    if (this._cd) { this._cd.stop(); this._cd = null; } // kill any live collapse tween
+    await super.exit();
+  }
+  update(dt) {
+    this._t += dt;
+    this.title.scale.set(1 + Math.sin(this._t * 1.4) * 0.012);
+    this._cd?.update(dt);
+  }
 }

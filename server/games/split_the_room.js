@@ -175,7 +175,7 @@ function startFill(state, ctx) {
     dilemmaTemplate: displayTemplate,
     count: 0,
     total: 1, // only author fills
-    seconds: fillSeconds,
+    ...ctx.deadlinePayload(state.fillDeadline),
   });
 
   // Author: text_entry prompt with examples from the bank as placeholder
@@ -257,7 +257,7 @@ function advanceToVote(state, ctx) {
     dilemma: completedDilemma,
     count: 0,
     total,
-    seconds: voteSeconds,
+    ...ctx.deadlinePayload(state.voteDeadline),
   });
 
   // Author: wait screen

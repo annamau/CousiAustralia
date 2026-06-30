@@ -24,13 +24,13 @@ export const THEMES = {
     name: "fibbage",
     bg: "#3a2417", surface: "#5a3a22",
     a: "#e0a52e", b: "#c0532b", c: "#d9c2a0",
-    text: NEUTRAL.cream, display: "Shrikhand", body: "Nunito",
+    text: NEUTRAL.cream, display: "Caprasimo", body: "Nunito",
   },
   split_the_room: {
     name: "split_the_room",
     bg: "#1f2740", surface: "#2c3a5e",
     a: "#3fa89b", b: "#e8b04b", c: "#b8c0d8",
-    text: NEUTRAL.cream, display: "Fredoka", body: "Nunito",
+    text: NEUTRAL.cream, display: "Oswald", body: "Nunito",
   },
   quixort: {
     name: "quixort",
@@ -42,7 +42,7 @@ export const THEMES = {
     name: "survive_the_internet",
     bg: "#e9e2d0", surface: "#fffdf7",
     a: "#3f6db0", b: "#c2476b", c: "#e0a52e",
-    text: NEUTRAL.ink, display: "Fredoka", body: "Nunito",
+    text: NEUTRAL.ink, display: "Rubik Mono One", body: "Nunito",
   },
   bracketeering: {
     name: "bracketeering",
@@ -71,4 +71,5 @@ export function hex(s) {
 export const FONT_FAMILIES = [
   "Lilita One", "Shrikhand", "Fredoka", "Bungee", "Anton", "Bangers",
   "Nunito", "Space Mono",
+  "Caprasimo", "Oswald", "Rubik Mono One",
 ];

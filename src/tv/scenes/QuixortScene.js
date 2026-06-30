@@ -9,6 +9,7 @@ import { stickerCard, heading, label } from "../core/ui.js";
 import { titleSting, drumroll } from "../beats/index.js";
 import { enterSequence } from "../beats/enterReveals.js";
 import { Tweens } from "../core/tween.js";
+import { makeCountdown } from "../core/Countdown.js";
 import { AudioManager } from "../audio/AudioManager.js";
 import { CUE } from "../../shared/protocol.js";
 
@@ -19,8 +20,10 @@ export class QuixortScene extends Scene {
     super(ctx);
     this.key = "quixort";
     this._t = 0;
+    this._cd = null; // active countdown (timed sub-states own it)
+    this._themeDisplay = T.display; // P4 E2E reads this via __despedida.currentFont()
     this._bg();
-    this.title = heading("COUS-ORDEN", { font: "Bungee", size: 76, fill: T.a, shadow: T.b, shadowOffset: 5 });
+    this.title = heading("COUS-ORDEN", { font: T.display, size: 76, fill: T.a, shadow: T.b, shadowOffset: 5 });
     this.title.pivot.set(this.title.width / 2, 0);
     this.title.x = DESIGN.w / 2; this.title.y = 40;
     this.root.addChild(this.title);
@@ -42,7 +45,28 @@ export class QuixortScene extends Scene {
     this.root.addChild(g);
   }
 
-  _clear() { this.stage.removeChildren().forEach((c) => c.destroy()); }
+  _clear() {
+    if (this._cd) { this._cd.stop(); this._cd = null; } // kill its tweens before destroy
+    this.stage.removeChildren().forEach((c) => c.destroy());
+  }
+
+  // Spawn the per-game countdown for a timed sub-state (bottom-right).
+  _spawnCd(seconds) {
+    this._cd = makeCountdown("quixort", { seconds: Number.isFinite(seconds) ? seconds : 12, size: 190 });
+    this._cd.x = DESIGN.w - 230; this._cd.y = DESIGN.h - 200;
+    this.stage.addChild(this._cd);
+  }
+
+  // Re-sync on every timed payload: skew-proof deadline first, seconds fallback.
+  // Collapse (early-close pop) when everyone has submitted.
+  _syncCd(d) {
+    if (!this._cd) return;
+    if (Number.isFinite(d.deadlineTs)) this._cd.setDeadline(d.deadlineTs);
+    else if (Number.isFinite(d.seconds)) this._cd.setRemaining(d.seconds);
+    if (Number.isFinite(d.count) && Number.isFinite(d.total) && d.total > 0 && d.count >= d.total) {
+      this._cd.collapse();
+    }
+  }
 
   _header(title, prompt, axis, practice) {
     const w = 1500, h = 200;
@@ -82,6 +106,8 @@ export class QuixortScene extends Scene {
     const prog = label(`Ordenando…  ${d.count || 0}/${d.total || 0}`, { size: 36, fill: T.a, font: "Space Mono" });
     prog.x = (DESIGN.w - prog.width) / 2; prog.y = oy + blocks.length * (bh + gap) + 20;
     this.stage.addChild(prog);
+    this._spawnCd(d.seconds);
+    this._syncCd(d);
     this._hint(d.practice ? "Ronda de práctica: arrastrad los bloques. No puntúa." : "Arrastrad los bloques al orden correcto. Hay UNA verdad.");
   }
 
@@ -132,5 +158,13 @@ export class QuixortScene extends Scene {
 
   onCue(cue, args) { if (cue === "voice") AudioManager.voice(args?.alias); else if (cue === "sfx") AudioManager.cue(args?.name); }
   onPhase() {}
-  update(dt) { this._t += dt; this.title.scale.set(1 + Math.sin(this._t * 1.4) * 0.015); }
+  async exit() {
+    if (this._cd) { this._cd.stop(); this._cd = null; } // kill any live collapse tween
+    await super.exit();
+  }
+  update(dt) {
+    this._t += dt;
+    this.title.scale.set(1 + Math.sin(this._t * 1.4) * 0.015);
+    this._cd?.update(dt);
+  }
 }

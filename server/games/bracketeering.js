@@ -378,7 +378,7 @@ function startAnswer(state, ctx) {
     commentator,
     count: 0,
     total,
-    seconds: answerSeconds,
+    ...ctx.deadlinePayload(state.answerDeadline),
   });
 
   ctx.promptAll(() => ({
@@ -508,7 +508,7 @@ function startMatch(state, ctx) {
     matchNo: state.matchIdx + 1,
     matchTotal: round.length,
     pot: 0,
-    seconds: betSeconds,
+    ...ctx.deadlinePayload(state.betDeadline),
     commentator,
   });
 

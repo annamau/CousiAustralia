@@ -228,5 +228,11 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
     }
   });
 
-  window.__despedida = { app, net, sm, audio: AudioManager, send: ctx.send, Tweens, pause };
+  // P4 E2E hook: report the live game scene's active display font (data-driven from
+  // its theme, stored as scene._themeDisplay on construct) so a test can assert the
+  // requested font is the one actually in use. null when no game scene is active.
+  window.__despedida = {
+    app, net, sm, audio: AudioManager, send: ctx.send, Tweens, pause,
+    currentFont: () => sm.current?._themeDisplay ?? null,
+  };
 })();

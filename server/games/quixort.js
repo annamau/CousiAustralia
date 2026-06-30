@@ -200,7 +200,7 @@ function startSort(state, ctx) {
     count: 0,
     total: totalPlayers,
     practice: isPractice,
-    seconds: sortSeconds,
+    ...ctx.deadlinePayload(state.sortDeadline),
   });
 
   // Each player: REORDER prompt

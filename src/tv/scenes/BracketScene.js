@@ -41,6 +41,7 @@ export class BracketScene extends Scene {
     this.key = "bracketeering";
     this._t = 0;
     this._cd = null; // active countdown (timed states own it)
+    this._themeDisplay = T.display; // P4 E2E reads this via __despedida.currentFont()
     this._bg();
     this.title = heading("LA COUSA MAYOR", { font: "Anton", size: 84, fill: T.a, shadow: T.b, shadowOffset: 5 });
     this.title.pivot.set(this.title.width / 2, 0);

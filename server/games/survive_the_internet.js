@@ -295,7 +295,7 @@ function startAnswer(state, ctx) {
     prompt,
     count: 0,
     total,
-    seconds: answerSeconds,
+    ...ctx.deadlinePayload(state.answerDeadline),
   });
 
   ctx.promptAll(() => ({
@@ -354,6 +354,9 @@ function advanceToTwist(state, ctx) {
 
   const twistSeconds = ctx.config.twist_seconds ?? 50;
   const total = authorIds.length;
+  // Arm the deadline BEFORE the initial TV emit so deadlinePayload carries the
+  // real absolute deadlineTs (skew-proof from frame 1), not 0/stale.
+  state.twistDeadline = Date.now() + twistSeconds * 1000;
 
   ctx.setSubState("twist");
   ctx.cue(CUE.WHOOSH);
@@ -362,9 +365,8 @@ function advanceToTwist(state, ctx) {
     state: "twist",
     count: 0,
     total: ctx.players().length,
-    seconds: twistSeconds,
+    ...ctx.deadlinePayload(state.twistDeadline),
   });
-  state.twistDeadline = Date.now() + twistSeconds * 1000;
 
   // For each HUMAN twister, send the answer they must twist + a template to fill.
   // (Gene-as-twister slots are auto-filled at advanceToVote.)
@@ -518,7 +520,7 @@ function advanceToVote(state, ctx) {
       ...(it.photo ? { photo: it.photo } : {}),
     })),
     count: 0,
-    seconds: voteSeconds,
+    ...ctx.deadlinePayload(state.voteDeadline),
   });
 
   // Each player votes; they cannot vote for an item built from THEIR OWN twist.
