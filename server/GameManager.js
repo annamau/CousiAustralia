@@ -8,6 +8,7 @@ import {
 } from "./send.js";
 import { makeContext } from "./context.js";
 import { registry } from "./games/index.js";
+import * as analytics from "./analytics.js";
 import { pushCharacterSelect } from "./characterFlow.js";
 import { tutorialSteps } from "./tutorials.js";
 import { DINO_ANIM } from "../src/shared/characters.js";
@@ -288,6 +289,8 @@ export class GameManager {
     // D3: night-lock happens HERE (once, when the board opens) — not in empezar().
     // From this point every player's chosen Couso is permanent for the whole night.
     this.rm.room.setCharactersLocked(true);
+    // P2: log the night start (fire-and-forget — never blocks gameplay).
+    void analytics.startNight(this.rm.room).catch(() => {});
     this._setPhase(PHASE.GAME_SELECT);
     // P3: push the board TV payload (with selectedIndex) + phone remote to VIP
     this._pushBoardRemote();
@@ -496,6 +499,10 @@ export class GameManager {
   _endGame(results = {}) {
     const gameId = this.rm.room.game;
     const rows = this._ctx ? this._ctx.scoreboard() : [];
+    // P2: capture standings + boardIndex BEFORE teardown (ctx is nulled by _teardownModule).
+    // scoreboard() rows carry `delta` = per-game score earned this game (not cumulative).
+    const _bi = this.rm.room.boardIndex;
+    void analytics.logGameResults(gameId, _bi, rows).catch(() => {});
     this._teardownModule();
 
     this._setPhase(PHASE.SCOREBOARD, gameId);
@@ -676,6 +683,8 @@ export class GameManager {
     if (this._portalTimer) { clearTimeout(this._portalTimer); this._portalTimer = null; }
     this._teardownModule();
     const { standings, winnerId } = this.buildCeremonyPayload();
+    // P2: close the night analytics row (fire-and-forget — never blocks gameplay).
+    void analytics.endNight(winnerId, standings).catch(() => {});
     this._setPhase(PHASE.CEREMONY);
     toTV(this.rm, SCENE.CEREMONY, { standings, winnerId });
     this._parkAll("¡Ceremonia de despedida!");
