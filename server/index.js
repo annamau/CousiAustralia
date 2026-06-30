@@ -241,13 +241,20 @@ startWS(server, rm, hooks);
 await initDb();
 await loadContentFromDb();
 
-// P4: check for a recent crash-recovery snapshot.
-// If one exists, stash it so the TV resume-prompt can access it.
-// hydrateRoom is NOT called yet — the host must explicitly pick RESUME or FRESH.
+// Crash-recovery, DYNAMIC (no resume prompt):
+//   • snapshot saved < 30 min ago  → the server was restarted MID-PARTY. Hydrate the
+//     room NOW so it boots already in the resumed state; the TV's fast-resume path
+//     jumps straight to the live scene. (Back to where we were.)
+//   • no snapshot / older          → start fresh at the broken-room. (Back to the start.)
+// The host can still discard a resumed night on demand via the TV's "Empezar de cero"
+// corner button (HOST.FRESH_NIGHT).
 const _bootSnap = await snapshots.loadSnapshot();
-// Expose the boot snap to the WELCOME builder and the TV resume prompt.
-// We store it on the RoomManager (already a singleton) so lifecycle.js can read it.
-rm._bootSnap = _bootSnap || null;
+if (snapshots.isFreshSnapshot(_bootSnap)) {
+  snapshots.hydrateRoom(rm, _bootSnap); // room is now live in the saved phase
+  const mins = Math.round((_bootSnap.ageMs || 0) / 60000);
+  console.log(`  ↩  Retomando la noche (snapshot de hace ${mins} min) — fase: ${rm.room.phase}`);
+}
+rm._bootSnap = null; // never surfaced as a prompt anymore
 
 server.listen(PORT, () => {
   const line = "─".repeat(46);

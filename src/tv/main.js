@@ -32,6 +32,7 @@ const BROKEN_ROOM_KEY = "broken_room";
 import { FibbageMockScene } from "./scenes/FibbageMockScene.js";
 import { PauseMenu } from "./core/PauseMenu.js";
 import { SettingsPanel } from "./core/SettingsPanel.js";
+import { FreshNightButton } from "./core/FreshNightButton.js";
 import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
 
 (async () => {
@@ -76,6 +77,9 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
   // (which CeremonyScene reads in BOTH enter() and onTV()).
   sm.register(SCENE.CEREMONY, (c) => new CeremonyScene(c));
 
+  // The bottom-right "Empezar de cero" button (constructed below once ctx.send exists).
+  let freshBtn = null;
+
   // single per-frame heartbeat: our tween engine + shake + particles + scene idle.
   // (We use our own Tweens, not GSAP — GSAP's ticker is frozen in this bundle.)
   app.ticker.add((t) => {
@@ -84,6 +88,7 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
     Shake.update(dt, world);
     particles.update(dt);
     sm.update(dt);
+    freshBtn?.syncForScene(sm.current?.key); // show "Empezar de cero" once a night is underway
   });
 
   // Boot chain: BrokenRoom (mystery door) → trailer → join-lobby.
@@ -133,24 +138,20 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
       const snap = d.snapshot;
       const onIntro = sm.current?.key === BROKEN_ROOM_KEY || sm.current?.key === GAME_INTRO_KEY;
 
-      // P4: if the snapshot is resumable and we're still on the boot screen, show the
-      // resume prompt BEFORE any mid-night fast-resume logic fires. The overlay waits
-      // for the host's choice; HOST.RESUME_NIGHT / HOST.FRESH_NIGHT are sent from there.
-      if (snap?.resumable && onIntro && !_resumed) {
-        sm.current?.onWelcome?.(snap);
-        // Do NOT auto-resume — wait for host's explicit pick. Fall through to roster/code.
-      } else {
-        sm.current?.onWelcome?.(d);
-        // Mid-night fast-resume: snap has actual phase (non-lobby, no resumable flag).
-        if (snap && !_resumed && onIntro) {
-          const joined = snap.roster?.players?.length || 0;
-          const nightUnderway = (snap.phase && snap.phase !== PHASE.LOBBY) || joined > 0;
-          if (nightUnderway) {
-            _resumed = true;
-            _introDone = true; // neutralize the trailer's one-shot goLobby
-            const key = keyFor(snap.phase || PHASE.LOBBY, snap.game);
-            sm.goTo(key, snap.state || {}, { transition: false });
-          }
+      // DYNAMIC crash-recovery (no prompt): the server auto-hydrates a fresh (<30 min)
+      // snapshot at boot, so a mid-party restart arrives here with the LIVE resumed
+      // phase → jump straight to that scene. A cold/stale boot arrives in LOBBY with no
+      // players → fall through to the normal broken-room start. (The host can still
+      // discard a resumed night via the TV's "Empezar de cero" corner button.)
+      sm.current?.onWelcome?.(d);
+      if (snap && !_resumed && onIntro) {
+        const joined = snap.roster?.players?.length || 0;
+        const nightUnderway = (snap.phase && snap.phase !== PHASE.LOBBY) || joined > 0;
+        if (nightUnderway) {
+          _resumed = true;
+          _introDone = true; // neutralize the trailer's one-shot goLobby
+          const key = keyFor(snap.phase || PHASE.LOBBY, snap.game);
+          sm.goTo(key, snap.state || {}, { transition: false });
         }
       }
 
@@ -200,6 +201,12 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
   world.addChild(settings);
   pause._onSettings = () => settings.open();
   ctx.settings = settings;
+
+  // Bottom-right "✕ Empezar de cero" — discards a resumed/in-progress night
+  // (two-tap confirm → HOST.FRESH_NIGHT → server resets to the LOBBY). The ticker's
+  // syncForScene() shows it once a night is underway, hides it on the boot screen.
+  freshBtn = new FreshNightButton(ctx.send);
+  world.addChild(freshBtn);
   // P2b: SCENE.LOBBY is now the join screen; SCENE.GAME_SELECT is the board.
   // Both are treated as "on the board" for the pause-menu context so Escape shows
   // the right controls from either pre-game screen.

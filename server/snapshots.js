@@ -144,8 +144,16 @@ export async function loadSnapshot() {
       hostId: row.host_id || null,
       players,
       savedAt: row.saved_at,
+      ageMs, // ms since the snapshot was written (drives the auto-resume decision)
     };
   }, null);
+}
+
+// A snapshot is "fresh" — i.e. the server was restarted MID-PARTY — if it was saved
+// within this window. Fresh => auto-resume silently; older => start fresh (broken-room).
+export const FRESH_RESUME_MS = 30 * 60 * 1000; // 30 minutes
+export function isFreshSnapshot(snap) {
+  return !!snap && typeof snap.ageMs === "number" && snap.ageMs < FRESH_RESUME_MS;
 }
 
 /**
