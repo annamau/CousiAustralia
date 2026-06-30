@@ -92,7 +92,7 @@
   "config": {
     "min_players": 3,
     "max_players": 8,
-    "lie_char_limit": 70,
+    "lie_char_limit": 40,
     "write_seconds": 60,
     "vote_seconds": 25,
     "scoring": {

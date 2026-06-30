@@ -210,7 +210,14 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
 
   // host keyboard controls (the TV is the host surface)
   window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { pause.toggle({ onBoard: isBoard(), inGame: inGame() }); return; }
+    if (e.key === "Escape") {
+      pause.toggle({ onBoard: isBoard(), inGame: inGame() });
+      // Esc freezes the moment: pause the music while the menu is open, resume on close.
+      // (The game's own timers are frozen server-side via HOST.PAUSE/RESUME below.)
+      if (pause.visible) { AudioManager.pauseMusic(); ctx.send(HOST.PAUSE, {}); }
+      else { AudioManager.resumeMusic(); ctx.send(HOST.RESUME, {}); }
+      return;
+    }
     if (pause.visible) return; // menu open swallows hotkeys
     if (e.key === "s" || e.key === "S") ctx.send(HOST.START_GAME, {});
     // P3 keyboard backup: ArrowUp/Down move the board highlight via HOST.BOARD_NAV;

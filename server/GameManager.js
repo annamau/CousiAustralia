@@ -780,6 +780,18 @@ export class GameManager {
       case HOST.NEXT:
         this.next(sockEntry);
         break;
+      case HOST.PAUSE:
+        // Escape pause menu opened → FREEZE the running game's timers + countdown.
+        // Only meaningful while a game is actively running; a no-op otherwise
+        // (lobby/board/scoreboard have no live round to freeze). ctx guards
+        // double-pause internally.
+        if (this.rm.room.phase === PHASE.GAME && this._ctx) this._ctx.pauseTimers();
+        break;
+      case HOST.RESUME:
+        // Escape pause menu closed → re-arm frozen timers with the remaining time
+        // and re-sync the TV countdown. Safe no-op if not paused / no live game.
+        if (this.rm.room.phase === PHASE.GAME && this._ctx) this._ctx.resumeTimers();
+        break;
       case HOST.SKIP:
       case HOST.TO_BOARD:
         this.skip(sockEntry); // abort current game/lobby → the board

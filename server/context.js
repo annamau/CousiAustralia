@@ -9,7 +9,7 @@ import {
 import { bankFor, resolveTokens as resolveTokensFn } from "./content.js";
 import { msg } from "../src/shared/protocol.js";
 import {
-  deadlinePayload,
+  deadlinePayload as deadlinePayloadFn,
   expectedSubmitters as expectedSubmittersFn,
   maybeAdvanceWhen,
 } from "./countdown.js";
@@ -33,9 +33,24 @@ function debounce(fn) {
  * @returns ctx
  */
 export function makeContext(rm, gameId, gameManager) {
-  // Track all timers so we can clear them on teardown
-  const _timers = new Set();
+  // Track all timers so we can clear them on teardown.
+  // Each entry maps a live handle → its metadata so PAUSE can freeze it and
+  // RESUME can re-arm it with the REMAINING time:
+  //   { fn, type:"timeout"|"interval", endAt, intervalMs }
+  //   endAt        – absolute epoch-ms the timer is due to fire (for a timeout) /
+  //                  next due to tick (for an interval). Used to compute remaining.
+  //   intervalMs   – the original period, so a frozen interval re-arms as an interval.
+  const _timers = new Map();
   let _torn = false;
+
+  // ── pause/resume state (PAUSE.* host action freezes a running round) ─────────
+  let _paused = false;             // true while the host's Escape menu is open
+  let _pausedAt = 0;               // epoch-ms the freeze began
+  let _pausedDurationMs = 0;       // CUMULATIVE ms this game has spent paused
+  let _frozen = [];                // timers captured at pause (re-armed on resume)
+  // The last TV payload the game pushed — re-emitted on resume (with its deadline
+  // shifted forward) so the TV countdown jumps back to the correct remaining value.
+  let _lastTv = null;              // { scene, data }
 
   // Score deltas accumulated this game (for scoreboard display)
   const _deltas = new Map(); // playerId -> cumulative delta this game
@@ -48,23 +63,46 @@ export function makeContext(rm, gameId, gameManager) {
 
   // ── timing helpers ────────────────────────────────────────────────────────
 
-  function after(seconds, fn) {
-    if (_torn) return { cancel() {} };
+  // Arm a one-shot timer for `ms` from now. Shared by after() and the resume
+  // re-arm path so frozen timeouts come back identical (delete self + guard _torn).
+  function _armTimeout(ms, fn) {
+    const delay = Math.max(0, Math.round(ms));
     const h = setTimeout(() => {
       _timers.delete(h);
       if (!_torn) fn();
-    }, Math.round(seconds * 1000));
-    _timers.add(h);
+    }, delay);
+    _timers.set(h, { fn, type: "timeout", endAt: Date.now() + delay, intervalMs: 0 });
+    return h;
+  }
+
+  // Arm a repeating timer every `ms`. Shared by every() and the resume re-arm path.
+  function _armInterval(ms, fn) {
+    const period = Math.max(0, Math.round(ms));
+    const h = setInterval(() => {
+      // roll the recorded due-time forward each tick so a freeze mid-period
+      // captures the remaining slice, not a full period.
+      const m = _timers.get(h);
+      if (m) m.endAt = Date.now() + period;
+      if (!_torn) fn();
+    }, period);
+    _timers.set(h, { fn, type: "interval", endAt: Date.now() + period, intervalMs: period });
+    return h;
+  }
+
+  function after(seconds, fn) {
+    if (_torn) return { cancel() {} };
+    // While PAUSED we don't arm new wall-clock timers (games rarely arm mid-pause,
+    // and the menu is a hard freeze). Hand back a harmless no-op handle.
+    if (_paused) return { cancel() {} };
+    const h = _armTimeout(seconds * 1000, fn);
     // return a cancelable handle (a game can cancel a pending timer on early-advance).
     return { cancel() { clearTimeout(h); _timers.delete(h); } };
   }
 
   function every(seconds, fn) {
     if (_torn) return { clear() {} };
-    const h = setInterval(() => {
-      if (!_torn) fn();
-    }, Math.round(seconds * 1000));
-    _timers.add(h);
+    if (_paused) return { clear() {} };
+    const h = _armInterval(seconds * 1000, fn);
     return {
       clear() {
         clearInterval(h);
@@ -77,15 +115,85 @@ export function makeContext(rm, gameId, gameManager) {
     return Date.now() / 1000;
   }
 
+  // ── pause / resume (HOST.PAUSE / HOST.RESUME) ─────────────────────────────
+  // Freeze every live ctx timer so a round's countdown does NOT run out behind
+  // the Escape menu; re-arm with the REMAINING time on resume. Both are safe
+  // no-ops when called redundantly (double-pause / resume-while-running).
+
+  function pauseTimers() {
+    if (_torn || _paused) return;       // double-pause guard / dead ctx
+    _paused = true;
+    _pausedAt = Date.now();
+    // Capture each live timer's remaining ms, then stop it. We re-arm on resume.
+    const frozen = [];
+    for (const [h, m] of _timers) {
+      const remaining = Math.max(0, m.endAt - _pausedAt);
+      frozen.push({ ...m, remaining });
+      clearTimeout(h);   // a handle is only ever a timeout OR an interval; the
+      clearInterval(h);  // wrong-type clear on a Node handle is a harmless no-op.
+    }
+    _timers.clear();
+    _frozen = frozen;
+  }
+
+  function resumeTimers() {
+    if (_torn || !_paused) return;      // resume-while-running guard
+    const pausedMs = Date.now() - _pausedAt;
+    _pausedDurationMs += pausedMs;
+    _paused = false;
+    // Re-arm every frozen timer with the time it had LEFT at the moment of pause.
+    for (const m of _frozen) {
+      if (m.type === "interval") {
+        // re-arm as a one-shot for the remaining slice, then hand back to the
+        // normal interval cadence so the period stays correct afterwards.
+        if (m.remaining <= 0 || m.remaining >= m.intervalMs) {
+          _armInterval(m.intervalMs, m.fn);
+        } else {
+          _armTimeout(m.remaining, () => {
+            if (_torn || _paused) return;
+            m.fn();
+            if (!_torn && !_paused) _armInterval(m.intervalMs, m.fn);
+          });
+        }
+      } else {
+        _armTimeout(m.remaining, m.fn);
+      }
+    }
+    _frozen = [];
+    // Re-sync the TV countdown: re-push the game's last TV payload with its
+    // absolute deadline shifted forward by THIS pause's duration. The TV's
+    // onTV(sub-state) re-renders and re-syncs its countdown to the fresh
+    // deadlineTs, so the clock resumes from exactly where it froze.
+    if (_lastTv) {
+      const data = _shiftDeadlines(_lastTv.data, pausedMs);
+      toTV(rm, _lastTv.scene, data);
+    }
+  }
+
+  // Return a shallow copy of a TV payload with its countdown deadline pushed
+  // forward by `deltaMs`. The `deadlineTs` key is the load-bearing one the TV
+  // countdown reads (see countdown.js); `seconds` is recomputed to match. No-op
+  // for payloads that carry no deadline.
+  function _shiftDeadlines(data, deltaMs) {
+    if (!data || typeof data !== "object" || !Number.isFinite(data.deadlineTs)) return data;
+    const deadlineTs = data.deadlineTs + deltaMs;
+    return {
+      ...data,
+      deadlineTs,
+      seconds: Math.max(0, Math.round((deadlineTs - Date.now()) / 1000)),
+    };
+  }
+
   // ── teardown (called by GameManager) ─────────────────────────────────────
 
   function teardown() {
     _torn = true;
-    for (const h of _timers) {
+    for (const h of _timers.keys()) {
       clearTimeout(h);
       clearInterval(h);
     }
     _timers.clear();
+    _frozen = [];
   }
 
   // ── roster / players ──────────────────────────────────────────────────────
@@ -172,6 +280,9 @@ export function makeContext(rm, gameId, gameManager) {
   }
 
   function tv(scene, data) {
+    // Remember the latest push so resumeTimers() can re-emit it with a shifted
+    // deadline to re-sync the TV countdown after an Escape-menu freeze.
+    _lastTv = { scene, data };
     toTV(rm, scene, data);
   }
 
@@ -234,8 +345,16 @@ export function makeContext(rm, gameId, gameManager) {
 
   // ── countdown contract ────────────────────────────────────────────────────
   // The contract lives in ./countdown.js (one auditable place, dependency-free).
-  // `deadlinePayload` and `maybeAdvanceWhen` are imported as-is; expectedSubmitters
-  // is bound to this room.
+  // `maybeAdvanceWhen` is imported as-is; expectedSubmitters is bound to this room.
+  // `deadlinePayload` is WRAPPED here so a game's absolute `state.*Deadline`
+  // (stored once at phase start, never mutated) projects forward by the time the
+  // round has spent frozen behind the Escape menu — keeping every post-resume TV
+  // push consistent with the re-synced countdown, with zero per-game surgery.
+
+  /** Pause-aware {seconds, deadlineTs}; shifts the deadline by total paused ms. */
+  function deadlinePayload(deadlineMs) {
+    return deadlinePayloadFn(deadlineMs + _pausedDurationMs);
+  }
 
   /** Connected, non-spectator players expected to submit this phase. */
   function expectedSubmitters() {
@@ -297,6 +416,11 @@ export function makeContext(rm, gameId, gameManager) {
     after,
     every,
     now,
+    // pause/resume (HOST.PAUSE / HOST.RESUME)
+    pauseTimers,
+    resumeTimers,
+    get paused() { return _paused; },
+    get pausedDurationMs() { return _pausedDurationMs; },
     // internal — called by GameManager only
     _teardown: teardown,
   };

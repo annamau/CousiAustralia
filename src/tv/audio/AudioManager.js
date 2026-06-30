@@ -70,6 +70,18 @@ class Bus {
   }
   toggleMute() { this.setMuted(!this.muted); return this.muted; }
   isMuted() { return this.muted; }
+  // Pause/resume the music element WITHOUT forgetting the track (for the Esc pause menu).
+  // Remembers whether it was actually playing so resume doesn't start music that was off.
+  pauseMusic() {
+    if (this._music && !this._music.paused) { this._wasPlaying = true; try { this._music.pause(); } catch {} }
+    else { this._wasPlaying = false; }
+  }
+  resumeMusic() {
+    if (this._wasPlaying && this._music && this._music.paused && !this.muted) {
+      this._music.play().catch(() => {});
+    }
+    this._wasPlaying = false;
+  }
   // Friendly name of the track currently playing (for the AJUSTES panel).
   currentTrackName() {
     const NAMES = { lobby: "Couso Show", hub: "Tablero", fibbage: "El Cousón", split_the_room: "Divide a Couso", quixort: "Cous-Orden", survive_the_internet: "Sobrevive a Couso", bracketeering: "La Cousa Mayor", tee_ko: "Couso K.O." };

@@ -202,6 +202,8 @@ export const HOST = Object.freeze({
   CUE_DONE: "cue_done", // {id}                 TV → server: COUSO_LINE cue `id` finished; release the next queued line
   SKIP_TUTORIAL: "skip_tutorial", // {}         VIP-only (SALTAR): skip the tutorial, start the game now
   NEXT: "next", // {}                          advance a held beat / continue final scoreboard
+  PAUSE: "pause", // {}                         Escape pause menu opened → FREEZE the running game's timers + countdown
+  RESUME: "resume", // {}                       Escape pause menu closed → re-arm frozen timers with the remaining time
   SKIP: "skip", // {}                          abort current game → board (Volver al tablero)
   TO_BOARD: "to_board", // {}                  Escape menu → main board (alias of skip-to-select)
   TO_GAME_LOBBY: "to_game_lobby", // {}        Escape menu → back to this game's lobby
