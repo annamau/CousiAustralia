@@ -6,6 +6,7 @@
 // lobby are accepted but a no-op until then.
 import { createServer } from "node:http";
 import os from "node:os";
+import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -24,6 +25,14 @@ import { characterById } from "../src/shared/characters.js";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DIST = join(__dirname, "..", "dist");
 const PORT = Number(process.env.PORT) || 8080;
+
+// P3: data-panel token. Prefer an explicit env var (for production deployments);
+// otherwise generate a random 8-char token at boot and store it in env so
+// dataRoute.js (which reads process.env.DESPEDIDA_DATA_TOKEN) picks it up.
+if (!process.env.DESPEDIDA_DATA_TOKEN) {
+  process.env.DESPEDIDA_DATA_TOKEN = crypto.randomUUID().slice(0, 8);
+}
+const DATA_TOKEN = process.env.DESPEDIDA_DATA_TOKEN;
 
 function lanIP() {
   const ifaces = os.networkInterfaces();
@@ -220,5 +229,6 @@ server.listen(PORT, () => {
   console.log(`  📱  Móviles:         http://${IP}:${PORT}`);
   console.log(`  🔑  Código de sala:  ${rm.room.code}`);
   console.log(`  🔗  QR/join URL:     ${rm.room.joinUrl}`);
+  console.log(`  📊  Panel de datos:  http://${IP}:${PORT}/data?token=${DATA_TOKEN}`);
   console.log(`${line}\n`);
 });

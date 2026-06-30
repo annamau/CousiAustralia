@@ -4,6 +4,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { createReadStream } from "node:fs";
 import { join, resolve, extname } from "node:path";
+import { handleData } from "./dataRoute.js";
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -102,6 +103,16 @@ export async function serveStatic(req, res, distDir) {
   if (pathname === "/healthz") {
     res.writeHead(200, { "Content-Type": "text/plain" });
     res.end("ok");
+    return true;
+  }
+
+  // /data — read-only allow-listed analytics panel (P3).
+  // MUST be its own top-level branch BEFORE /tv and the SPA-fallback block.
+  // If /data landed in the else-branch or after the route map, an unknown
+  // ?q=... would fall through to the SPA fallback (line ~140) and return
+  // index.html with HTTP 200 instead of a 400 — that's the #1 placement trap.
+  if (pathname === "/data") {
+    await handleData(req, res);
     return true;
   }
 
