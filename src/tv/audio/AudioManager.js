@@ -57,16 +57,28 @@ class Bus {
     SET("despedida_muted", this.muted ? 1 : 0);
     this._ensure();
     if (this.master) this.master.gain.value = this._masterLevel();
-    // Unmuting is a user gesture: resume a suspended ctx AND (re)start the music
-    // element, whose initial autoplay was likely BLOCKED at boot (so it's paused with
-    // no sound even after the gain comes up). Without this, "turn volume on" is silent.
+    // Unmuting is a user gesture: resume a suspended ctx AND get the music PLAYING.
+    // The boot-time autoplay was likely BLOCKED (muted, no gesture), leaving the <audio>
+    // element paused — and sometimes the MediaElementSource captured a paused element
+    // that won't restart with a bare .play(). The bulletproof path: re-create the track
+    // from scratch INSIDE this gesture (forceMusic), which reliably satisfies autoplay.
     if (!this.muted) {
-      if (this.ctx?.state === "suspended") this.ctx.resume();
+      if (this.ctx?.state === "suspended") this.ctx.resume().catch(() => {});
       this._unlocked = true;
-      if (this._music && this._music.paused) {
-        this._music.play().catch(() => {});
+      const name = this._musicName;
+      if (name) {
+        if (!this._music || this._music.paused) {
+          this.forceMusic(name); // re-create + play the current track in the gesture
+        }
       }
     }
+  }
+
+  // Force (re)start the current/given track even if it's already the active name —
+  // used by unmute so a track whose autoplay was blocked at boot actually starts.
+  forceMusic(name) {
+    this._musicName = null; // defeat the "same name → no-op" guard in music()
+    this.music(name);
   }
   toggleMute() { this.setMuted(!this.muted); return this.muted; }
   isMuted() { return this.muted; }

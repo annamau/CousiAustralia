@@ -5,14 +5,15 @@
 //   ┌──────────────────────────────────────────────────────────────────┐
 //   │  WORDMARK (fitHeading, full top band)                           │
 //   ├────────────────────────────────┬───────────────────────────────┤
-//   │  RANKING PANEL (left column)   │  QR CARD (right column)        │
-//   │  cumulative night standings    │  code + scannable QR + url     │
-//   │  {name, score, color, isPablo} │                                │
+//   │              ROSTER (dino cards, diffed, big left band)         │
+//   │  players join with their chosen │  QR CARD (right column)        │
+//   │  Couso dino (PlayerCharacter)   │  code + scannable QR + url     │
 //   │                                │                                │
-//   ├────────────────────────────────┴───────────────────────────────┤
-//   │              ROSTER (dino cards, diffed, centered band)         │
-//   │  players join with their chosen Couso dino (PlayerCharacter)    │
-//   └──────────────────────────────────────────────────────────────────┘
+//   └────────────────────────────────┴───────────────────────────────┘
+//
+// The cumulative MARCADOR (night standings) lives on the GAME-SELECT board
+// (LobbyScene), NOT here — this screen is only for joining via QR. setStandings
+// is kept as a no-op so main.js's applyTV(SCENE.LOBBY, {standings}) never throws.
 //
 // CRITICAL ENGINE RULES followed here:
 //   - ALL animation via Tweens.to / Tweens.delay; every tween is this.track(…).
@@ -25,7 +26,7 @@
 //   setQR(dataUrl)          — async-load QR bitmap (img.decode guard, same as GameLobbyScene)
 //   setCode(code)           — update 4-char room code display
 //   setRoster(players)      — diff the player roster (running spawn anims preserved)
-//   setStandings(standings) — refresh the ranking panel (called when data.standings present)
+//   setStandings()          — no-op (the marcador lives on the board, not here)
 
 import { Container, Graphics, Sprite, Assets, Text, TextStyle } from "pixi.js";
 import { DESIGN } from "../core/App.js";
@@ -49,23 +50,22 @@ const TITLE_H = 110;          // reserved vertical space for the wordmark
 const CONTENT_TOP = TITLE_Y + TITLE_H + 20;
 const CONTENT_BOT = DESIGN.h - 36;
 
-// Left column: ranking panel
-const RANK_LEFT = 56;
-const RANK_W = 440;
+// Left margin (wordmark + roster band share this gutter now that the ranking is gone)
+const LEFT_MARGIN = 56;
 
-// Right column: QR card
-const QR_CARD_W = 380;
-const QR_SIZE = 270;
-const QR_CARD_H = 510;
-const QR_CARD_X = DESIGN.w - QR_CARD_W - 60;
+// Right column: QR card (a touch larger now there's no left ranking column competing)
+const QR_CARD_W = 420;
+const QR_SIZE = 300;
+const QR_CARD_H = 560;
+const QR_CARD_X = DESIGN.w - QR_CARD_W - 64;
 const QR_CARD_Y = CONTENT_TOP + 4;
 
-// Roster band (between left and right columns)
-const ROSTER_LEFT = RANK_LEFT + RANK_W + 40;
-const ROSTER_RIGHT = QR_CARD_X - 40;
+// Roster band — now the whole left region (from the left margin to the QR card),
+// since the ranking panel that used to occupy the left column is gone.
+const ROSTER_LEFT = LEFT_MARGIN;
+const ROSTER_RIGHT = QR_CARD_X - 48;
 const ROSTER_W = ROSTER_RIGHT - ROSTER_LEFT;
 const ROSTER_CY = (CONTENT_TOP + CONTENT_BOT) / 2 + 20;
-const CELL_W = 188;
 const CELL_H = 280;
 const BAND_H = 600;
 
@@ -75,20 +75,6 @@ function hash01(str, salt = 0) {
   for (let i = 0; i < str.length; i++) h = (Math.imul(h ^ str.charCodeAt(i), 2654435761)) >>> 0;
   h ^= h >>> 15;
   return (h >>> 0) / 4294967295;
-}
-
-// ── Crown glyph (no emoji — copied from ScoreboardScene._crownGlyph) ─────────
-function crownGlyph() {
-  const c = new Graphics();
-  const gold = hex("#f2c14e"), goldDk = hex("#caa033"), ink = hex(NEUTRAL.ink);
-  c.moveTo(-22, 4).lineTo(-22, -12).lineTo(-11, -2).lineTo(0, -18)
-   .lineTo(11, -2).lineTo(22, -12).lineTo(22, 4).closePath()
-   .fill({ color: gold }).stroke({ color: ink, width: 3 });
-  c.rect(-22, 0, 44, 5).fill({ color: goldDk }).stroke({ color: ink, width: 3 });
-  c.circle(-11, -2, 2.5).fill({ color: hex("#e2654e") });
-  c.circle(0, -14, 3).fill({ color: hex("#e2654e") });
-  c.circle(11, -2, 2.5).fill({ color: hex("#e2654e") });
-  return c;
 }
 
 // ── Scene ─────────────────────────────────────────────────────────────────────
@@ -102,7 +88,6 @@ export class JoinLobbyScene extends Scene {
     // Containers (add in z-order)
     this._bgG = new Graphics(); this.root.addChild(this._bgG);
     this._chrome = new Container(); this.root.addChild(this._chrome);   // static chrome (built once)
-    this._rankBox = new Container(); this.root.addChild(this._rankBox); // ranking panel (diffed)
     this._roster = new Container(); this.root.addChild(this._roster);   // player dino cards (diffed)
     this._promptC = new Container(); this.root.addChild(this._promptC); // Couso speech bubbles (top)
 
@@ -123,9 +108,6 @@ export class JoinLobbyScene extends Scene {
     this._qrSrc = null;
     this._codeTxt = null;
     this._urlTxt = null;
-
-    // Ranking state
-    this._standings = [];
 
     this._buildBg();
     this._buildChrome();
@@ -150,11 +132,6 @@ export class JoinLobbyScene extends Scene {
       this._qrCardC.x = DESIGN.w + 40;
       this.track(Tweens.to(this._qrCardC, { x: 0 }, { duration: 0.5, ease: "back.out", delay: 0.1 }));
     }
-    // Ranking panel fades in
-    if (this._rankBox) {
-      this._rankBox.alpha = 0;
-      this.track(Tweens.to(this._rankBox, { alpha: 1 }, { duration: 0.5, delay: 0.2 }));
-    }
   }
 
   // ── Background ────────────────────────────────────────────────────────────
@@ -178,19 +155,19 @@ export class JoinLobbyScene extends Scene {
 
     // WORDMARK — "The F.A.B.I.O of one Pablo: The Game" across the top.
     // fitHeading auto-shrinks to fit the available width minus QR column.
-    const titleMaxW = QR_CARD_X - RANK_LEFT - 40;
+    const titleMaxW = QR_CARD_X - LEFT_MARGIN - 40;
     this._title = fitHeading(
       "The F.A.B.I.O of one Pablo: The Game",
       { font: "Lilita One", size: 110, fill: T.a, shadow: T.b, shadowOffset: 5, letterSpacing: 2 },
       titleMaxW, 36,
     );
-    this._title.x = RANK_LEFT; this._title.y = TITLE_Y;
+    this._title.x = LEFT_MARGIN; this._title.y = TITLE_Y;
     this._chrome.addChild(this._title);
 
     // Accent underline under the wordmark
     const glyphW = this._title._main ? this._title._main.width : this._title.width;
     const bar = new Graphics();
-    bar.roundRect(RANK_LEFT + 4, TITLE_Y + (this._title._fitSize || 110) * 0.96 + 4, glyphW - 8, 12, 6)
+    bar.roundRect(LEFT_MARGIN + 4, TITLE_Y + (this._title._fitSize || 110) * 0.96 + 4, glyphW - 8, 12, 6)
       .fill({ color: hex(T.c) });
     this._chrome.addChild(bar);
 
@@ -269,94 +246,6 @@ export class JoinLobbyScene extends Scene {
         this._qrSprite.width = this._qrSprite.height = QR_SIZE;
       })
       .catch(() => { /* leave the white frame on decode failure */ });
-  }
-
-  // ── Ranking panel (left column) ───────────────────────────────────────────
-  // Renders cumulative night standings. On first night all scores are 0 — that's
-  // fine; the panel still shows names. Between games scores fill in.
-  // Row grammar mirrors ScoreboardScene._row (crowned leader, big type ≥24pt).
-
-  _buildRankPanel(standings) {
-    // Kill any in-flight row-stagger tweens BEFORE destroying the rows, so a rapid
-    // second setStandings() (two server pushes within the ~0.3s entrance) can't drive
-    // a tween onto an already-destroyed Container (which would throw on onUpdate).
-    // We keep the tween HANDLES (Tweens.to returns an object with .kill()).
-    if (this._rankTweens) for (const tw of this._rankTweens) tw?.kill?.();
-    this._rankTweens = [];
-    this._rankBox.removeChildren().forEach((c) => c.destroy({ children: true }));
-    if (!standings || !standings.length) {
-      // No games played yet — a fresh lobby. Don't say "Esperando resultados…" (implies a
-      // round is running); say the marcador will fill in once they play.
-      const wait = label("El marcador aparecerá aquí tras la primera partida", { size: 24, fill: NEUTRAL.cream2, weight: "400" });
-      wait.style.wordWrap = true; wait.style.wordWrapWidth = RANK_W;
-      wait.x = RANK_LEFT; wait.y = CONTENT_TOP + 80;
-      this._rankBox.addChild(wait);
-      return;
-    }
-
-    // Panel heading
-    const panelHead = fitHeading("MARCADOR", {
-      font: "Lilita One", size: 48, fill: T.a, shadow: T.b, shadowOffset: 3,
-    }, RANK_W, 22);
-    panelHead.x = RANK_LEFT; panelHead.y = CONTENT_TOP;
-    this._rankBox.addChild(panelHead);
-
-    // Accent underline
-    const headW = panelHead._main ? panelHead._main.width : panelHead.width;
-    const panelBar = new Graphics();
-    panelBar.roundRect(RANK_LEFT + 2, CONTENT_TOP + (panelHead._fitSize || 48) * 0.96 + 4, headW - 4, 8, 4)
-      .fill({ color: hex(T.c) });
-    this._rankBox.addChild(panelBar);
-
-    const ROW_H = 72;
-    const ROW_W = RANK_W;
-    const rowsTop = CONTENT_TOP + (panelHead._fitSize || 48) + 22;
-
-    standings.forEach((r, i) => {
-      const isLeader = i === 0;
-      const row = new Container();
-      row.x = RANK_LEFT; row.y = rowsTop + i * ROW_H;
-
-      // Row background — leader gets a gold border
-      const rowBg = new Graphics();
-      rowBg.roundRect(0, 0, ROW_W, 60, 12)
-        .fill({ color: hex(T.surface) })
-        .stroke({ color: isLeader ? hex("#f2c14e") : hex(NEUTRAL.ink), width: isLeader ? 5 : 3 });
-      // Color spine on the left
-      const spine = new Graphics();
-      spine.roundRect(0, 0, 10, 60, 5).fill({ color: hex(r.color || T.a) });
-      row.addChild(rowBg, spine);
-
-      // Leader crown
-      let nameX = 28;
-      if (isLeader) {
-        const crown = crownGlyph();
-        crown.x = 54; crown.y = 30;
-        row.addChild(crown);
-        nameX = 86;
-      }
-
-      // Name (★ for Pablo)
-      const nameStr = (r.isPablo ? "★ " : "") + (r.name || "?");
-      const nameTxt = label(nameStr, { size: 28, fill: NEUTRAL.cream, weight: "800" });
-      nameTxt.x = nameX; nameTxt.y = (60 - nameTxt.height) / 2;
-      row.addChild(nameTxt);
-
-      // Score (right-aligned) — show "—" when all zeros (first night)
-      const allZero = standings.every((s) => !(s.score));
-      const scoreStr = allZero ? "—" : String(r.score || 0);
-      const scoreTxt = label(scoreStr, { size: 32, fill: T.a, font: "Lilita One" });
-      scoreTxt.anchor?.set?.(1, 0.5);
-      scoreTxt.x = ROW_W - 20; scoreTxt.y = 30;
-      row.addChild(scoreTxt);
-
-      // Entry animation: fade + slide from left (staggered). Keep the handle so a
-      // rebuild (rapid re-push) can kill it before destroying the row.
-      row.alpha = 0; row.x = RANK_LEFT - 30;
-      const tw = this.track(Tweens.to(row, { alpha: 1, x: RANK_LEFT }, { duration: 0.3, ease: "power2.out", delay: i * 0.06 }));
-      this._rankBox.addChild(row);
-      this._rankTweens.push(tw);
-    });
   }
 
   // ── Roster diff (same pattern as GameLobbyScene._syncRoster) ─────────────
@@ -462,10 +351,10 @@ export class JoinLobbyScene extends Scene {
 
   setRoster(players) { this._syncRoster(players); }
 
-  setStandings(standings) {
-    this._standings = standings || [];
-    this._buildRankPanel(this._standings);
-  }
+  // No-op: the MARCADOR now lives on the GAME-SELECT board (LobbyScene), not on the
+  // join screen. main.js's applyTV(SCENE.LOBBY, {standings}) still calls this, so it
+  // must exist and stay harmless rather than be removed.
+  setStandings() {}
 
   // main.js calls setQR/setCode/setRoster via onWelcome too (d.snapshot?.roster.players,
   // d.roomCode). Support setUrl for completeness if the server ever sends it.
@@ -483,7 +372,7 @@ export class JoinLobbyScene extends Scene {
     if (d.code) this.setCode(d.code);
     if (d.url) this.setUrl(d.url);
     if (d.players) this.setRoster(d.players);
-    if (d.standings) this.setStandings(d.standings);
+    // NOTE: d.standings is intentionally ignored here — the marcador lives on the board.
   }
 
   onPhase() {}

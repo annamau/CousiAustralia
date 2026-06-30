@@ -1,12 +1,13 @@
 // Escape pause menu — a TV overlay shown over ANY scene. Options:
 //   Seguir · Volver al lobby del juego · Volver al tablero · Ajustes
 // The host drives it; choices issue host actions. Lives above all scenes in `world`.
-import { Container, Graphics } from "pixi.js";
+import { Container, Graphics, Rectangle } from "pixi.js";
 import { DESIGN } from "./App.js";
 import { hex, NEUTRAL, theme } from "../../shared/theme.js";
-import { stickerCard, heading, centeredLabel } from "./ui.js";
+import { stickerCard, heading, centeredLabel, label } from "./ui.js";
 import { Tweens } from "./tween.js";
 import { HOST } from "../../shared/protocol.js";
+import { AudioManager } from "../audio/AudioManager.js";
 
 const T = theme("lobby");
 
@@ -31,9 +32,12 @@ export class PauseMenu extends Container {
     items.push({ key: "seguir", label: "SEGUIR", fill: T.a });
     if (inGame) items.push({ key: "lobby", label: "VOLVER AL LOBBY DEL JUEGO", fill: T.c });
     if (!onBoard) items.push({ key: "tablero", label: "VOLVER AL TABLERO", fill: T.c });
-    items.push({ key: "ajustes", label: "AJUSTES", fill: T.b });
+    // (AJUSTES removed — the music controls now live INLINE in this same panel.)
 
-    const H = 140 + items.length * 110;
+    // The panel holds the nav buttons + a MÚSICA block (mute toggle + volume slider),
+    // so Esc opens ONE unified pause+settings panel (no separate AJUSTES step).
+    const musicH = 230;
+    const H = 140 + items.length * 110 + musicH;
     const card = stickerCard(W, H, { fill: T.bg, radius: 28, outlineW: 8 });
     card.x = (DESIGN.w - W) / 2; card.y = (DESIGN.h - H) / 2;
     this._panel.addChild(card);
@@ -45,6 +49,16 @@ export class PauseMenu extends Container {
       b.x = 40; b.y = 130 + i * 110; card.addChild(b);
       b.on("pointertap", () => this._choose(it.key));
     });
+
+    // ── MÚSICA block ────────────────────────────────────────────────────────────
+    const musicY = 130 + items.length * 110 + 10;
+    const head = centeredLabel("MÚSICA", { font: T.display, size: 28, fill: T.c });
+    head.x = W / 2; head.y = musicY; card.addChild(head);
+    this._muteBtn = this._muteToggle(W - 80);
+    this._muteBtn.x = 40; this._muteBtn.y = musicY + 36; card.addChild(this._muteBtn);
+    this._refreshMute();
+    this._slider = this._volSlider(W - 80, AudioManager.getMusicVolume?.() ?? 0.55);
+    this._slider.x = 40; this._slider.y = musicY + 140; card.addChild(this._slider);
 
     this.visible = true;
     this.alpha = 0; this._panel.y = 16;
@@ -77,6 +91,57 @@ export class PauseMenu extends Container {
     c.eventMode = "static"; c.cursor = "pointer";
     c.on("pointerdown", () => { body.y = 5; t.y = h / 2 + 5; });
     c.on("pointerup", () => { body.y = 0; t.y = h / 2; });
+    return c;
+  }
+
+  // ── inline MÚSICA controls (the merged settings) ──────────────────────────────
+  _refreshMute() {
+    const muted = AudioManager.isMuted?.();
+    const txt = muted ? "🔇  SILENCIADO — pulsa para activar" : "🔊  SONANDO — pulsa para silenciar";
+    this._muteBtn?._setLabel?.(txt, muted ? NEUTRAL.cream : T.b);
+  }
+
+  // a toggle pill whose label + colour swap on tap; unlock()s audio in the gesture
+  _muteToggle(w) {
+    const c = new Container(); const h = 84;
+    const sh = new Graphics(); sh.roundRect(0, 6, w, h, 16).fill({ color: hex(NEUTRAL.ink) });
+    const body = new Graphics(); c.addChild(sh, body);
+    let txt = null;
+    c._setLabel = (text, fill) => {
+      body.clear(); body.roundRect(0, 0, w, h, 16).fill({ color: hex(fill) }).stroke({ color: hex(NEUTRAL.ink), width: 5 });
+      if (txt) txt.destroy();
+      txt = centeredLabel(text, { font: "Nunito", size: 28, fill: NEUTRAL.ink });
+      txt.x = w / 2; txt.y = h / 2; c.addChild(txt);
+    };
+    c.eventMode = "static"; c.cursor = "pointer";
+    c.on("pointerdown", () => { body.y = 5; if (txt) txt.y = h / 2 + 5; });
+    c.on("pointerup", () => { body.y = 0; if (txt) txt.y = h / 2; });
+    c.on("pointertap", () => {
+      AudioManager.unlock();       // resume the ctx inside this gesture (autoplay-safe)
+      AudioManager.toggleMute();
+      this._refreshMute();
+    });
+    return c;
+  }
+
+  // a draggable 0..1 music-volume slider; onChange fires live
+  _volSlider(w, value) {
+    const c = new Container(); const h = 44, r = 18;
+    const track = new Graphics(); track.roundRect(0, h / 2 - 7, w, 14, 7).fill({ color: hex(NEUTRAL.ink), alpha: 0.4 });
+    const fillG = new Graphics();
+    const knob = new Graphics(); knob.circle(0, h / 2, r).fill({ color: hex(T.a) }).stroke({ color: hex(NEUTRAL.ink), width: 5 });
+    c.addChild(track, fillG, knob);
+    let v = Math.max(0, Math.min(1, value));
+    const paint = () => { const x = v * w; fillG.clear(); fillG.roundRect(0, h / 2 - 7, x, 14, 7).fill({ color: hex(T.b) }); knob.x = x; };
+    paint();
+    const setFromX = (lx) => { v = Math.max(0, Math.min(1, lx / w)); paint(); AudioManager.setMusicVolume?.(v); };
+    c.eventMode = "static"; c.cursor = "pointer";
+    c.hitArea = new Rectangle(-r, -r, w + r * 2, h + r * 2);
+    let dragging = false;
+    c.on("pointerdown", (e) => { dragging = true; AudioManager.unlock(); setFromX(e.getLocalPosition(c).x); });
+    c.on("globalpointermove", (e) => { if (dragging) setFromX(e.getLocalPosition(c).x); });
+    c.on("pointerup", () => { dragging = false; });
+    c.on("pointerupoutside", () => { dragging = false; });
     return c;
   }
 }

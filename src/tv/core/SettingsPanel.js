@@ -43,7 +43,14 @@ export class SettingsPanel extends Container {
     this._muteBtn = this._toggleBtn(W - 120);
     this._muteBtn.x = 60; this._muteBtn.y = 178; card.addChild(this._muteBtn);
     this._refreshMute();
-    this._muteBtn.on("pointertap", () => { AudioManager.toggleMute(); this._refreshMute(); });
+    this._muteBtn.on("pointertap", () => {
+      // unlock() FIRST, in this real pointer gesture, so the AudioContext resumes before
+      // toggleMute tries to (re)start the music — fixes "unmute but no sound" on browsers
+      // that won't resume WebAudio outside an explicit gesture.
+      AudioManager.unlock();
+      AudioManager.toggleMute();
+      this._refreshMute();
+    });
 
     // ── Music volume slider ──────────────────────────────────────────────────────
     const volLbl = label("VOLUMEN DE LA MÚSICA", { font: "Nunito", size: 26, fill: NEUTRAL.cream, weight: "800" });

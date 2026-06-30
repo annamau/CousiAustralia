@@ -33,6 +33,16 @@ const BOX_X = DESIGN.w - 440;        // carousel center x (boxes centered here)
 const BOX_GAP = 560;                 // vertical spacing between boxes (selected→peek)
 const DOTS_X = Math.min(DESIGN.w - 44, BOX_X + BOX / 2 + 56); // breadcrumbs RIGHT of boxes
 
+// MARCADOR ribbon (cumulative night standings) — docked in the TOP-RIGHT band, ABOVE
+// the carousel mask (which starts at CONTENT_TOP-10). The wordmark is capped to the
+// left of BOX_X-BOX/2-30, so this corner (x≥1210, y 40→CONTENT_TOP) is otherwise empty.
+const SB_LEFT = BOX_X - BOX / 2 - 30;     // align with the carousel mask's left gridline
+const SB_RIGHT = DESIGN.w - 40;
+const SB_W = SB_RIGHT - SB_LEFT;
+const SB_TOP = TITLE_Y;
+const SB_H = CONTENT_TOP - SB_TOP - 16;   // stop short of the carousel mask top
+const SB_MAX = 8;                          // cap visible players (party size); 2 rows × 4
+
 // hex string -> {r,g,b}, and lerp+back, for the whole-screen bg morph
 function toRGB(h) { const n = parseInt(h.replace("#", ""), 16); return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 }; }
 function rgbHex(c) { return (Math.round(c.r) << 16) | (Math.round(c.g) << 8) | Math.round(c.b); }
@@ -99,16 +109,145 @@ export class LobbyScene extends Scene {
     const bar = new Graphics();
     bar.roundRect(LEFT_X + 4, TITLE_Y + (this.title._fitSize || 132) * 0.96 + 8, glyphW - 8, 14, 7).fill({ color: hex(T.c) });
     this.root.addChild(bar);
-    // a settings cog button (top-right corner)
+    // Settings cog — moved to the BOTTOM-right corner so the top-right band is free
+    // for the MARCADOR ribbon (built in _scoreboard()). Clear of the carousel boxes
+    // (centered at BOX_X, bottom peek ends well above DESIGN.h) and the dots column.
     this._cog = this._cogButton();
-    this._cog.x = DESIGN.w - 90; this._cog.y = 56;
+    this._cog.x = DESIGN.w - 80; this._cog.y = DESIGN.h - 64;
     this.root.addChild(this._cog);
+    // MARCADOR scoreboard ribbon (top-right, above the carousel). Additive overlay
+    // that consumes the GAME_SELECT payload's `standings` in onTV().
+    this._scoreboard();
   }
 
   _leftPanel() {
     this.panel = new Container();
     this.panel.x = LEFT_X; this.panel.y = CONTENT_TOP;
     this.root.addChild(this.panel);
+  }
+
+  // ── MARCADOR scoreboard (top-right ribbon) ────────────────────────────────
+  // Cumulative night standings, fed by data.standings in onTV(). The corner band
+  // is wide-but-short, so players render as compact chips in a 2-row × 4-col grid
+  // (leader top-left, gold) rather than a tall vertical list. Adapted from the
+  // ranking rows that used to live in JoinLobbyScene (now the marcador's home).
+  _scoreboard() {
+    this._sbBox = new Container();
+    this.root.addChild(this._sbBox);
+
+    // Static frame + "MARCADOR" tab (built once; only the rows re-render).
+    const frame = new Graphics();
+    frame.roundRect(SB_LEFT, SB_TOP, SB_W, SB_H, 18)
+      .fill({ color: hex(T.surface), alpha: 0.55 })
+      .stroke({ color: hex(T.a), width: 4 });
+    this._sbBox.addChild(frame);
+
+    const tab = heading("MARCADOR", { font: "Lilita One", size: 30, fill: T.a, shadow: NEUTRAL.ink, shadowOffset: 3 });
+    tab.x = SB_LEFT + 18; tab.y = SB_TOP + 10;
+    this._sbBox.addChild(tab);
+    this._sbTabBottom = SB_TOP + 10 + (tab.height || 34);
+
+    // Rows live in their own child layer so a re-push just clears+rebuilds them.
+    this._sbRows = new Container();
+    this._sbBox.addChild(this._sbRows);
+    this._sbTweens = [];
+
+    this._renderStandings(this._lastStandings || []);
+  }
+
+  // Render (or re-render) the standings chips. standings rows are the server's
+  // _buildStandings shape: {id, name, score, color, isPablo}, already sorted desc.
+  _renderStandings(standings) {
+    if (!this._sbRows) return;
+    // Kill any in-flight chip tweens BEFORE destroying their targets (a rapid second
+    // push within the stagger could otherwise drive a tween onto a dead Container).
+    if (this._sbTweens) for (const tw of this._sbTweens) tw?.kill?.();
+    this._sbTweens = [];
+    this._sbRows.removeChildren().forEach((c) => c.destroy({ children: true }));
+
+    const rows = (standings || []).slice(0, SB_MAX);
+    const padX = 18;
+    const rowsTop = this._sbTabBottom + 6;
+    const gridBot = SB_TOP + SB_H - 12;
+
+    if (!rows.length) {
+      // First visit to the board (before any game) — empty standings. Show a tasteful
+      // hint instead of a blank panel.
+      const hint = label("Aún sin puntos · el marcador se llena al jugar", { size: 22, fill: NEUTRAL.cream2, weight: "600" });
+      hint.style.wordWrap = true; hint.style.wordWrapWidth = SB_W - padX * 2;
+      hint.x = SB_LEFT + padX; hint.y = rowsTop + 4;
+      this._sbRows.addChild(hint);
+      return;
+    }
+
+    // 2-col grid (fill top→bottom per column). With ≤4 players use a single column
+    // of wider chips; otherwise two columns. Leader (idx 0) is top-left.
+    const cols = rows.length > 4 ? 2 : 1;
+    const perCol = Math.ceil(rows.length / cols);
+    const colGap = 14;
+    const chipW = (SB_W - padX * 2 - colGap * (cols - 1)) / cols;
+    const rowGap = 8;
+    const chipH = Math.min(46, (gridBot - rowsTop - rowGap * (perCol - 1)) / perCol);
+
+    // Hide the leader's score until at least one game has scored (avoids a wall of 0s).
+    const allZero = rows.every((r) => !(r.score));
+
+    rows.forEach((r, i) => {
+      const col = Math.floor(i / perCol);
+      const rowInCol = i % perCol;
+      const cx = SB_LEFT + padX + col * (chipW + colGap);
+      const cy = rowsTop + rowInCol * (chipH + rowGap);
+      const isLeader = i === 0;
+
+      const chip = new Container();
+      chip.x = cx; chip.y = cy;
+
+      const bg = new Graphics();
+      bg.roundRect(0, 0, chipW, chipH, 10)
+        .fill({ color: hex(T.bg), alpha: 0.7 })
+        .stroke({ color: isLeader ? hex("#f2c14e") : hex(NEUTRAL.ink), width: isLeader ? 4 : 2 });
+      chip.addChild(bg);
+
+      // rank number
+      const rank = label("#" + (i + 1), { size: 22, fill: isLeader ? "#f2c14e" : NEUTRAL.cream2, font: "Lilita One" });
+      rank.x = 12; rank.y = (chipH - rank.height) / 2;
+      chip.addChild(rank);
+
+      // color dot
+      const dot = new Graphics();
+      const dotX = 12 + (rank.width || 24) + 12;
+      dot.circle(dotX + 8, chipH / 2, 9).fill({ color: hex(r.color || T.a) }).stroke({ color: hex(NEUTRAL.ink), width: 2 });
+      chip.addChild(dot);
+
+      // score in a FIXED right-hand lane (right-aligned within it) so the name's clip
+      // is consistent regardless of digit count and never collides with the number.
+      const SCORE_LANE = 78;
+      const scoreStr = allZero ? "—" : String(r.score || 0);
+      const scoreTxt = label(scoreStr, { size: 26, fill: T.a, font: "Lilita One" });
+      scoreTxt.anchor?.set?.(1, 0.5);
+      scoreTxt.x = chipW - 12; scoreTxt.y = chipH / 2;
+      chip.addChild(scoreTxt);
+
+      // name (★ for Pablo), hard-clipped to the lane between the dot and the score lane
+      const nameX = dotX + 24;
+      const nameRight = chipW - SCORE_LANE; // names never enter the score lane
+      const nameMaxW = nameRight - nameX;
+      const nameStr = (r.isPablo ? "★ " : "") + (r.name || "?");
+      const nameTxt = label(nameStr, { size: 24, fill: NEUTRAL.cream, weight: "800" });
+      nameTxt.x = nameX; nameTxt.y = (chipH - nameTxt.height) / 2;
+      if (nameMaxW > 24) {
+        const m = new Graphics();
+        m.rect(nameX, 0, nameMaxW, chipH).fill(0xffffff);
+        chip.addChild(m); nameTxt.mask = m;
+      }
+      chip.addChild(nameTxt);
+
+      // staggered fade/slide-in (keep handles so a rebuild can kill them first)
+      chip.alpha = 0; chip.x = cx - 18;
+      const tw = this.track(Tweens.to(chip, { alpha: 1, x: cx }, { duration: 0.28, ease: "power2.out", delay: i * 0.05 }));
+      this._sbRows.addChild(chip);
+      this._sbTweens.push(tw);
+    });
   }
 
   _loadGame(gid) {
@@ -449,7 +588,16 @@ export class LobbyScene extends Scene {
     if (data && data.players) this.setRoster(data.players);
     // P3 BUG 2 FIX: do NOT call setRoster(standings) — standings fields differ
     // (no `connected` field) and would overwrite the roster + miscount players.
-    // The board does not render a ranking panel; JoinLobbyScene handles that.
+    // standings drives the MARCADOR ribbon ONLY (kept separate from the roster).
+    if (data && Array.isArray(data.standings)) this.setStandings(data.standings);
+  }
+
+  /** Update the MARCADOR ribbon. standings = server _buildStandings shape
+   *  ({id, name, score, color, isPablo}, sorted score desc). Stored so a later
+   *  re-entry / replay re-renders without a fresh payload. */
+  setStandings(standings) {
+    this._lastStandings = standings || [];
+    this._renderStandings(this._lastStandings);
   }
 
   update(dt) {
