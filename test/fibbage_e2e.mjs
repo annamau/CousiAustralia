@@ -3,7 +3,7 @@
 import WebSocket from "ws";
 import { msg, parse, C2S, S2C, ROLE, HOST } from "../src/shared/protocol.js";
 
-const URL = "ws://127.0.0.1:8080/ws";
+const URL = process.env.E2E_URL || "ws://127.0.0.1:8080/ws";
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log("  ✓", m); } else { fail++; console.log("  ✗ FAIL:", m); } };
@@ -17,7 +17,11 @@ function client() {
   // NON-destructive: poll the whole inbox; never discards. `until` returns the first
   // message of type t matching pred that has EVER arrived (idempotent — fine for our
   // monotonic phase flow). This is the approach that proved reliable in smoke tests.
-  const until = async (t, pred = () => true, timeout = 9000) => {
+  // Tolerant signature: several call sites pass an extra `() => true` before the
+  // timeout — i.e. until(t, pred, () => true, 8000). If `timeout` lands as a function,
+  // shift it to the real numeric timeout in `extra` so BOTH call forms work.
+  const until = async (t, pred = () => true, timeout = 9000, extra) => {
+    if (typeof timeout === "function") timeout = typeof extra === "number" ? extra : 9000;
     const t0 = Date.now();
     while (Date.now() - t0 < timeout) {
       const m = inbox.find((x) => x.t === t && pred(x));
@@ -51,18 +55,32 @@ for (const name of ["Javi", "Marta", "Nacho"]) {
 }
 ok(phones.length === 3, "3 phones joined");
 
+// Make the first phone the VIP (Pablo) so it can SALTAR (skip) the tutorial.
+// SET_PABLO is a HOST action — the TV (host socket) sends it; valid in lobby/game_select.
+const vip = phones[0];
+tv.send(C2S.HOST, { action: HOST.SET_PABLO, payload: { playerId: vip.id } });
+const vipRoster = await tv.until(S2C.ROSTER, (m) => (m.d.players || []).some((p) => p.id === vip.id && p.isPablo), 4000);
+ok(vipRoster, `${vip.name} is now VIP (isPablo)`);
+
 // host starts the night → GAME_SELECT
 tv.send(C2S.HOST, { action: HOST.START_GAME, payload: {} });
 const gsPhase = await tv.until(S2C.PHASE, (m) => m.d.phase === "game_select");
 ok(gsPhase, "START_GAME → phase game_select");
 
-// host picks Fibbage → INTRO → GAME (intro hold is ~4s)
+// host picks Fibbage → INTRO → TUTORIAL → (VIP skips) → GAME.
+// The arcade flow inserts an intro sting then a tutorial hold between PICK_GAME and
+// the game. The intro auto-advances (~2s); the tutorial auto-advances after 12s OR
+// the VIP can SALTAR. We skip it so the round starts fast.
 await wait(150);
 tv.send(C2S.HOST, { action: HOST.PICK_GAME, payload: { game: "fibbage" } });
 const introP = await tv.until(S2C.PHASE, (m) => m.d.phase === "intro");
 ok(introP, "PICK_GAME fibbage → phase intro");
+const tutP = await tv.until(S2C.PHASE, (m) => m.d.phase === "tutorial", () => true, 8000);
+ok(tutP, "intro sting → phase tutorial");
+// VIP phone sends SKIP_TUTORIAL as a C2S.INTENT (onIntent gate, index.js:212).
+vip.send(C2S.INTENT, { action: HOST.SKIP_TUTORIAL, payload: {} });
 const gamePhase = await tv.until(S2C.PHASE, (m) => m.d.phase === "game", () => true, 8000);
-ok(gamePhase, "intro hold → phase game");
+ok(gamePhase, "VIP SALTAR (skip tutorial) → phase game");
 if (!gamePhase) {
   console.log("    DEBUG tv inbox PHASE:", tv.inbox.filter((m) => m.t === S2C.PHASE).map((m) => m.d.phase + "/" + (m.d.state || "")).join(" | "));
   console.log("    DEBUG tv inbox all types:", tv.inbox.map((m) => m.t).join(", "));
