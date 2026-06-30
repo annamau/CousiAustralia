@@ -172,11 +172,13 @@ export class GameManager {
     const gameName = GAME_META[gameId]?.name || gameId;
     const standings = this._buildStandings();
 
-    // TV payload
+    // TV payload — the MARCADOR is HIDDEN by default and shown only when the VIP has
+    // toggled it on (room._scoreboardShown), so the board stays clean between games.
     toTV(this.rm, SCENE.GAME_SELECT, {
       games: BOARD_ORDER,
       selectedIndex: index,
       standings,
+      showScoreboard: !!room._scoreboardShown,
     });
 
     // Phone prompts — P3 BUG 3 FIX: iterate allPlayers() (not connectedPlayers())
@@ -190,6 +192,7 @@ export class GameManager {
           games: BOARD_ORDER.map((id) => ({ id, name: GAME_META[id]?.name || id })),
           index,
           current: { id: gameId, name: gameName },
+          scoreboardShown: !!room._scoreboardShown, // drives the VIP "VER/OCULTAR MARCADOR" label
         };
         p.currentPrompt = { screen: SCREEN.GAME_SELECT_REMOTE, data };
         if (p.connected) toPlayer(this.rm, p.id, S2C.PROMPT, { screen: SCREEN.GAME_SELECT_REMOTE, data });
@@ -230,6 +233,14 @@ export class GameManager {
   /** VIP phone sends BOARD_PICK: pick the highlighted game (→ pickGame). */
   boardPick() {
     this.pickGame(BOARD_ORDER[this.rm.room.boardIndex]);
+  }
+
+  /** VIP phone sends SHOW_SCORE: toggle the MARCADOR (cumulative standings) on the TV
+   *  board. The flag lives on the room so it survives a TV reconnect (repushTV). */
+  toggleScoreboard() {
+    const room = this.rm.room;
+    room._scoreboardShown = !room._scoreboardShown;
+    this._pushBoardRemote();
   }
 
   // ── TICK LOOP ─────────────────────────────────────────────────────────────

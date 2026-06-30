@@ -118,6 +118,8 @@ export const ACTION = Object.freeze({
   SAY_PHRASE: "say_phrase", // {}                  play MY character's one-liner aloud on the TV
   BOARD_NAV: "board_nav", // {dir:"up"|"down"} VIP moves the board highlight
   BOARD_PICK: "board_pick", // {}              VIP picks the highlighted game
+  SHOW_SCORE: "show_score", // {}             VIP toggles the MARCADOR on the TV board
+  END_NIGHT: "end_night", // {}               VIP ends the night → ceremony/credits
   SUBMIT_TEXT: "submit_text", // {text}            generic free-text answer/lie/slogan
   VOTE: "vote", // {choice}          generic single-choice vote (id or "SI"/"NO")
   READY: "ready", // {}              "I've read it / continue"

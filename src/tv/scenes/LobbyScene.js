@@ -134,6 +134,7 @@ export class LobbyScene extends Scene {
   // ranking rows that used to live in JoinLobbyScene (now the marcador's home).
   _scoreboard() {
     this._sbBox = new Container();
+    this._sbBox.visible = false; // HIDDEN by default; the VIP toggles it on (data.showScoreboard)
     this.root.addChild(this._sbBox);
 
     // Static frame + "MARCADOR" tab (built once; only the rows re-render).
@@ -534,6 +535,8 @@ export class LobbyScene extends Scene {
     // (no `connected` field) and would overwrite the roster + miscount players.
     // standings drives the MARCADOR ribbon ONLY (kept separate from the roster).
     if (data && Array.isArray(data.standings)) this.setStandings(data.standings);
+    // MARCADOR is VIP-toggled: show it only when the server says so.
+    if (this._sbBox) this._sbBox.visible = !!(data && data.showScoreboard);
   }
 
   /** Update the MARCADOR ribbon. standings = server _buildStandings shape

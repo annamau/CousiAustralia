@@ -449,6 +449,13 @@ html, body {
   width: 100%; max-width: 360px;
   font-size: 30px; height: 72px;
 }
+/* VIP aux buttons (VER MARCADOR / TERMINAR LA NOCHE) — smaller than EMPEZAR */
+.remote-aux {
+  width: 100%; max-width: 360px;
+  font-size: 22px; height: 58px; margin-top: 12px;
+}
+.big-btn.danger { background: #c0392b; color: var(--cream); }
+.big-btn.armed { background: #e24b4a; color: var(--cream); }
 
 /* reconnect banner + toast */
 .reconnect {

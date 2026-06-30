@@ -28,6 +28,7 @@ export function renderRemote(app, data, net) {
 
 function renderVipRemote(app, data, net) {
   const currentName = data.current?.name || "…";
+  const scoreShown = !!data.scoreboardShown;
   app.innerHTML = `
     <div class="screen remote-vip">
       <div class="vip-badge">ERES EL VIP</div>
@@ -37,11 +38,40 @@ function renderVipRemote(app, data, net) {
         <button id="nav-down" class="big-btn coral dpad-btn">ABAJO</button>
       </div>
       <button id="empezar" class="big-btn gold remote-start">EMPEZAR JUEGO</button>
+      <button id="score" class="big-btn sage remote-aux">${scoreShown ? "OCULTAR MARCADOR" : "VER MARCADOR"}</button>
+      <button id="endnight" class="big-btn danger remote-aux">TERMINAR LA NOCHE</button>
     </div>`;
 
   const upBtn = app.querySelector("#nav-up");
   const downBtn = app.querySelector("#nav-down");
   const startBtn = app.querySelector("#empezar");
+  const scoreBtn = app.querySelector("#score");
+  const endBtn = app.querySelector("#endnight");
+
+  // VER/OCULTAR MARCADOR — toggle the standings on the TV. The label flips when the
+  // server re-pushes (scoreboardShown), so no optimistic text change here. Debounced.
+  scoreBtn.addEventListener("click", () => {
+    net.intent(ACTION.SHOW_SCORE, {});
+    scoreBtn.disabled = true;
+    setTimeout(() => { scoreBtn.disabled = false; }, 300);
+  });
+
+  // TERMINAR LA NOCHE — two-tap confirm (it ends the whole night → ceremony). First tap
+  // arms ("¿SEGURO?"); second tap within 3.5s fires END_NIGHT, then one-shot disables.
+  let endArmed = false, endTimer = null;
+  endBtn.addEventListener("click", () => {
+    if (!endArmed) {
+      endArmed = true;
+      endBtn.textContent = "¿SEGURO? PULSA OTRA VEZ";
+      endBtn.classList.add("armed");
+      endTimer = setTimeout(() => { endArmed = false; endBtn.textContent = "TERMINAR LA NOCHE"; endBtn.classList.remove("armed"); }, 3500);
+      return;
+    }
+    clearTimeout(endTimer);
+    net.intent(ACTION.END_NIGHT, {});
+    endBtn.disabled = true;
+    endBtn.textContent = "TERMINANDO…";
+  });
 
   // UP button — debounce 250ms so one tap = one step (not optimistic: label updates from server)
   upBtn.addEventListener("click", () => {

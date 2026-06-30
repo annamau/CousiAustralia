@@ -197,6 +197,17 @@ const hooks = {
       if (player.isPablo && rm.room.phase === PHASE.GAME_SELECT) gm.boardPick();
       return;
     }
+    // VIP toggles the MARCADOR (cumulative standings) on the TV board on demand.
+    if (action === ACTION.SHOW_SCORE) {
+      if (player.isPablo && rm.room.phase === PHASE.GAME_SELECT) gm.toggleScoreboard();
+      return;
+    }
+    // VIP ends the whole night → ceremony/credits (winner + leaderboard + awards).
+    // Allowed from the board between games (GAME_SELECT) — the natural "we're done" point.
+    if (action === ACTION.END_NIGHT) {
+      if (player.isPablo && rm.room.phase === PHASE.GAME_SELECT) gm.toCeremony();
+      return;
+    }
     // VIP presses EMPEZAR from the main lobby → open the game board (start())
     // VIP presses EMPEZAR from a per-game lobby → start round 1 (empezar())
     if (action === HOST.EMPEZAR) {
