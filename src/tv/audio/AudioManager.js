@@ -60,6 +60,12 @@ class Bus {
   }
   toggleMute() { this.setMuted(!this.muted); return this.muted; }
   isMuted() { return this.muted; }
+  // Friendly name of the track currently playing (for the AJUSTES panel).
+  currentTrackName() {
+    const NAMES = { lobby: "Couso Show", hub: "Tablero", fibbage: "El Cousón", split_the_room: "Divide a Couso", quixort: "Cous-Orden", survive_the_internet: "Sobrevive a Couso", bracketeering: "La Cousa Mayor", tee_ko: "Couso K.O." };
+    const n = this._musicName;
+    return n ? (NAMES[n] || n) : "—";
+  }
 
   _ensure() {
     if (this.ctx) return;

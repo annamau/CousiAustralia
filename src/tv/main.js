@@ -31,6 +31,7 @@ const GAME_INTRO_KEY = "game_intro";
 const BROKEN_ROOM_KEY = "broken_room";
 import { FibbageMockScene } from "./scenes/FibbageMockScene.js";
 import { PauseMenu } from "./core/PauseMenu.js";
+import { SettingsPanel } from "./core/SettingsPanel.js";
 import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
 
 (async () => {
@@ -191,7 +192,14 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
   world.sortableChildren = true;
   pause.zIndex = 99999;
   world.addChild(pause);
-  pause._onSettings = () => sm.current?.openSettings?.();
+  // AJUSTES → the settings panel (music: mute toggle + volume + current track),
+  // openable over ANY scene. (Previously called a per-scene openSettings() that no
+  // scene defined, so AJUSTES did nothing.)
+  const settings = new SettingsPanel();
+  settings.zIndex = 100000;
+  world.addChild(settings);
+  pause._onSettings = () => settings.open();
+  ctx.settings = settings;
   // P2b: SCENE.LOBBY is now the join screen; SCENE.GAME_SELECT is the board.
   // Both are treated as "on the board" for the pause-menu context so Escape shows
   // the right controls from either pre-game screen.
