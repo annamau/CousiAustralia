@@ -9,6 +9,7 @@ import {
 import { makeContext } from "./context.js";
 import { registry } from "./games/index.js";
 import * as analytics from "./analytics.js";
+import { computeAwards } from "./awards.js";
 import * as snapshots from "./snapshots.js";
 import { pushCharacterSelect } from "./characterFlow.js";
 import { tutorialSteps } from "./tutorials.js";
@@ -533,11 +534,60 @@ export class GameManager {
     const _stats = this._ctx ? this._ctx.getStats() : [];
     void analytics.logGameResults(gameId, _bi, rows).catch(() => {});
     void analytics.logGameStats(gameId, _stats).catch(() => {});
+    // In-memory accumulator for the night-end awards (DB-independent, survives an outage).
+    this._accumulateNightStats(gameId, rows, _stats);
     this._teardownModule();
 
     this._setPhase(PHASE.SCOREBOARD, gameId);
     toTV(this.rm, SCENE.SCOREBOARD, { rows, ...results });
     this._parkAll("Mira la tele");
+  }
+
+  /** Accumulate one finished game into room._nightStats for the night-end awards.
+   *  rows = ctx.scoreboard() (sorted score desc → index = placement-1). statRows =
+   *  ctx.getStats() ([{id, stats:{key:val}}]). Stats merge per the award catalog's intent:
+   *  most fields ADD across games, but *Ms (reaction) keeps MIN, *Distance keeps MIN,
+   *  landslidePct keeps MAX, worstOrderError keeps MAX. */
+  _accumulateNightStats(gameId, rows, statRows) {
+    const room = this.rm.room;
+    if (!room._nightStats) {
+      room._nightStats = {
+        players: room.allPlayers().filter((p) => !p.spectator).map((p, i) => ({
+          id: p.id, name: p.name, character: p.character || null,
+          color: p.displayColor || p.color || "#888888", isPablo: !!p.isPablo,
+          joinIndex: typeof p.joinIndex === "number" ? p.joinIndex : i,
+        })),
+        games: [],
+        stats: {},
+      };
+    }
+    const ns = room._nightStats;
+    // placements from this game's standings (rows are score-desc; ties share the row order)
+    const placements = {};
+    (rows || []).forEach((r, i) => { if (r && r.id) placements[r.id] = i + 1; });
+    ns.games.push({ game: gameId, placements });
+    // merge stat counters with the right reducer per key suffix
+    const reducer = (key, cur, val) => {
+      if (cur === undefined) return val;
+      if (/Ms$|Distance$/.test(key)) return Math.min(cur, val); // fastest / closest-to-50
+      if (/^landslidePct$|^worstOrderError$/.test(key)) return Math.max(cur, val);
+      return cur + val; // default: accumulate
+    };
+    for (const row of statRows || []) {
+      if (!row || !row.id || !row.stats) continue;
+      const dst = ns.stats[row.id] || (ns.stats[row.id] = {});
+      for (const [k, v] of Object.entries(row.stats)) {
+        if (typeof v === "number" && !Number.isNaN(v)) dst[k] = reducer(k, dst[k], v);
+      }
+    }
+    // keep the player list current (a late joiner who played later games)
+    const known = new Set(ns.players.map((p) => p.id));
+    for (const p of room.allPlayers()) {
+      if (p.spectator || known.has(p.id)) continue;
+      ns.players.push({ id: p.id, name: p.name, character: p.character || null,
+        color: p.displayColor || p.color || "#888888", isPablo: !!p.isPablo,
+        joinIndex: typeof p.joinIndex === "number" ? p.joinIndex : ns.players.length });
+    }
   }
 
   /** Tear down the active module cleanly. */
@@ -630,6 +680,7 @@ export class GameManager {
     // Room.js is not ours to touch, so we clear the cache field here at the GameManager
     // seam — newNight() is the single place a night ends.
     this.rm.room._nightWinnerId = null;
+    this.rm.room._nightStats = null; // fresh night → fresh award accumulator
     console.log("[GameManager] NEW_NIGHT — scores reset, characters unlocked; back to lobby.");
     broadcastRoster(this.rm); // scoreboard/roster surfaces refresh to all-zero, no winner
     // BUG 1 FIX: land in PHASE.LOBBY (not GAME_SELECT) so start() can re-run
@@ -657,8 +708,8 @@ export class GameManager {
       this._pushBoardRemote();
       this._startTick();
     } else if (phase === PHASE.CEREMONY) {
-      const { standings, winnerId } = this.buildCeremonyPayload();
-      toTV(this.rm, SCENE.CEREMONY, { standings, winnerId });
+      const { standings, winnerId, awards } = this.buildCeremonyPayload();
+      toTV(this.rm, SCENE.CEREMONY, { standings, winnerId, awards });
       this._parkAll("¡Ceremonia de despedida!");
     } else {
       // LOBBY or any other safe phase — the TV renders the join lobby naturally
@@ -740,7 +791,14 @@ export class GameManager {
       room._nightWinnerId = winnerId; // freeze it for stable re-entry
     }
 
-    return { standings, winnerId };
+    // Night-end AWARDS, computed from the in-memory accumulator (DB-independent). Empty
+    // array if no games were finished this night. Deterministic → stable on re-entry.
+    let awards = [];
+    try {
+      if (room._nightStats) awards = computeAwards(room._nightStats, standings, winnerId);
+    } catch (e) { console.error("[GameManager] computeAwards:", e); }
+
+    return { standings, winnerId, awards };
   }
 
   /** Host: jump to ceremony (terminal). Crowns the best Couso of the night. */
@@ -749,11 +807,11 @@ export class GameManager {
     if (this._tutorialTimer) { clearTimeout(this._tutorialTimer); this._tutorialTimer = null; }
     if (this._portalTimer) { clearTimeout(this._portalTimer); this._portalTimer = null; }
     this._teardownModule();
-    const { standings, winnerId } = this.buildCeremonyPayload();
+    const { standings, winnerId, awards } = this.buildCeremonyPayload();
     // P2: close the night analytics row (fire-and-forget — never blocks gameplay).
     void analytics.endNight(winnerId, standings).catch(() => {});
     this._setPhase(PHASE.CEREMONY);
-    toTV(this.rm, SCENE.CEREMONY, { standings, winnerId });
+    toTV(this.rm, SCENE.CEREMONY, { standings, winnerId, awards });
     this._parkAll("¡Ceremonia de despedida!");
   }
 
