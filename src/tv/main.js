@@ -43,8 +43,17 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
   const particles = new Particles(app, fxLayer);
   const ctx = { app, world, particles, audio: AudioManager };
 
-  // unlock audio on first host interaction (Chrome autoplay policy)
-  const unlock = () => { AudioManager.unlock(); window.removeEventListener("keydown", unlock); window.removeEventListener("pointerdown", unlock); };
+  // Unlock + turn the music ON at the first host interaction (Chrome autoplay policy
+  // blocks audio until a gesture). The cabinet's first touch IS "the party begins", so
+  // we resume the context AND unmute + (re)start the current track in that same gesture —
+  // otherwise music stayed silent on load until the user hit SONANDO or switched a game.
+  // (Respects a deliberate prior mute: if the user muted last session we honor it.)
+  const unlock = () => {
+    AudioManager.unlock();
+    AudioManager.startOnFirstGesture?.();
+    window.removeEventListener("keydown", unlock);
+    window.removeEventListener("pointerdown", unlock);
+  };
   window.addEventListener("keydown", unlock); window.addEventListener("pointerdown", unlock);
 
   // ── TEMP look-approval route (?mock=fibbage) ──

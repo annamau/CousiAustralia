@@ -76,9 +76,11 @@ class Bus {
 
   // Force (re)start the current/given track even if it's already the active name —
   // used by unmute so a track whose autoplay was blocked at boot actually starts.
-  forceMusic(name) {
-    this._musicName = null; // defeat the "same name → no-op" guard in music()
-    this.music(name);
+  forceMusic(name, opts = {}) {
+    // force:true re-creates the track even when it's already the active name, WITHOUT
+    // blanking _musicName first (which left a null window the board's own music() call
+    // could race → menu track name showed "—").
+    this.music(name, { ...opts, force: true });
   }
   toggleMute() { this.setMuted(!this.muted); return this.muted; }
   isMuted() { return this.muted; }
@@ -117,6 +119,28 @@ class Bus {
     this._ensure();
     if (this.ctx && this.ctx.state === "suspended") this.ctx.resume();
     this._unlocked = true;
+  }
+
+  /**
+   * The FIRST host gesture turns the party music ON. Audio boots muted (autoplay
+   * policy), so on load the lobby's music() call is silent; without this the host had
+   * to press SONANDO (or switch a carousel game) before any sound. Here, inside the
+   * gesture, we unmute and (re)start the current track — falling back to the lobby
+   * theme if no scene has requested one yet. Idempotent: only fires once (guarded by
+   * _firstGestureDone) so later clicks don't fight a user who chose to mute.
+   */
+  startOnFirstGesture() {
+    if (this._firstGestureDone) return;
+    this._firstGestureDone = true;
+    this._ensure();
+    if (this.ctx?.state === "suspended") this.ctx.resume().catch(() => {});
+    this._unlocked = true;
+    // unmute (this is the moment the party's sound comes on)
+    if (this.muted) { this.muted = false; SET("despedida_muted", 0); }
+    if (this.master) this.master.gain.value = this._masterLevel();
+    // start the current track in-gesture (forceMusic re-creates it so autoplay is satisfied)
+    const name = this._musicName || "lobby";
+    this.forceMusic(name);
   }
 
   // ── volume control (the ⚙ settings sliders) ─────────────────────────────────
@@ -287,9 +311,13 @@ class Bus {
   // and timeupdate-seeks back to `start` when currentTime >= `end` (chorus loop-window).
   // a.loop=true is kept as a backstop in case timeupdate fires late past the seam.
   music(name, opts = {}) {
-    if (this._musicName === name) return;
-    this._musicName = name;
+    // `force` (from forceMusic) re-creates the track even if it's the active name —
+    // used by the unmute / first-gesture path where the boot autoplay was blocked.
+    if (this._musicName === name && !opts.force) return;
+    // stopMusic() blanks _musicName, so set the name AFTER it — otherwise the active
+    // track name was always wiped to null (menu showed "—", and forceMusic lost it).
     this.stopMusic();
+    this._musicName = name;
     this._ensure();
     const url = musicUrl(name);
     const a = new Audio(url);
