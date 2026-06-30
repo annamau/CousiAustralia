@@ -17,7 +17,8 @@ export const TUTORIALS = Object.freeze({
   ],
   [GAME.SPLIT]: [
     "Aparece un dilema imposible sobre Pablo.",
-    "Vota SÍ o NO desde tu móvil.",
+    "Si te toca, completa el hueco del dilema.",
+    "El resto vota SÍ o NO desde el móvil.",
     "Ganas si partes la sala justo por la mitad.",
   ],
   [GAME.QUIXORT]: [
@@ -29,6 +30,18 @@ export const TUTORIALS = Object.freeze({
     "Escribe algo inocente cuando te lo pidan.",
     "Otro retorcerá tus palabras en una web falsa.",
     "Vota la humillación más bestia de la ronda.",
+  ],
+  [GAME.BRACKET]: [
+    "Responde al superlativo sobre Pablo desde el móvil.",
+    "Tu respuesta entra en un cuadro de torneo.",
+    "Vota cada cruce y apuesta quién ganará.",
+    "Si aciertas la apuesta, te llevas puntos extra.",
+  ],
+  [GAME.TEEKO]: [
+    "Dibuja en tu móvil y escribe eslóganes.",
+    "Se reparten los dibujos y las frases de otros.",
+    "Monta la camiseta más bestia con sus piezas.",
+    "Gana la camiseta más votada del duelo.",
   ],
 });
 
