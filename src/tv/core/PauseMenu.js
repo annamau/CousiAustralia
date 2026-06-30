@@ -18,15 +18,22 @@ export class PauseMenu extends Container {
     this.visible = false;
     this.zIndex = 99999;
     this._onSettings = null; // set by main: () => open settings
+    this._onClose = null;    // set by main: () => resume music + HOST.RESUME + scene.onPause(false)
     this._dim = new Graphics();
     this._dim.rect(0, 0, DESIGN.w, DESIGN.h).fill({ color: hex(NEUTRAL.ink), alpha: 0.72 });
-    this._dim.eventMode = "static"; // swallow clicks
+    this._dim.eventMode = "static"; // swallow clicks behind the menu
+    this._dim.cursor = "pointer";
+    this._dim.on("pointertap", () => this.close()); // click OUTSIDE the card → close + resume
     this.addChild(this._dim);
     this._panel = new Container(); this.addChild(this._panel);
+    // The card must swallow its own clicks so a tap ON it doesn't bubble to the dim
+    // (which would close the menu while you're using the music controls).
+    this._panel.eventMode = "static";
   }
 
   // context: which destinations make sense right now
   open({ onBoard = false, inGame = false } = {}) {
+    this._closed = false; // re-arm: this open can be closed again (fires _onClose once)
     this._panel.removeChildren().forEach((c) => c.destroy({ children: true }));
     const W = 640, items = [];
     items.push({ key: "seguir", label: "SEGUIR", fill: T.a });
@@ -68,7 +75,15 @@ export class PauseMenu extends Container {
   }
 
   close() {
-    Tweens.to(this, { alpha: 0 }, { duration: 0.15 }).then(() => { this.visible = false; });
+    if (this._closed) return;    // idempotent — fire _onClose ONCE per open
+    this._closed = true;
+    // Resume EVERYTHING on EVERY close path (Esc, SEGUIR, click-outside): music,
+    // the server game-timers, and the current scene's video. main.js sets _onClose.
+    // Fire it NOW (not after the fade) so resume never depends on the tween completing.
+    this._onClose?.();
+    // visual fade-out; hide the container when it finishes (input already ignored since
+    // _closed is set + open() re-shows). A stuck tween can't block a re-open: open() resets.
+    Tweens.to(this, { alpha: 0 }, { duration: 0.15 }).then(() => { if (this._closed) this.visible = false; });
   }
 
   toggle(ctx) { if (this.visible) this.close(); else this.open(ctx); }

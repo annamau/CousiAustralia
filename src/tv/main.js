@@ -201,6 +201,14 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
   world.addChild(settings);
   pause._onSettings = () => settings.open();
   ctx.settings = settings;
+  // RESUME everything whenever the pause menu closes — by Esc, by SEGUIR, or by clicking
+  // OUTSIDE the card. (Previously resume only ran on the Esc key, so clicking out left
+  // the game/music/video frozen.) close() fires this once.
+  pause._onClose = () => {
+    AudioManager.resumeMusic();
+    ctx.send(HOST.RESUME, {});
+    sm.current?.onPause?.(false);
+  };
 
   // Bottom-right "✕ Empezar de cero" — discards a resumed/in-progress night
   // (two-tap confirm → HOST.FRESH_NIGHT → server resets to the LOBBY). The ticker's
@@ -218,14 +226,12 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
   // host keyboard controls (the TV is the host surface)
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+      const wasOpen = pause.visible;
       pause.toggle({ onBoard: isBoard(), inGame: inGame() });
-      // Esc freezes the WHOLE moment: music, the game's server-side timers (HOST.PAUSE),
-      // AND the current scene's media (the intro trailer video, a winner video) via the
-      // scene's onPause hook. Resume on close.
-      const paused = pause.visible;
-      if (paused) { AudioManager.pauseMusic(); ctx.send(HOST.PAUSE, {}); }
-      else { AudioManager.resumeMusic(); ctx.send(HOST.RESUME, {}); }
-      sm.current?.onPause?.(paused);
+      // Opening Esc FREEZES the whole moment: music, the server game-timers (HOST.PAUSE),
+      // and the current scene's video (scene.onPause). RESUMING is handled by the menu's
+      // _onClose hook so it fires on EVERY close path (Esc, SEGUIR, click-outside).
+      if (!wasOpen) { AudioManager.pauseMusic(); ctx.send(HOST.PAUSE, {}); sm.current?.onPause?.(true); }
       return;
     }
     if (pause.visible) return; // menu open swallows hotkeys
