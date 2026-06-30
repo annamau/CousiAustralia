@@ -55,6 +55,10 @@ export function makeContext(rm, gameId, gameManager) {
   // Score deltas accumulated this game (for scoreboard display)
   const _deltas = new Map(); // playerId -> cumulative delta this game
 
+  // Per-game AWARD stats accumulated this game (for the night-end ceremony awards).
+  // playerId -> { statKey: number }. Written via ctx.recordStat(); harvested at endGame.
+  const _stats = new Map();
+
   // Harvested callbacks from this game session
   const _callbacks = [];
 
@@ -319,6 +323,31 @@ export function makeContext(rm, gameId, gameManager) {
     return p ? (p.coins || 0) : 0;
   }
 
+  /**
+   * Record an AWARD stat for a player this game (feeds the night-end ceremony awards).
+   * mode: "add" (accumulate, default) | "max" (keep the largest) | "min" (keep the
+   * smallest). Stats are keyed per stat name; harvested by getStats() at endGame.
+   * Pure bookkeeping — never touches score/roster. No-op for unknown players.
+   * @param {string} playerId
+   * @param {string} key       short stat field name (e.g. "lieFools", "twistVotes")
+   * @param {number} value     amount to add / candidate for min|max
+   * @param {"add"|"max"|"min"} [mode="add"]
+   */
+  function recordStat(playerId, key, value = 1, mode = "add") {
+    if (!playerId || !key || typeof value !== "number" || Number.isNaN(value)) return;
+    let row = _stats.get(playerId);
+    if (!row) { row = {}; _stats.set(playerId, row); }
+    const cur = row[key];
+    if (mode === "max") row[key] = cur === undefined ? value : Math.max(cur, value);
+    else if (mode === "min") row[key] = cur === undefined ? value : Math.min(cur, value);
+    else row[key] = (cur || 0) + value; // "add"
+  }
+
+  /** Harvest all award stats recorded this game: [{ id, stats:{key:val} }]. */
+  function getStats() {
+    return [..._stats.entries()].map(([id, stats]) => ({ id, stats: { ...stats } }));
+  }
+
   function scoreboard() {
     // Sorted by score desc, then joinIndex asc for ties
     return [...rm.room.allPlayers()]
@@ -401,6 +430,9 @@ export function makeContext(rm, gameId, gameManager) {
     addCoins,
     getCoins,
     scoreboard,
+    // award stats (night-end ceremony)
+    recordStat,
+    getStats,
     // content
     bank,
     resolveTokens,

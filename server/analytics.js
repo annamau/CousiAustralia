@@ -94,6 +94,33 @@ export async function logGameResults(gameId, boardIndex, standings) {
 }
 
 /**
+ * logGameStats — persist per-game AWARD stat counters (one row per player per stat-key).
+ * Persistence only (the live ceremony computes from in-memory accumulators); fire-and-forget.
+ * @param {string} gameId
+ * @param {Array<{id:string, stats:Object}>} statRows  — ctx.getStats() result
+ */
+export async function logGameStats(gameId, statRows) {
+  if (!_currentNightId) return null;
+  if (!Array.isArray(statRows) || !statRows.length) return 0;
+  return tryDB(async () => {
+    const nid = _currentNightId;
+    let n = 0;
+    for (const row of statRows) {
+      if (!row || !row.stats) continue;
+      for (const [stat, value] of Object.entries(row.stats)) {
+        if (typeof value !== "number" || Number.isNaN(value)) continue;
+        await DB.conn().run(
+          "INSERT INTO game_stats (night_id, game, player_id, stat, value) VALUES ($nid::UUID, $game, $pid, $stat, $val)",
+          { nid, game: gameId, pid: row.id, stat, val: value }
+        );
+        n++;
+      }
+    }
+    return n;
+  }, null);
+}
+
+/**
  * endNight — UPDATE the nights row with ended_at + winner, UPDATE night_players final_score.
  * Clears _currentNightId.
  *

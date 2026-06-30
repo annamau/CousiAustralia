@@ -52,6 +52,13 @@ async function _doInit() {
     await _conn.run(
       "CREATE TABLE IF NOT EXISTS game_results(night_id UUID, game VARCHAR, board_index INTEGER, player_id VARCHAR, score INTEGER, placement INTEGER, ts TIMESTAMP DEFAULT now())"
     );
+    // ── game_stats ────────────────────────────────────────────────────────────
+    // Per-game AWARD stat counters (one row per player per stat-key per game) —
+    // powers the night-end ceremony awards. Persistence only; the live ceremony
+    // computes from in-memory accumulators so awards survive a DB outage.
+    await _conn.run(
+      "CREATE TABLE IF NOT EXISTS game_stats(night_id UUID, game VARCHAR, player_id VARCHAR, stat VARCHAR, value DOUBLE, ts TIMESTAMP DEFAULT now())"
+    );
     // ── snapshots ─────────────────────────────────────────────────────────────
     await _conn.run(
       "CREATE TABLE IF NOT EXISTS snapshots(night_id UUID, room_code VARCHAR, phase VARCHAR, board_index INTEGER, characters_locked BOOLEAN, night_winner_id VARCHAR, host_id VARCHAR, players JSON, saved_at TIMESTAMP DEFAULT now())"

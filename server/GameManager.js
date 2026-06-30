@@ -529,7 +529,10 @@ export class GameManager {
     // P2: capture standings + boardIndex BEFORE teardown (ctx is nulled by _teardownModule).
     // scoreboard() rows carry `delta` = per-game score earned this game (not cumulative).
     const _bi = this.rm.room.boardIndex;
+    // Harvest award stats this game recorded (ctx.recordStat → ceremony awards). BEFORE teardown.
+    const _stats = this._ctx ? this._ctx.getStats() : [];
     void analytics.logGameResults(gameId, _bi, rows).catch(() => {});
+    void analytics.logGameStats(gameId, _stats).catch(() => {});
     this._teardownModule();
 
     this._setPhase(PHASE.SCOREBOARD, gameId);
