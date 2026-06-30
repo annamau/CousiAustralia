@@ -1,0 +1,25 @@
+{
+  "plan": "docs/plans/DUCKDB_PLAN.md",
+  "planVersion": "v2-hardened",
+  "baselineCommit": "727f6a6",
+  "baselineTests": "35 suite-files green (incl. 878 game tests in server/games/*.test.mjs + arcade suites)",
+  "graph": {
+    "P1a": { "deps": [], "round": 1, "gear": "FULL", "reason": "new native dep + server/db.js + schemas; foundation everything consumes; security floor (dep pin)" },
+    "P1b": { "deps": ["P1a"], "round": 2, "gear": "FULL", "reason": "content swap on the critical path of all 6 games; parity ×6 is the blocking gate" },
+    "P2":  { "deps": ["P1a"], "round": 3, "gear": "LITE", "reason": "analytics is pure addition off the hot path; ≤150 lines; consumes P1a's db layer only" },
+    "P3":  { "deps": ["P1a","P2"], "round": 4, "gear": "FULL", "reason": "/data is a public-ish input route (injection/file-read/token) — security-critical; reads P2's tables" },
+    "P4":  { "deps": ["P1a"], "round": 5, "gear": "FULL", "reason": "snapshots + rehydration + a new TV prompt; the fiddliest; touches Room/lifecycle/GameManager + TV" }
+  },
+  "phases": {
+    "P1a": { "status": "merged", "loops": 0, "model": "sonnet", "commit": "5bec520", "evidence": "12 P1a tests + 47 suite-files green on main (878 game + arcade + audio); seed ran end-to-end (6 banks, data/despedida.duckdb created); npm audit 0, npm ls duckdb empty, deps pinned exact. Review false-alarm (lockfile — it IS updated, excluded from my bundle); 3 test-quality fixes applied (byte-identical assert, coherent bad-path-degradation test, upsertBank doc). Sync-throw guard + write-conn hardening verified. data/ gitignored (no .duckdb committed)." },
+    "P1b": { "status": "merged", "loops": 1, "model": "sonnet", "commit": "b869c66", "evidence": "Parity gate ×6 (in-memory + via production getBankFromDb) byte-identical; 878 game tests + arcade green 7/7 stable runs; bankFor synchronous, zero game-module changes; double fallback (DB-down + corrupt-row). Long detour on a test flake whose ROOT CAUSE was real: DuckDB exclusive file-lock + node --test parallel worker processes = lock contention on shared data/despedida.duckdb. Fixed via DESPEDIDA_DB_PATH env seam (per-test-file temp DB) + db.js hardening (idempotent/in-flight/lock-tolerant initDb, closeDb resets dbReady). Review F8+F9 applied; lockfile AC-fail was a bundling false-alarm.", "note": "db.js (P1a file) was hardened here too — shipped with P1b." },
+    "P2":  { "status": "merged", "loops": 0, "model": "sonnet", "commit": "53cebd5", "evidence": "9 P2 tests + 68 suite files green on main (878 game + arcade); end-to-end probe wrote nights(winner,ended_at) + 2 game_results rows. 3 hooks all void analytics.x(...).catch() (never awaited); fire-and-forget via tryDB; ::VARCHAR casts; delta=per-game score (confirmed ctx.scoreboard carries it, captured before teardown). Review: 0 violations, 0 AC failures." },
+    "P3":  { "status": "merged", "loops": 0, "model": "sonnet", "commit": "80e5ef1", "evidence": "SECURITY PASS (7/7 threats, dedicated pass). LIVE HTTP misuse battery vs a real server: no/wrong token->403, q=unknown->400 (not SPA 200/html), q=DROP->400+table intact, valid q->200, index->200. /data top-level branch after /healthz before /tv (line 114). Allow-list via hasOwnProperty.call (proto-pollution safe); READ_ONLY conn + enable_external_access=false + lock_configuration last; ::VARCHAR on UUID/TIMESTAMP+aggregates; fail-closed token. Concurrent READ_ONLY open works while write conn holds the file. 19 tests + 87 suite files green; build clean." },
+    "P4":  { "status": "merged", "loops": 0, "model": "sonnet", "commit": "ddbb17b", "evidence": "19 P4 tests + 106 suite files green (3/3 stable); BROWSER-VERIFIED end-to-end: a mid-GAME snapshot (3 players) -> restart -> TV shows '¿Retomar la noche anterior? · 3 jugadores · líder: Coke' + Retomar/Empezar-de-cero. hydrateRoom injects ORIGINAL ids (not addPlayer), bumps _seq/_joinSeq (no collision), coerces GAME->GAME_SELECT, restores _nightWinnerId; duck-typed Player verified safe across all consumers incl resumePlayer (no instanceof Player). Snapshot fire-and-forget at _setPhase tail. Review 'TV UI missing' was a bundling false-alarm (UI present+verified); 4 nits (dead code/stale comment) cleaned. No console errors." }
+  },
+  "decisions": [
+    "Pre-flight: deps clean (no duckdb), .gitignore lacks data/, all 3 new files (server/db.js, server/dataRoute.js, scripts/seed-banks.mjs) are clean adds. Baseline 35 suite-files green. Existing scripts use ^ ranges but new DuckDB deps pinned EXACT per security req.",
+    "Serial chain: P1a→P1b→P2→P3→P4; each round is one phase (P2/P4 depend only on P1a but kept serial for clean review). The architect ALREADY ran @duckdb/node-api@1.5.4-r.1 on Node 25 during cross-check: prebuilt binary, no compile, npm audit clean, 6 banks byte-identical round-trip — so P1a's smoke test is a confirmation, not a discovery.",
+    "Role C (D1): NIGHT-level recovery (coerce GAME→GAME_SELECT). Resume via TV prompt (D2). CVE-2025-59037 was the LEGACY duckdb pkg, NOT @duckdb/node-api — guard = npm ls duckdb empty."
+  ]
+}
