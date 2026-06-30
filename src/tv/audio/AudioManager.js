@@ -57,6 +57,16 @@ class Bus {
     SET("despedida_muted", this.muted ? 1 : 0);
     this._ensure();
     if (this.master) this.master.gain.value = this._masterLevel();
+    // Unmuting is a user gesture: resume a suspended ctx AND (re)start the music
+    // element, whose initial autoplay was likely BLOCKED at boot (so it's paused with
+    // no sound even after the gain comes up). Without this, "turn volume on" is silent.
+    if (!this.muted) {
+      if (this.ctx?.state === "suspended") this.ctx.resume();
+      this._unlocked = true;
+      if (this._music && this._music.paused) {
+        this._music.play().catch(() => {});
+      }
+    }
   }
   toggleMute() { this.setMuted(!this.muted); return this.muted; }
   isMuted() { return this.muted; }
