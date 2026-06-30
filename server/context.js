@@ -159,6 +159,18 @@ export function makeContext(rm, gameId, gameManager) {
     }
   }
 
+  // Re-push the WAIT screen with a fresh {count,total} readiness to EVERY player who is
+  // currently waiting — so the phone's "X/Y listos" counter climbs live as others submit.
+  // Preserves each player's existing WAIT message; only merges in the counts. No-op for
+  // players who aren't on a WAIT screen (e.g. the one still answering).
+  function updateWaiting(count, total) {
+    for (const p of players()) {
+      const cur = p.currentPrompt;
+      if (!cur || cur.screen !== SCREEN.WAIT) continue;
+      promptPlayer(p.id, SCREEN.WAIT, { ...cur.data, count, total });
+    }
+  }
+
   function tv(scene, data) {
     toTV(rm, scene, data);
   }
@@ -261,6 +273,7 @@ export function makeContext(rm, gameId, gameManager) {
     // messaging
     promptPlayer,
     promptAll,
+    updateWaiting,
     tv,
     cue,
     // scoring

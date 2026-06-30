@@ -752,6 +752,7 @@ const teeKo = {
         total: ctx.players().length,
         ...ctx.deadlinePayload(state.drawDeadline),
       });
+      ctx.updateWaiting(done, ctx.players().length); // live "X/Y listos" on every waiting phone
 
       ctx.maybeAdvanceWhen(drawsCollected(state), drawsExpected(ctx), () => {
         ctx.cue(CUE.EVERYONE_IN);
@@ -795,6 +796,7 @@ const teeKo = {
         total: ctx.players().length,
         ...ctx.deadlinePayload(state.slogDeadline),
       });
+      ctx.updateWaiting(done, ctx.players().length); // live "X/Y listos" on every waiting phone
 
       ctx.maybeAdvanceWhen(slogansCollected(state), ctx.expectedSubmitters() * SLOGANS_PER_PLAYER, () => {
         ctx.cue(CUE.EVERYONE_IN);
@@ -826,6 +828,7 @@ const teeKo = {
         total: ctx.players().length,
         ...ctx.deadlinePayload(state.buildDeadline),
       });
+      ctx.updateWaiting(state.builtBy.size, ctx.players().length); // live "X/Y listos" on every waiting phone
 
       ctx.maybeAdvanceWhen(state.builtBy.size, buildsExpected(ctx), () => {
         ctx.cue(CUE.EVERYONE_IN);
@@ -867,6 +870,7 @@ const teeKo = {
         ...ctx.deadlinePayload(state.voteDeadline),
         suddenDeath: isSuddenDeath(state),
       });
+      ctx.updateWaiting(state.votes.size, eligible); // live "X/Y listos" on every waiting phone
 
       // NOTE: kept open-coded (not routed through maybeAdvanceWhen) — the
       // `eligible > 0` guard is load-bearing: with 0 eligible voters,

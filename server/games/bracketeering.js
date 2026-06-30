@@ -747,6 +747,7 @@ const bracketeering = {
         total,
         ...ctx.deadlinePayload(state.answerDeadline),
       });
+      ctx.updateWaiting(count, total); // live "X/Y listos" on every waiting phone
 
       ctx.maybeAdvanceWhen(count, ctx.expectedSubmitters(), () => {
         ctx.cue(CUE.EVERYONE_IN);
@@ -798,6 +799,7 @@ const bracketeering = {
         pot: potTotal(state),
         ...ctx.deadlinePayload(state.betDeadline),
       });
+      ctx.updateWaiting(state.bets.size, ctx.expectedSubmitters()); // live "X/Y listos" on every waiting phone
 
       ctx.maybeAdvanceWhen(state.bets.size, ctx.expectedSubmitters(), () => {
         ctx.cue(CUE.EVERYONE_IN);

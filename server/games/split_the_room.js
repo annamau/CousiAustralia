@@ -448,6 +448,7 @@ const splitTheRoom = {
         total: 1,
         ...ctx.deadlinePayload(state.fillDeadline),
       });
+      ctx.updateWaiting(1, 1); // live "X/Y listos" on every waiting phone
 
       ctx.cue(CUE.EVERYONE_IN);
       advanceToVote(state, ctx);
@@ -490,6 +491,7 @@ const splitTheRoom = {
         total: votersAll.length,
         ...ctx.deadlinePayload(state.voteDeadline),
       });
+      ctx.updateWaiting(state.votes.size, votersAll.length); // live "X/Y listos" on every waiting phone
 
       // Advance early if all eligible voters have voted
       ctx.maybeAdvanceWhen(state.votes.size, votersAll.length, () => {

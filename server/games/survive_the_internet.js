@@ -703,6 +703,7 @@ const surviveTheInternet = {
         total,
         ...ctx.deadlinePayload(state.answerDeadline),
       });
+      ctx.updateWaiting(count, total); // live "X/Y listos" on every waiting phone
 
       ctx.maybeAdvanceWhen(count, total, () => {
         ctx.cue(CUE.EVERYONE_IN);
@@ -740,6 +741,7 @@ const surviveTheInternet = {
         total: humanTwisters.length,
         ...ctx.deadlinePayload(state.twistDeadline),
       });
+      ctx.updateWaiting(submitted, humanTwisters.length); // live "X/Y listos" on every waiting phone
 
       ctx.maybeAdvanceWhen(submitted, humanTwisters.length, () => {
         ctx.cue(CUE.EVERYONE_IN);
@@ -779,6 +781,7 @@ const surviveTheInternet = {
       });
 
       const eligibleVoters = ctx.expectedSubmitters();
+      ctx.updateWaiting(state.votes.size, eligibleVoters); // live "X/Y listos" on every waiting phone
       ctx.maybeAdvanceWhen(state.votes.size, eligibleVoters, () => {
         ctx.cue(CUE.EVERYONE_IN);
         advanceToReveal(state, ctx);

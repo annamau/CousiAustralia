@@ -384,6 +384,7 @@ const quixort = {
         practice: !!item.is_practice,
         ...ctx.deadlinePayload(state.sortDeadline),
       });
+      ctx.updateWaiting(state.submissions.size, totalPlayers); // live "X/Y listos" on every waiting phone
 
       // If ALL connected non-spectator players have submitted, advance early.
       // Spectators are gated out of onIntent so they can never submit — counting

@@ -121,6 +121,29 @@ html, body {
 }
 @keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
 
+/* waiting: animated loading state (a bobbing TV + a 3-dot pulse) so it never looks frozen */
+.wait-stage { display: flex; flex-direction: column; align-items: center; gap: 22px; margin: 6px 0 4px; }
+.wait-loader { display: flex; gap: 12px; }
+.wait-loader span {
+  width: 16px; height: 16px; border-radius: 50%; background: var(--c, var(--gold));
+  animation: wait-bounce 1.2s ease-in-out infinite;
+}
+.wait-loader span:nth-child(2) { animation-delay: .18s; }
+.wait-loader span:nth-child(3) { animation-delay: .36s; }
+@keyframes wait-bounce {
+  0%,80%,100% { transform: translateY(0); opacity: .45; }
+  40% { transform: translateY(-14px); opacity: 1; }
+}
+.wait-msg { animation: wait-fade .5s ease; }
+@keyframes wait-fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* live "X/Y listos" readiness + progress bar (only when the server sends count/total) */
+.wait-ready { width: min(80%, 320px); margin-top: 4px; text-align: center; }
+.wait-ready-num { font-family: var(--display); font-weight: 400; font-size: 22px; color: var(--cream); }
+.wait-ready-num span { opacity: .6; }
+.wait-ready-bar { margin-top: 8px; height: 10px; border-radius: 6px; background: rgba(255,255,255,.16); overflow: hidden; }
+.wait-ready-bar i { display: block; height: 100%; border-radius: 6px; transition: width .35s ease; }
+
 /* small chip variant (in-game header) */
 .me-chip.small { align-self: flex-start; font-size: 16px; padding: 8px 16px; }
 

@@ -35,6 +35,7 @@ import { fitHeading, heading, label } from "../core/ui.js";
 import { Tweens } from "../core/tween.js";
 import { AudioManager } from "../audio/AudioManager.js";
 import { PlayerCharacter } from "../core/PlayerCharacter.js";
+import { CousoLineQueue } from "../core/CousoLineQueue.js";
 
 // ── Geometry ──────────────────────────────────────────────────────────────────
 
@@ -103,6 +104,16 @@ export class JoinLobbyScene extends Scene {
     this._chrome = new Container(); this.root.addChild(this._chrome);   // static chrome (built once)
     this._rankBox = new Container(); this.root.addChild(this._rankBox); // ranking panel (diffed)
     this._roster = new Container(); this.root.addChild(this._roster);   // player dino cards (diffed)
+    this._promptC = new Container(); this.root.addChild(this._promptC); // Couso speech bubbles (top)
+
+    // "QUE DIGA ALGO" voice lines: a player tapped it on the phone's character-select,
+    // which the player sees while THIS (main lobby) scene is live — so the couso_line
+    // cue must be handled here. (Was previously only handled in GameLobbyScene.)
+    this._cousoLines = new CousoLineQueue({
+      layer: this._promptC,
+      track: (t) => this.track(t),
+      send: (action, payload) => this.ctx?.send?.(action, payload),
+    });
 
     // Player card map (diffed on setRoster)
     this._cards = new Map();   // playerId → PlayerCharacter
@@ -475,6 +486,13 @@ export class JoinLobbyScene extends Scene {
 
   onPhase() {}
 
+  // Couso voice lines (the phone's "QUE DIGA ALGO" button → SAY_PHRASE → couso_line cue).
+  onCue(cue, args) {
+    if (cue === "sfx") { AudioManager.cue(args?.name); return; }
+    if (cue === "voice") { AudioManager.voice(args?.alias); return; }
+    if (cue === "couso_line") { this._cousoLines.push(args || {}); return; }
+  }
+
   update(dt) {
     this._t += dt;
     // Animate all dino cards
@@ -483,6 +501,11 @@ export class JoinLobbyScene extends Scene {
     if (this._title) this._title.scale.set(1 + Math.sin(this._t * 1.1) * 0.008);
   }
 
-  // exit() — super.exit() kills every tracked tween and destroys root.
-  // No <video> element created here, so nothing extra to tear down.
+  // exit() — super.exit() kills every tracked tween and destroys root. We also drop any
+  // pending/live Couso speech bubble so a re-entered scene starts clean and the killed
+  // bubble never fires a stale onDone/CUE_DONE.
+  async exit() {
+    this._cousoLines?.destroy();
+    await super.exit();
+  }
 }

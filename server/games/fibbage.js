@@ -536,6 +536,7 @@ const fibbage = {
         total,
         ...ctx.deadlinePayload(state.writeDeadline),
       });
+      ctx.updateWaiting(count, total); // live "X/Y listos" on every waiting phone
 
       // If everyone has submitted, advance early
       ctx.maybeAdvanceWhen(count, total, () => {
@@ -575,6 +576,7 @@ const fibbage = {
 
       // If everyone who could vote has voted, advance early
       const eligibleVoters = ctx.expectedSubmitters();
+      ctx.updateWaiting(state.votes.size, eligibleVoters); // live "X/Y listos" on waiting phones
       ctx.maybeAdvanceWhen(state.votes.size, eligibleVoters, () => {
         advanceToReveal(state, ctx, q);
       });
