@@ -18,6 +18,14 @@
 import { ACTION } from "../../shared/protocol.js";
 import { store } from "../store.js";
 
+// The router re-mounts the whole screen on EVERY server push (router.mount wipes
+// app.innerHTML). That used to reset the "TERMINAR LA NOCHE" two-tap arm between taps —
+// any board nav / score toggle re-rendered the button back to its idle label. We persist
+// the arm state at module scope so it survives re-mounts and the double-confirm is
+// reliable. (Cleared once END_NIGHT fires or the arm window times out.)
+let _endArmed = false;
+let _endTimer = null;
+
 export function renderRemote(app, data, net) {
   if (data && data.isVip) {
     renderVipRemote(app, data, net);
@@ -39,7 +47,7 @@ function renderVipRemote(app, data, net) {
       </div>
       <button id="empezar" class="big-btn gold remote-start">EMPEZAR JUEGO</button>
       <button id="score" class="big-btn sage remote-aux">${scoreShown ? "OCULTAR MARCADOR" : "VER MARCADOR"}</button>
-      <button id="endnight" class="big-btn danger remote-aux">TERMINAR LA NOCHE</button>
+      <button id="endnight" class="big-btn danger remote-aux${_endArmed ? " armed" : ""}">${_endArmed ? "¿SEGURO? PULSA OTRA VEZ" : "TERMINAR LA NOCHE"}</button>
     </div>`;
 
   const upBtn = app.querySelector("#nav-up");
@@ -57,17 +65,25 @@ function renderVipRemote(app, data, net) {
   });
 
   // TERMINAR LA NOCHE — two-tap confirm (it ends the whole night → ceremony). First tap
-  // arms ("¿SEGURO?"); second tap within 3.5s fires END_NIGHT, then one-shot disables.
-  let endArmed = false, endTimer = null;
+  // ARMS ("¿SEGURO?"); a second tap within 4s fires END_NIGHT. The arm state lives at
+  // module scope (_endArmed) so it SURVIVES the router re-mounting this screen between
+  // taps — otherwise a board push would silently un-arm it and the confirm could never
+  // complete. Re-render restores the armed visual (see the template above).
   endBtn.addEventListener("click", () => {
-    if (!endArmed) {
-      endArmed = true;
+    if (!_endArmed) {
+      _endArmed = true;
       endBtn.textContent = "¿SEGURO? PULSA OTRA VEZ";
       endBtn.classList.add("armed");
-      endTimer = setTimeout(() => { endArmed = false; endBtn.textContent = "TERMINAR LA NOCHE"; endBtn.classList.remove("armed"); }, 3500);
+      clearTimeout(_endTimer);
+      _endTimer = setTimeout(() => {
+        _endArmed = false;
+        // only touch the DOM if this exact button is still mounted
+        if (endBtn.isConnected) { endBtn.textContent = "TERMINAR LA NOCHE"; endBtn.classList.remove("armed"); }
+      }, 4000);
       return;
     }
-    clearTimeout(endTimer);
+    clearTimeout(_endTimer);
+    _endArmed = false;
     net.intent(ACTION.END_NIGHT, {});
     endBtn.disabled = true;
     endBtn.textContent = "TERMINANDO…";
