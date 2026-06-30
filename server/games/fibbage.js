@@ -299,6 +299,14 @@ function startWrite(state, ctx, q) {
   const promptShort = ctx.resolveTokens(q.prompt_short || q.prompt);
   const totalPlayers = ctx.players().length;
 
+  // [couson-diag] TEMP: snapshot who is expected to submit at write-start, so a
+  // 2/3-advance bug shows exactly which player was excluded and why. Grep "couson-diag".
+  const connectedNonSpec = ctx.players().filter((p) => !p.spectator).length;
+  console.log(`[couson-diag] startWrite q=${q.id} connectedNonSpectator=${connectedNonSpec} players=${ctx.players().length} expectedSubmitters=${ctx.expectedSubmitters()} lies=${state.lies.size}`);
+  for (const p of ctx.allPlayers()) {
+    console.log(`[couson-diag] startWrite player ${JSON.stringify({ id: p.id, name: p.name, connected: p.connected, spectator: p.spectator })}`);
+  }
+
   ctx.setSubState("write");
   ctx.tv(SCENE.FIBBAGE, {
     state: "write",
@@ -460,7 +468,16 @@ function advanceToReveal(state, ctx, q) {
 
   ctx.setSubState("reveal");
   ctx.cue(CUE.REVEAL_STING);
-  ctx.tv(SCENE.FIBBAGE, { state: "reveal", reveals, winner });
+  // #4: include the full resolved prompt (with its "______" blank) + the true
+  // answer so the TV can compose the COMPLETE true sentence, not just the bare
+  // answer fragment.
+  ctx.tv(SCENE.FIBBAGE, {
+    state: "reveal",
+    reveals,
+    winner,
+    prompt: ctx.resolveTokens(q.prompt),
+    trueAnswer: ctx.resolveTokens(q.true_answer),
+  });
   ctx.promptAll(() => ({ screen: SCREEN.WAIT, data: { message: "Mira la tele" } }));
 
   // After drumroll-style hold, move to scoreboard or next question
@@ -537,6 +554,15 @@ const fibbage = {
         ...ctx.deadlinePayload(state.writeDeadline),
       });
       ctx.updateWaiting(count, total); // live "X/Y listos" on every waiting phone
+
+      // [couson-diag] TEMP: log the write-phase close-early gate inputs on every
+      // submit. If the phase ever advances with fewer lies than players, the per-
+      // player lines below pinpoint who was excluded (connected/spectator). Grep "couson-diag".
+      const connectedNonSpec = ctx.players().filter((p) => !p.spectator).length;
+      console.log(`[couson-diag] submit_lie q=${q.id} connectedNonSpectator=${connectedNonSpec} players=${ctx.players().length} expectedSubmitters=${ctx.expectedSubmitters()} lies=${state.lies.size} count=${count} total=${total}`);
+      for (const p of ctx.allPlayers()) {
+        console.log(`[couson-diag] submit_lie player ${JSON.stringify({ id: p.id, name: p.name, connected: p.connected, spectator: p.spectator })}`);
+      }
 
       // If everyone has submitted, advance early
       ctx.maybeAdvanceWhen(count, total, () => {
