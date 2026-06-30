@@ -219,10 +219,13 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       pause.toggle({ onBoard: isBoard(), inGame: inGame() });
-      // Esc freezes the moment: pause the music while the menu is open, resume on close.
-      // (The game's own timers are frozen server-side via HOST.PAUSE/RESUME below.)
-      if (pause.visible) { AudioManager.pauseMusic(); ctx.send(HOST.PAUSE, {}); }
+      // Esc freezes the WHOLE moment: music, the game's server-side timers (HOST.PAUSE),
+      // AND the current scene's media (the intro trailer video, a winner video) via the
+      // scene's onPause hook. Resume on close.
+      const paused = pause.visible;
+      if (paused) { AudioManager.pauseMusic(); ctx.send(HOST.PAUSE, {}); }
       else { AudioManager.resumeMusic(); ctx.send(HOST.RESUME, {}); }
+      sm.current?.onPause?.(paused);
       return;
     }
     if (pause.visible) return; // menu open swallows hotkeys

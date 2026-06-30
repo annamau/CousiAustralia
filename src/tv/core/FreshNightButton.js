@@ -56,9 +56,13 @@ export class FreshNightButton extends Container {
       this._armT = setTimeout(() => this._disarm(), 3500);
       return;
     }
-    // second tap → discard the night
+    // second tap → discard the night on the server, then HARD-RESET the TV to the
+    // broken-room boot by reloading the page. Reloading guarantees a truly clean slate
+    // (re-reads the now-empty server + replays the cabinet/trailer intro) — no stale
+    // scene can linger. Small delay so the FRESH_NIGHT message flushes first.
     this._disarm();
     this._send?.(HOST.FRESH_NIGHT, {});
+    setTimeout(() => { try { location.reload(); } catch {} }, 250);
   }
 
   _disarm() {

@@ -100,7 +100,7 @@ export class IntroScene extends Scene {
     });
     made.x = 0; made.y = 0;
     const names = new Text({
-      text: "Coke  &  NaveSpacil",
+      text: "Coke  &  NaveSpacial",
       style: new TextStyle({ fontFamily: "Lilita One, sans-serif", fontSize: 48, fontWeight: "400", fill: hex("#f2b138") }),
     });
     names.x = 0; names.y = 30;
@@ -145,6 +145,12 @@ export class IntroScene extends Scene {
       this._video = null;
     }
     if (this._sprite) { try { this._sprite.destroy(); } catch {} this._sprite = null; }
+  }
+
+  // Esc pause menu: freeze/resume the trailer video too (not just music + game timers).
+  onPause(paused) {
+    if (!this._video || this._handedOff) return;
+    try { if (paused) this._video.pause(); else this._video.play().catch(() => {}); } catch {}
   }
 
   async exit() {

@@ -16,6 +16,10 @@ export class Scene {
   onPhase(/* state */) {}
   onTV(/* data */) {}
   onCue(/* cue, args */) {}
+  // Called when the host opens/closes the Escape pause menu. Scenes with media
+  // (a <video> trailer, the winner video) override this to pause/resume it so a
+  // pause truly freezes EVERYTHING. Default: no-op.
+  onPause(/* paused:boolean */) {}
   async exit() {
     this._tls.forEach((t) => { try { t.kill(); } catch {} });
     this._tls.length = 0;

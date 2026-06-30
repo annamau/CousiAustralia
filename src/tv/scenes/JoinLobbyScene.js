@@ -285,8 +285,10 @@ export class JoinLobbyScene extends Scene {
     this._rankTweens = [];
     this._rankBox.removeChildren().forEach((c) => c.destroy({ children: true }));
     if (!standings || !standings.length) {
-      // show a "waiting" placeholder so the column doesn't feel empty
-      const wait = label("Esperando resultados…", { size: 26, fill: NEUTRAL.cream2, weight: "400" });
+      // No games played yet — a fresh lobby. Don't say "Esperando resultados…" (implies a
+      // round is running); say the marcador will fill in once they play.
+      const wait = label("El marcador aparecerá aquí tras la primera partida", { size: 24, fill: NEUTRAL.cream2, weight: "400" });
+      wait.style.wordWrap = true; wait.style.wordWrapWidth = RANK_W;
       wait.x = RANK_LEFT; wait.y = CONTENT_TOP + 80;
       this._rankBox.addChild(wait);
       return;
