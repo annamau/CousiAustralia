@@ -317,7 +317,7 @@ function advanceToReveal(state, ctx) {
 
 const quixort = {
   id: GAME.QUIXORT,
-  minPlayers: 3,
+  minPlayers: 2,
 
   init(room, ctx) {
     const state = makeQuixortState();

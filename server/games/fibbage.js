@@ -505,7 +505,7 @@ function advanceToReveal(state, ctx, q) {
 
 const fibbage = {
   id: GAME.FIBBAGE,
-  minPlayers: 3,
+  minPlayers: 2,
 
   init(room, ctx) {
     const state = makeFibbageState();

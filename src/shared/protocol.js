@@ -79,7 +79,7 @@ export const PLAYER_COLORS = Object.freeze([
 
 /** Limits (experience plan: scoreboard designed for ≤8). */
 export const LIMITS = Object.freeze({
-  MIN_PLAYERS: 3,
+  MIN_PLAYERS: 2,
   MAX_PLAYERS: 8,
   NAME_MAX: 14,
   ROOM_CODE_LEN: 4,

@@ -60,7 +60,7 @@ ok(SC.AUTHOR_PITY_PTS === 20, `AUTHOR_PITY_PTS === 20 (got ${SC.AUTHOR_PITY_PTS}
 ok(SC.BEST_BURN_PTS === 150, `BEST_BURN_PTS === 150 (got ${SC.BEST_BURN_PTS})`);
 
 // module minPlayers
-ok(surviveModule.minPlayers === 3, `module.minPlayers === 3 (min_players enforced)`);
+ok(surviveModule.minPlayers === 2, `module.minPlayers === 2 (min_players enforced)`);
 ok(surviveModule.id === "survive_the_internet", "module.id === 'survive_the_internet'");
 
 // ─── sattolo: no fixed point + single cycle ──────────────────────────────────

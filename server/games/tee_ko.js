@@ -684,7 +684,7 @@ function finishGame(state, ctx) {
 
 const teeKo = {
   id: GAME.TEEKO,
-  minPlayers: 3,
+  minPlayers: 2,
 
   init(room, ctx) {
     const state = makeTeeKoState();

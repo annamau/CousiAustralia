@@ -390,7 +390,7 @@ const MAX_ROUNDS_DEFAULT = 4; // cap for time; one per player up to this
 
 const splitTheRoom = {
   id: GAME.SPLIT,
-  minPlayers: 3,
+  minPlayers: 2,
 
   init(room, ctx) {
     const state = makeSplitState();

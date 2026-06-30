@@ -32,7 +32,6 @@ const BROKEN_ROOM_KEY = "broken_room";
 import { FibbageMockScene } from "./scenes/FibbageMockScene.js";
 import { PauseMenu } from "./core/PauseMenu.js";
 import { SettingsPanel } from "./core/SettingsPanel.js";
-import { FreshNightButton } from "./core/FreshNightButton.js";
 import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
 
 (async () => {
@@ -77,9 +76,6 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
   // (which CeremonyScene reads in BOTH enter() and onTV()).
   sm.register(SCENE.CEREMONY, (c) => new CeremonyScene(c));
 
-  // The bottom-right "Empezar de cero" button (constructed below once ctx.send exists).
-  let freshBtn = null;
-
   // single per-frame heartbeat: our tween engine + shake + particles + scene idle.
   // (We use our own Tweens, not GSAP — GSAP's ticker is frozen in this bundle.)
   app.ticker.add((t) => {
@@ -88,7 +84,6 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
     Shake.update(dt, world);
     particles.update(dt);
     sm.update(dt);
-    freshBtn?.syncForScene(sm.current?.key); // show "Empezar de cero" once a night is underway
   });
 
   // Boot chain: BrokenRoom (mystery door) → trailer → join-lobby.
@@ -213,8 +208,7 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
   // Bottom-right "✕ Empezar de cero" — discards a resumed/in-progress night
   // (two-tap confirm → HOST.FRESH_NIGHT → server resets to the LOBBY). The ticker's
   // syncForScene() shows it once a night is underway, hides it on the boot screen.
-  freshBtn = new FreshNightButton(ctx.send);
-  world.addChild(freshBtn);
+  // "Empezar de cero" now lives in the Esc pause menu (two-tap confirm) — no corner button.
   // P2b: SCENE.LOBBY is now the join screen; SCENE.GAME_SELECT is the board.
   // Both are treated as "on the board" for the pause-menu context so Escape shows
   // the right controls from either pre-game screen.
@@ -223,8 +217,28 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
   // "inGame" = somewhere a per-game lobby exists to return to (a game / its lobby / its scoreboard)
   const inGame = () => !isBoard() && sm.current?.key !== SCENE.CEREMONY;
 
+  // Fullscreen toggle (F). Entering fullscreen LOCKS the Escape key to the page
+  // (Keyboard Lock API) so a single Esc opens the pause menu instead of the browser
+  // exiting fullscreen. To EXIT fullscreen the host presses F again (or holds Esc,
+  // which the browser still honors as the fullscreen-exit gesture).
+  const toggleFullscreen = () => {
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (fsEl) {
+      try { navigator.keyboard?.unlock?.(); } catch {}
+      (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
+    } else {
+      const el = document.documentElement;
+      const req = el.requestFullscreen || el.webkitRequestFullscreen;
+      Promise.resolve(req?.call(el)).then(() => {
+        // lock Escape so it reaches the page (→ pause menu) instead of exiting fullscreen
+        try { navigator.keyboard?.lock?.(["Escape"]); } catch {}
+      }).catch(() => {});
+    }
+  };
+
   // host keyboard controls (the TV is the host surface)
   window.addEventListener("keydown", (e) => {
+    if (e.key === "f" || e.key === "F") { toggleFullscreen(); return; }
     if (e.key === "Escape") {
       const wasOpen = pause.visible;
       pause.toggle({ onBoard: isBoard(), inGame: inGame() });

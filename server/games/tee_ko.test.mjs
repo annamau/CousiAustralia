@@ -61,7 +61,7 @@ ok(CFG.vote_style === "gauntlet", `config.vote_style === 'gauntlet' (got ${CFG.v
 ok(CFG.is_finale_game === true, `config.is_finale_game === true (got ${CFG.is_finale_game})`);
 
 ok(teeKoModule.id === "tee_ko", "module.id === 'tee_ko'");
-ok(teeKoModule.minPlayers === 3, `module.minPlayers === 3 (got ${teeKoModule.minPlayers})`);
+ok(teeKoModule.minPlayers === 2, `module.minPlayers === 2 (got ${teeKoModule.minPlayers})`);
 
 // ─── sattolo: single-cycle derangement ───────────────────────────────────────
 console.log("\n-- sattolo (single-cycle derangement) --");

@@ -35,10 +35,12 @@ export class PauseMenu extends Container {
   open({ onBoard = false, inGame = false } = {}) {
     this._closed = false; // re-arm: this open can be closed again (fires _onClose once)
     this._panel.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this._freshArmed = false; // two-tap confirm for "Empezar de cero"
     const W = 640, items = [];
     items.push({ key: "seguir", label: "SEGUIR", fill: T.a });
     if (inGame) items.push({ key: "lobby", label: "VOLVER AL LOBBY DEL JUEGO", fill: T.c });
     if (!onBoard) items.push({ key: "tablero", label: "VOLVER AL TABLERO", fill: T.c });
+    items.push({ key: "fresh", label: "✕ EMPEZAR DE CERO", fill: "#c0392b" }); // danger; 2-tap confirm
     // (AJUSTES removed — the music controls now live INLINE in this same panel.)
 
     // The panel holds the nav buttons + a MÚSICA block (mute toggle + volume slider),
@@ -55,6 +57,7 @@ export class PauseMenu extends Container {
       const b = this._btn(it.label, it.fill, W - 80);
       b.x = 40; b.y = 130 + i * 110; card.addChild(b);
       b.on("pointertap", () => this._choose(it.key));
+      if (it.key === "fresh") this._freshBtn = b;
     });
 
     // ── MÚSICA block ────────────────────────────────────────────────────────────
@@ -89,6 +92,26 @@ export class PauseMenu extends Container {
   toggle(ctx) { if (this.visible) this.close(); else this.open(ctx); }
 
   _choose(key) {
+    // "Empezar de cero" — two-tap confirm, does NOT close on the first tap.
+    if (key === "fresh") {
+      if (!this._freshArmed) {
+        this._freshArmed = true;
+        this._freshBtn?._setText?.("¿SEGURO? PULSA OTRA VEZ", "#e24b4a");
+        clearTimeout(this._freshT);
+        this._freshT = setTimeout(() => {
+          this._freshArmed = false;
+          this._freshBtn?._setText?.("✕ EMPEZAR DE CERO", "#c0392b");
+        }, 3500);
+        return; // stay open, wait for the confirm tap
+      }
+      clearTimeout(this._freshT);
+      this._freshArmed = false;
+      this.close();
+      this._send(HOST.FRESH_NIGHT, {});
+      // hard-reset the TV so it returns to the cabinet with a guaranteed clean slate.
+      setTimeout(() => { try { location.reload(); } catch {} }, 250);
+      return;
+    }
     this.close();
     if (key === "seguir") return;
     if (key === "ajustes") { this._onSettings?.(); return; }
@@ -106,6 +129,11 @@ export class PauseMenu extends Container {
     c.eventMode = "static"; c.cursor = "pointer";
     c.on("pointerdown", () => { body.y = 5; t.y = h / 2 + 5; });
     c.on("pointerup", () => { body.y = 0; t.y = h / 2; });
+    // relabel + recolor (used by the 2-tap "Empezar de cero" confirm)
+    c._setText = (newText, newFill) => {
+      t.text = newText; t.x = w / 2;
+      if (newFill) { body.clear(); body.roundRect(0, 0, w, h, 16).fill({ color: hex(newFill) }).stroke({ color: hex(NEUTRAL.ink), width: 5 }); }
+    };
     return c;
   }
 

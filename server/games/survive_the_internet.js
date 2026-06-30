@@ -651,7 +651,7 @@ function bankConsts(ctx) {
 
 const surviveTheInternet = {
   id: GAME.SURVIVE,
-  minPlayers: 3,
+  minPlayers: 2,
 
   init(room, ctx) {
     const state = makeSurviveState();

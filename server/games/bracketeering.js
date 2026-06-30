@@ -686,7 +686,7 @@ function finishGame(state, ctx) {
 
 const bracketeering = {
   id: GAME.BRACKET,
-  minPlayers: 3,
+  minPlayers: 2,
 
   init(room, ctx) {
     const state = makeBracketState();
