@@ -62,7 +62,7 @@ export class LobbyScene extends Scene {
     this._titleBar();
     this._leftPanel();
     this._carousel();
-    this._settings(); // hidden ⚙ overlay
+    // (settings removed — the ONE menu is now the global Esc PauseMenu)
     this._loadGame(this._selected);
   }
 
@@ -109,12 +109,6 @@ export class LobbyScene extends Scene {
     const bar = new Graphics();
     bar.roundRect(LEFT_X + 4, TITLE_Y + (this.title._fitSize || 132) * 0.96 + 8, glyphW - 8, 14, 7).fill({ color: hex(T.c) });
     this.root.addChild(bar);
-    // Settings cog — moved to the BOTTOM-right corner so the top-right band is free
-    // for the MARCADOR ribbon (built in _scoreboard()). Clear of the carousel boxes
-    // (centered at BOX_X, bottom peek ends well above DESIGN.h) and the dots column.
-    this._cog = this._cogButton();
-    this._cog.x = DESIGN.w - 80; this._cog.y = DESIGN.h - 64;
-    this.root.addChild(this._cog);
     // MARCADOR scoreboard ribbon (top-right, above the carousel). Additive overlay
     // that consumes the GAME_SELECT payload's `standings` in onTV().
     this._scoreboard();
@@ -500,79 +494,10 @@ export class LobbyScene extends Scene {
     });
   }
 
-  _cogButton() {
-    const c = new Container();
-    const g = new Graphics();
-    g.circle(0, 0, 30).fill({ color: hex(T.surface) }).stroke({ color: hex(T.a), width: 4 });
-    // simple gear teeth
-    for (let a = 0; a < 8; a++) { const ang = (a / 8) * Math.PI * 2; g.rect(Math.cos(ang) * 28 - 4, Math.sin(ang) * 28 - 4, 8, 8).fill({ color: hex(T.a) }); }
-    g.circle(0, 0, 12).fill({ color: hex(T.bg) });
-    c.addChild(g);
-    c.eventMode = "static"; c.cursor = "pointer";
-    c.on("pointertap", () => this._toggleSettings());
-    return c;
-  }
 
-  _settings() {
-    this.settingsLayer = new Container();
-    this.settingsLayer.visible = false;
-    this.root.addChild(this.settingsLayer);
-    const dim = new Graphics(); dim.rect(0, 0, DESIGN.w, DESIGN.h).fill({ color: hex(NEUTRAL.ink), alpha: 0.6 });
-    dim.eventMode = "static"; dim.on("pointertap", () => this._toggleSettings());
-    this.settingsLayer.addChild(dim);
-    const pw = 700, ph = 560;
-    const card = stickerCard(pw, ph, { fill: T.surface, radius: 26, outlineW: 7 });
-    card.x = (DESIGN.w - pw) / 2; card.y = (DESIGN.h - ph) / 2;
-    this.settingsLayer.addChild(card);
-    const tl = heading("AJUSTES", { font: "Lilita One", size: 64, fill: T.a, shadow: NEUTRAL.ink, shadowOffset: 4 });
-    tl.x = 40; tl.y = 30; card.addChild(tl);
-    // sliders
-    this._musicSlider = this._slider(card, 130, "Música", AudioManager.getMusicVolume(), (v) => AudioManager.setMusicVolume(v));
-    this._sfxSlider = this._slider(card, 230, "Efectos", AudioManager.getSfxVolume(), (v) => AudioManager.setSfxVolume(v));
-    // fullscreen toggle
-    const fs = this._textButton(card, 40, 330, "Pantalla completa (F)", () => { const el = document.documentElement; (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el); });
-    // player count (updated via setRoster)
-    this._playersTxt = label("Jugadores: 0", { size: 34, fill: NEUTRAL.cream }); this._playersTxt.x = 40; this._playersTxt.y = 420; card.addChild(this._playersTxt);
-    // credits
-    const cr = label("Créditos: fuentes OFL (Google Fonts) · dinos por ArksDigital (CC-BY) · SFX/música CC0", { size: 20, fill: NEUTRAL.cream2 });
-    cr.style.wordWrap = true; cr.style.wordWrapWidth = pw - 80; cr.x = 40; cr.y = 470; card.addChild(cr);
-  }
-
-  _slider(card, y, name, value, onChange) {
-    const x = 40, w = 560, h = 22;
-    const lbl = label(name, { size: 30, fill: NEUTRAL.cream }); lbl.x = x; lbl.y = y - 40; card.addChild(lbl);
-    const track = new Graphics(); track.roundRect(x, y, w, h, h / 2).fill({ color: hex(NEUTRAL.ink), alpha: 0.4 }).stroke({ color: hex(NEUTRAL.ink), width: 3 }); card.addChild(track);
-    const fill = new Graphics(); card.addChild(fill);
-    const knob = new Graphics(); knob.circle(0, 0, 22).fill({ color: hex(T.a) }).stroke({ color: hex(NEUTRAL.ink), width: 4 }); knob.y = y + h / 2; card.addChild(knob);
-    const draw = (v) => { fill.clear(); fill.roundRect(x, y, Math.max(h, w * v), h, h / 2).fill({ color: hex(T.a) }); knob.x = x + w * v; };
-    draw(value);
-    const set = (gx) => { const local = card.toLocal({ x: gx, y: 0 }); let v = (local.x - x) / w; v = Math.max(0, Math.min(1, v)); draw(v); onChange(v); };
-    let drag = false;
-    knob.eventMode = "static"; track.eventMode = "static"; knob.cursor = "pointer";
-    track.on("pointertap", (e) => set(e.global.x));
-    knob.on("pointerdown", () => { drag = true; });
-    this.root.eventMode = "static";
-    this.root.on("globalpointermove", (e) => { if (drag) set(e.global.x); });
-    this.root.on("pointerup", () => { drag = false; });
-    return { draw };
-  }
-
-  _textButton(card, x, y, text, onTap) {
-    const c = new Container(); c.x = x; c.y = y;
-    const t = label(text, { size: 30, fill: T.c, font: "Lilita One" }); c.addChild(t);
-    c.eventMode = "static"; c.cursor = "pointer"; c.on("pointertap", onTap);
-    card.addChild(c); return c;
-  }
-
-  _toggleSettings() {
-    this.settingsLayer.visible = !this.settingsLayer.visible;
-  }
-  openSettings() { this.settingsLayer.visible = true; }
-
-  // server still broadcasts roster; show the count in settings
+  // server still broadcasts roster; kept for any consumer that reads _roster.
   setRoster(players) {
     this._roster = players || [];
-    if (this._playersTxt) this._playersTxt.text = "Jugadores: " + this._roster.filter((p) => p.connected !== false).length;
   }
   setCode() {} setQR() {}
 
@@ -604,7 +529,6 @@ export class LobbyScene extends Scene {
     this._t += dt;
     const s = 1 + Math.sin(this._t * 1.3) * 0.01;
     this.title.scale.set(s);
-    if (this._cog) this._cog.rotation += dt * 0.4;
     // animate the selected box's dino (and peeking neighbors)
     if (this._boxes) for (const { box } of this._boxes) if (box.alpha > 0.1) box.update(dt);
   }

@@ -31,7 +31,6 @@ const GAME_INTRO_KEY = "game_intro";
 const BROKEN_ROOM_KEY = "broken_room";
 import { FibbageMockScene } from "./scenes/FibbageMockScene.js";
 import { PauseMenu } from "./core/PauseMenu.js";
-import { SettingsPanel } from "./core/SettingsPanel.js";
 import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
 
 (async () => {
@@ -188,14 +187,9 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
   world.sortableChildren = true;
   pause.zIndex = 99999;
   world.addChild(pause);
-  // AJUSTES → the settings panel (music: mute toggle + volume + current track),
-  // openable over ANY scene. (Previously called a per-scene openSettings() that no
-  // scene defined, so AJUSTES did nothing.)
-  const settings = new SettingsPanel();
-  settings.zIndex = 100000;
-  world.addChild(settings);
-  pause._onSettings = () => settings.open();
-  ctx.settings = settings;
+  // ONE menu: the Esc PauseMenu is the only overlay (nav + EMPEZAR DE CERO + SONIDO:
+  // mute/music vol/SFX vol/credits). The old separate SettingsPanel + the board's ⚙
+  // AJUSTES card were removed — everything lives here now.
   // RESUME everything whenever the pause menu closes — by Esc, by SEGUIR, or by clicking
   // OUTSIDE the card. (Previously resume only ran on the Esc key, so clicking out left
   // the game/music/video frozen.) close() fires this once.

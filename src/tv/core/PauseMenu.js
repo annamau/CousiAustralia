@@ -17,7 +17,6 @@ export class PauseMenu extends Container {
     this._send = send;
     this.visible = false;
     this.zIndex = 99999;
-    this._onSettings = null; // set by main: () => open settings
     this._onClose = null;    // set by main: () => resume music + HOST.RESUME + scene.onPause(false)
     this._dim = new Graphics();
     this._dim.rect(0, 0, DESIGN.w, DESIGN.h).fill({ color: hex(NEUTRAL.ink), alpha: 0.72 });
@@ -45,7 +44,7 @@ export class PauseMenu extends Container {
 
     // The panel holds the nav buttons + a MÚSICA block (mute toggle + volume slider),
     // so Esc opens ONE unified pause+settings panel (no separate AJUSTES step).
-    const musicH = 230;
+    const musicH = 360; // SONIDO block: mute + music slider + sfx slider + credits
     const H = 140 + items.length * 110 + musicH;
     const card = stickerCard(W, H, { fill: T.bg, radius: 28, outlineW: 8 });
     card.x = (DESIGN.w - W) / 2; card.y = (DESIGN.h - H) / 2;
@@ -60,15 +59,26 @@ export class PauseMenu extends Container {
       if (it.key === "fresh") this._freshBtn = b;
     });
 
-    // ── MÚSICA block ────────────────────────────────────────────────────────────
+    // ── SONIDO block (the ONE place for audio: mute + music vol + SFX vol) ────────
     const musicY = 130 + items.length * 110 + 10;
-    const head = centeredLabel("MÚSICA", { font: T.display, size: 28, fill: T.c });
+    const head = centeredLabel("SONIDO", { font: T.display, size: 28, fill: T.c });
     head.x = W / 2; head.y = musicY; card.addChild(head);
     this._muteBtn = this._muteToggle(W - 80);
     this._muteBtn.x = 40; this._muteBtn.y = musicY + 36; card.addChild(this._muteBtn);
     this._refreshMute();
-    this._slider = this._volSlider(W - 80, AudioManager.getMusicVolume?.() ?? 0.55);
-    this._slider.x = 40; this._slider.y = musicY + 140; card.addChild(this._slider);
+    // music volume
+    const mLbl = label("Música", { font: "Nunito", size: 22, fill: NEUTRAL.cream, weight: "800" });
+    mLbl.x = 40; mLbl.y = musicY + 138; card.addChild(mLbl);
+    this._slider = this._volSlider(W - 80, AudioManager.getMusicVolume?.() ?? 0.55, (v) => AudioManager.setMusicVolume?.(v));
+    this._slider.x = 40; this._slider.y = musicY + 168; card.addChild(this._slider);
+    // sfx volume (absorbed from the old board AJUSTES card)
+    const sLbl = label("Efectos", { font: "Nunito", size: 22, fill: NEUTRAL.cream, weight: "800" });
+    sLbl.x = 40; sLbl.y = musicY + 226; card.addChild(sLbl);
+    this._sfxSlider = this._volSlider(W - 80, AudioManager.getSfxVolume?.() ?? 0.7, (v) => AudioManager.setSfxVolume?.(v));
+    this._sfxSlider.x = 40; this._sfxSlider.y = musicY + 256; card.addChild(this._sfxSlider);
+    // credits (compact, absorbed from the old board card)
+    const cr = label("Fuentes OFL · dinos ArksDigital (CC-BY) · SFX/música CC0", { font: "Nunito", size: 16, fill: NEUTRAL.cream2, weight: "700" });
+    cr.style.wordWrap = true; cr.style.wordWrapWidth = W - 80; cr.x = 40; cr.y = musicY + 312; card.addChild(cr);
 
     this.visible = true;
     this.alpha = 0; this._panel.y = 16;
@@ -114,7 +124,6 @@ export class PauseMenu extends Container {
     }
     this.close();
     if (key === "seguir") return;
-    if (key === "ajustes") { this._onSettings?.(); return; }
     if (key === "tablero") this._send(HOST.TO_BOARD, {});
     else if (key === "lobby") this._send(HOST.TO_GAME_LOBBY, {});
   }
@@ -168,7 +177,8 @@ export class PauseMenu extends Container {
   }
 
   // a draggable 0..1 music-volume slider; onChange fires live
-  _volSlider(w, value) {
+  _volSlider(w, value, onChange) {
+    const apply = onChange || ((v) => AudioManager.setMusicVolume?.(v));
     const c = new Container(); const h = 44, r = 18;
     const track = new Graphics(); track.roundRect(0, h / 2 - 7, w, 14, 7).fill({ color: hex(NEUTRAL.ink), alpha: 0.4 });
     const fillG = new Graphics();
@@ -177,7 +187,7 @@ export class PauseMenu extends Container {
     let v = Math.max(0, Math.min(1, value));
     const paint = () => { const x = v * w; fillG.clear(); fillG.roundRect(0, h / 2 - 7, x, 14, 7).fill({ color: hex(T.b) }); knob.x = x; };
     paint();
-    const setFromX = (lx) => { v = Math.max(0, Math.min(1, lx / w)); paint(); AudioManager.setMusicVolume?.(v); };
+    const setFromX = (lx) => { v = Math.max(0, Math.min(1, lx / w)); paint(); apply(v); };
     c.eventMode = "static"; c.cursor = "pointer";
     c.hitArea = new Rectangle(-r, -r, w + r * 2, h + r * 2);
     let dragging = false;
