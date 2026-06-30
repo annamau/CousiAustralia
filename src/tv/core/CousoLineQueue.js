@@ -57,11 +57,12 @@ export class CousoLineQueue {
     });
   }
 
-  /** Scene teardown: drop pending lines + force-destroy the live bubble (super.exit()
-   *  kills the tracked tweens; we just clear our refs so a re-entered scene is clean). */
+  /** Scene teardown: drop pending lines + force-destroy the live bubble. The
+   *  showSpeechBubble handle exposes .kill() (idempotent — safe even mid-dwell);
+   *  super.exit() kills the tracked tweens, we just clear our refs + the bubble. */
   destroy() {
     this._q = [];
-    if (this._live?.destroy) { try { this._live.destroy(); } catch {} }
+    if (this._live?.kill) { try { this._live.kill(); } catch {} }
     this._live = null;
   }
 }

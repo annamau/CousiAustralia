@@ -26,7 +26,7 @@ import { AudioManager } from "../audio/AudioManager.js";
 import { GAME_META } from "../../shared/gameMeta.js";
 import { HOST } from "../../shared/protocol.js";
 import { PlayerCharacter } from "../core/PlayerCharacter.js";
-import { showSpeechBubble } from "../core/SpeechBubble.js";
+import { CousoLineQueue } from "../core/CousoLineQueue.js";
 
 // right-hand join card geometry
 const CARD_W = 380, CARD_X = DESIGN.w - CARD_W - 80, CARD_Y = 150, CARD_H = 560;
@@ -56,17 +56,20 @@ export class GameLobbyScene extends Scene {
     this._last = null;
     this._cards = new Map();   // playerId -> PlayerCharacter
     this._lastEmoteSeq = -1;   // highest emote seq we've already played/ACKed
-    // ── Couso voice-line DISPLAY queue (one bubble on screen at a time) ─────────
-    // couso_line cues arrive with a server-assigned `id`; we buffer them and show
-    // ONE bubble at a time. When a bubble dismisses we ACK with HOST.CUE_DONE {id}
-    // so the server releases the next queued line, then pump the local queue.
-    this._bubbleQ = [];        // pending {text,name,character,id}
-    this._bubbleLive = null;   // the live showSpeechBubble handle (or null)
 
     this._bgG = new Graphics(); this.root.addChild(this._bgG);
     this._chrome = new Container(); this.root.addChild(this._chrome);     // built-once UI
     this._roster = new Container(); this.root.addChild(this._roster);     // diffed players
-    this._promptC = new Container(); this.root.addChild(this._promptC);   // bottom prompt
+    this._promptC = new Container(); this.root.addChild(this._promptC);   // bottom prompt + Couso bubbles
+
+    // Couso voice lines ("QUE DIGA ALGO" → couso_line cue): one bubble at a time,
+    // ACK HOST.CUE_DONE on dismissal so the server releases the next. Shared with
+    // JoinLobbyScene via CousoLineQueue.
+    this._cousoLines = new CousoLineQueue({
+      layer: this._promptC,
+      track: (t) => this.track(t),
+      send: (action, payload) => this.ctx?.send?.(action, payload),
+    });
     this._qrImg = null;
   }
 
@@ -352,39 +355,9 @@ export class GameLobbyScene extends Scene {
   onCue(cue, args) {
     if (cue === "sfx") { AudioManager.cue(args?.name); return; }
     if (cue === "voice") { AudioManager.voice(args?.alias); return; }
-    // a player tapped "say my phrase" → speak the persona's one-liner + speech bubble.
-    // The server voice queue serializes these, but a TV-side display queue guarantees
-    // ONE bubble on screen at a time even if cues arrive back-to-back.
-    if (cue === "couso_line") {
-      AudioManager.voice(args?.character || null);          // plays cloned-voice OGG if present, else ducks
-      this._bubbleQ.push({
-        text: args?.text || "", name: args?.name || "",
-        character: args?.character || null, id: args?.id,
-      });
-      this._pumpBubble();
-      return;
-    }
-  }
-
-  // Show the next queued Couso line — ONE bubble at a time. If a bubble is already
-  // live, do nothing (it'll pump again from its own onDone). On natural dismissal we
-  // ACK the server with HOST.CUE_DONE {id} so it releases the next queued line, then
-  // pump the local queue for any that arrived while this one held.
-  _pumpBubble() {
-    if (this._bubbleLive) return;            // one at a time
-    const head = this._bubbleQ.shift();
-    if (!head) return;
-    this._bubbleLive = showSpeechBubble({
-      text: head.text,
-      name: head.name,
-      layer: this._promptC,
-      track: (t) => this.track(t),
-      onDone: () => {
-        this._bubbleLive = null;
-        if (this.ctx?.send && head.id != null) this.ctx.send(HOST.CUE_DONE, { id: head.id });
-        this._pumpBubble();
-      },
-    });
+    // a player tapped "say my phrase" → the shared queue plays the persona one-liner +
+    // shows ONE bubble at a time + ACKs HOST.CUE_DONE so the server releases the next.
+    if (cue === "couso_line") { this._cousoLines.push(args || {}); return; }
   }
 
   onPhase() {}
@@ -397,13 +370,11 @@ export class GameLobbyScene extends Scene {
     if (this._prompt) this._prompt.alpha = 0.7 + Math.sin(this._t * 3) * 0.3;
   }
 
-  // Scene teardown: drop any pending voice lines and force-destroy the live bubble.
-  // super.exit() kills every tracked tween + destroys the root, but we still clear
-  // the queue array and null the live handle so a re-entered scene starts clean and
+  // Scene teardown: super.exit() kills every tracked tween + destroys the root; the
+  // queue drops any pending/live Couso bubble so a re-entered scene starts clean and
   // the killed bubble never fires a stale onDone/CUE_DONE.
   async exit() {
-    this._bubbleQ = [];
-    if (this._bubbleLive) { this._bubbleLive.kill(); this._bubbleLive = null; }
+    this._cousoLines?.destroy();
     await super.exit();
   }
 }
