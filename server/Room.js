@@ -74,6 +74,24 @@ export class Room {
     return this.allPlayers().find((p) => p.isPablo) || null;
   }
 
+  /** Ensure a room with players always has exactly one VIP. */
+  ensurePablo() {
+    const current = this.pablo();
+    if (current) return current;
+    const next = this.allPlayers().sort((a, b) => a.joinIndex - b.joinIndex)[0] || null;
+    if (next) next.isPablo = true;
+    return next;
+  }
+
+  /** Move all current slots back into the active party. */
+  activateAllPlayers() {
+    for (const p of this.players.values()) p.spectator = false;
+  }
+
+  isStaleDisconnected(player) {
+    return !!player && !player.connected && !player.graceTimer;
+  }
+
   canJoin() {
     return this.connectedPlayers().length < LIMITS.MAX_PLAYERS;
   }
@@ -83,7 +101,11 @@ export class Room {
   addPlayer({ token, name }) {
     const p = new Player({ token, name, joinIndex: this._joinSeq++ });
     this.players.set(p.id, p);
-    if (p.joinIndex === 0) p.isPablo = true; // first joiner = VIP
+    const currentVip = this.pablo();
+    if (!currentVip || this.isStaleDisconnected(currentVip)) {
+      for (const existing of this.players.values()) existing.isPablo = false;
+      p.isPablo = true; // first active joiner = VIP
+    }
     return p;
   }
 
@@ -92,7 +114,11 @@ export class Room {
   addBot(name) {
     const p = new Player({ token: `bot_${this._joinSeq}`, name, joinIndex: this._joinSeq++ });
     p.isBot = true;
-    if (p.joinIndex === 0) p.isPablo = true; // unlikely (a human VIP normally joins first)
+    const currentVip = this.pablo();
+    if (!currentVip || this.isStaleDisconnected(currentVip)) {
+      for (const existing of this.players.values()) existing.isPablo = false;
+      p.isPablo = true; // unlikely (a human VIP normally joins first)
+    }
     // assign a free character so the bot shows a distinct Pablo-dino
     const taken = this.takenCharacters(null);
     const free = CHARACTERS.find((c) => !taken.has(c.id));
@@ -105,10 +131,7 @@ export class Room {
     const wasVip = this.players.get(id)?.isPablo;
     this.players.delete(id);
     // if the VIP left and others remain, promote the lowest joinIndex (still "first")
-    if (wasVip && this.players.size) {
-      const next = [...this.players.values()].sort((a, b) => a.joinIndex - b.joinIndex)[0];
-      if (next) next.isPablo = true;
-    }
+    if (this.players.size && (wasVip || !this.pablo())) this.ensurePablo();
   }
 
   /** Override the VIP (host can re-assign on the TV). */
@@ -157,9 +180,13 @@ export class Room {
     for (const p of this.players.values()) {
       p.score = 0;
       p.coins = 0;
+      p.spectator = false;
+      p.character = null;
+      p.currentPrompt = null;
     }
     this.charactersLocked = false;
     this.boardIndex = 0; // reset board highlight for the fresh night
+    this.ensurePablo();
   }
 
   /** The public ROSTER projection (no secrets). */

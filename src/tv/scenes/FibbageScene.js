@@ -9,7 +9,11 @@ import { titleSting, answerReveal } from "../beats/index.js";
 import { enterSequence } from "../beats/enterReveals.js";
 import { makeCountdown } from "../core/Countdown.js";
 import { AudioManager } from "../audio/AudioManager.js";
-import { CUE } from "../../shared/protocol.js";
+import { CUE, GAME } from "../../shared/protocol.js";
+import { GAME_META } from "../../shared/gameMeta.js";
+import { Tweens } from "../core/tween.js";
+import { Shake } from "../core/Shake.js";
+import { SHAKE_TRAUMA_SMALL } from "../juice.config.js";
 
 const T = theme("fibbage");
 
@@ -21,7 +25,7 @@ export class FibbageScene extends Scene {
     this._cd = null; // active countdown (timed sub-states own it)
     this._themeDisplay = T.display; // P4 E2E reads this via __despedida.currentFont()
     this._bg();
-    this.title = heading("FIBBAGE", { font: T.display, size: 96, fill: T.a, shadow: T.b, shadowOffset: 6 });
+    this.title = heading(GAME_META[GAME.FIBBAGE]?.name || "EL COUSÓN", { font: T.display, size: 96, fill: T.a, shadow: T.b, shadowOffset: 6 });
     this.title.pivot.set(this.title.width / 2, 0);
     this.title.x = DESIGN.w / 2; this.title.y = 40;
     this.root.addChild(this.title);
@@ -31,7 +35,11 @@ export class FibbageScene extends Scene {
   }
 
   async enter() {
-    AudioManager.music("fibbage");
+    // #7: no music() call here — PHASE.GAME (which is the only way this scene gets
+    // constructed; see main.js keyFor) always arrives with a "write" TV payload
+    // already queued, and onSettled replays it immediately after enter() resolves.
+    // Starting "fibbage" here would just be torn down a beat later by _renderWrite's
+    // "fibbage_write" call — an audible glitch/overlap the verification step checks for.
     // open-the-box morph → spotlight/curtain reveal, non-blocking alongside the sting
     this.track(enterSequence("fibbage", { root: this.root, ctx: this.ctx, theme: T }));
     this.track(titleSting({ logo: this.title, particles: this.ctx.particles, accent: T.a }));
@@ -163,11 +171,16 @@ export class FibbageScene extends Scene {
   onTV(data) {
     if (!data || !data.state) return;
     if (data.state === "write") this._renderWrite(data);
+    else if (data.state === "submissions") this._renderSubmissions(data);
     else if (data.state === "vote") this._renderVote(data);
+    else if (data.state === "like") this._renderLike(data);
     else if (data.state === "reveal") this._renderReveal(data);
   }
 
   _renderWrite(d) {
+    // #7 phase 1 ambience. music() no-ops if this is already the active track, so
+    // repeat "write" pushes (live submit-count updates) don't restart the loop.
+    AudioManager.music("fibbage_write");
     this._clearStage();
     this.stage.addChild(this._questionCard(d.prompt || d.promptShort || "", "INVENTA UNA MENTIRA"));
     // progress: how many have submitted
@@ -179,7 +192,39 @@ export class FibbageScene extends Scene {
     this._hint("Mienten desde el móvil. Cuela tu trola entre las demás.");
   }
 
+  _renderSubmissions(d) {
+    AudioManager.music("fibbage_vote");
+    this._clearStage();
+    const title = heading("LO QUE HA PUESTO CADA UNO", { font: T.display, size: 56, fill: T.a, shadow: T.b, shadowOffset: 5 });
+    title.pivot.set(title.width / 2, 0); title.x = DESIGN.w / 2; title.y = 150;
+    this.stage.addChild(title);
+    this.stage.addChild(this._questionCard(d.question || "", "ANTES DE VOTAR"));
+
+    const rows = d.submissions || [];
+    const cols = rows.length > 4 ? 2 : 1;
+    const cardW = cols === 2 ? 760 : 980;
+    const cardH = 96;
+    const gapX = 34, gapY = 18;
+    const totalW = cols * cardW + (cols - 1) * gapX;
+    const ox = (DESIGN.w - totalW) / 2;
+    const oy = 530;
+
+    rows.forEach((row, i) => {
+      const col = i % cols, r = Math.floor(i / cols);
+      const card = stickerCard(cardW, cardH, { fill: T.surface, radius: 16, outlineW: 5 });
+      card.x = ox + col * (cardW + gapX); card.y = oy + r * (cardH + gapY);
+      const name = label(row.playerName || "?", { size: 24, fill: T.a, font: T.display });
+      name.x = 24; name.y = 12; card.addChild(name);
+      const txt = label(row.text || "Sin respuesta", { size: 30, fill: NEUTRAL.cream, weight: "800" });
+      txt.style.wordWrap = true; txt.style.wordWrapWidth = cardW - 48; txt.style.lineHeight = 34;
+      txt.x = 24; txt.y = 44; card.addChild(txt);
+      this.stage.addChild(card);
+    });
+    this._hint("Memoriza la basura. Ahora tocará encontrar la verdad.");
+  }
+
   _renderVote(d) {
+    AudioManager.music("fibbage_vote"); // #7 phase 2 ambience
     this._clearStage();
     this.stage.addChild(this._questionCard(d.question || "", "¿CUÁL ES LA VERDAD?"));
     const opts = d.options || [];
@@ -209,9 +254,28 @@ export class FibbageScene extends Scene {
     this._hint("Vota la VERDADERA desde el móvil. Cae en una mentira y bebes.");
   }
 
+  _renderLike(d) {
+    AudioManager.music("fibbage_vote");
+    this._clearStage();
+    this.stage.addChild(this._questionCard(d.question || "", "LIKES SIN PUNTOS"));
+    const prog = label(`Dando likes a las trolas…  ${d.count || 0}/${d.total || 0}`, { size: 40, fill: NEUTRAL.cream });
+    prog.x = (DESIGN.w - prog.width) / 2; prog.y = 560;
+    this.stage.addChild(prog);
+    this._spawnCd(d.seconds);
+    this._syncCd(d);
+    this._hint("Esto no suma puntos. Solo deja pruebas para la ceremonia.");
+  }
+
   async _renderReveal(d) {
+    AudioManager.music("fibbage_reveal"); // #7 phase 3 ambience
     this._clearStage();
     this._clearEntryOverlays(); // ensure no leftover box/curtain overlay covers the phrase
+    // Sequential-reveal generation guard: a stale in-flight staggered sequence (e.g.
+    // a pause/resume re-push of the same reveal payload, see context.js resumeTimers)
+    // must stop touching `this.stage` once a NEWER _renderReveal call has cleared it.
+    // Each await-point below checks this before mutating the stage.
+    const gen = (this._revealGen = (this._revealGen || 0) + 1);
+    const stale = () => this._revealGen !== gen;
     const reveals = d.reveals || [];
     const truth = reveals.find((r) => r.isTrue) || reveals[0] || { label: "—", voters: [] };
     // #4 — compose the COMPLETE true phrase: the prompt with its "______" blank
@@ -223,19 +287,65 @@ export class FibbageScene extends Scene {
     const hasBlank = BLANK.test(fullPrompt);
     const [before, after] = hasBlank ? fullPrompt.split(BLANK) : [fullPrompt, ""];
 
-    const title = heading("LA VERDAD…", { font: T.display, size: 56, fill: T.a, shadow: T.b, shadowOffset: 5 });
+    // #4 — sequential, dramatic mistake-reveal: below the phrase, the option cards
+    // pop in one GROUP at a time (same stable scatter positions as before — pure
+    // staggered rendering of data the server already sent, no protocol change):
+    //   Beat 2: each FOOLED (wrong-lie) group, one at a time — "X y Z picaron con
+    //           la mentira de Y" — so the room reads each gotcha as its own beat.
+    //   Beat 3: the TRUTH card, with who found it + their points THIS round.
+    // ~1.5-2.5s per group via Tweens (tracked so Scene.exit() kills them cleanly).
+    const wrongTitle = heading("PRIMERO, LAS MENTIRAS", { font: T.display, size: 56, fill: T.a, shadow: T.b, shadowOffset: 5 });
+    wrongTitle.pivot.set(wrongTitle.width / 2, 0); wrongTitle.x = DESIGN.w / 2; wrongTitle.y = 145;
+    this.stage.addChild(wrongTitle);
+    this.stage.addChild(this._questionCard(fullPrompt, "ASÍ VOTÓ LA SALA"));
+
+    const rw = 430, rh = 132;
+    const wrongs = reveals.filter((r) => !r.isTrue);
+    const area = { x: 120, y: 525, w: DESIGN.w - 240, h: DESIGN.h - 525 - 110 };
+    const pos = this._scatterPositions(wrongs.map((r) => r.id), {
+      cardW: rw, cardH: rh, area, cacheKey: `reveal:${d.prompt || ""}`, gap: 28,
+    });
+    const pointsThisRound = d.pointsThisRound || {};
+    const truthGroup = reveals.find((r) => r.isTrue);
+
+    // Caption banner shown above the cards while a group is being announced.
+    const caption = label("", { size: 32, fill: T.a, font: T.display, weight: "800" });
+    caption.style.wordWrap = true; caption.style.wordWrapWidth = DESIGN.w - 240; caption.style.align = "center";
+    caption.x = (DESIGN.w - caption.width) / 2; caption.y = 482;
+    this.stage.addChild(caption);
+    const setCaption = (text) => {
+      caption.text = text;
+      caption.x = (DESIGN.w - caption.width) / 2;
+    };
+
+    for (const r of wrongs) {
+      if (stale()) return;
+      const voterNames = (r.voters || []).join(", ");
+      const target = r.isDecoy ? "el señuelo de la casa" : `la mentira de ${(r.authors || []).join(" y ") || "la casa"}`;
+      setCaption(voterNames
+        ? `${voterNames} ${r.voterCount === 1 ? "votó" : "votaron"} ${target}`
+        : `Nadie votó ${target}`);
+      if (r.voterCount > 0) AudioManager.cue(CUE.WRONG_BUZZ);
+      await this._popReveal(r, pos[r.id], { rw, rh, isTrue: false, points: r.score });
+      if (stale()) return;
+      await this.track(Tweens.delay(r.voterCount > 0 ? 0.55 : 0.32)).then();
+    }
+
+    await this.track(Tweens.delay(0.65)).then();
+    if (stale()) return;
+    this._clearStage();
+
+    const title = heading("AHORA SÍ: LA VERDAD", { font: T.display, size: 56, fill: T.a, shadow: T.b, shadowOffset: 5 });
     title.pivot.set(title.width / 2, 0); title.x = DESIGN.w / 2; title.y = 150;
     this.stage.addChild(title);
 
     // The phrase card holds the whole sentence: prompt text (with the blank) on
     // top, and the true answer slamming in (highlighted) as its completion.
-    const cw = 1400, ch = 270;
+    const cw = 1400, ch = 300;
     const card = stickerCard(cw, ch, { fill: T.c, radius: 24, outlineW: 6 });
-    card.x = (DESIGN.w - cw) / 2; card.y = 250;
+    card.x = (DESIGN.w - cw) / 2; card.y = 245;
     this.stage.addChild(card);
 
-    // Prompt line(s): show the sentence. If there's a blank, show the part before
-    // the blank and (after the slam) the part after it; otherwise the whole prompt.
     const promptTxt = label(hasBlank ? `${before.trim()}` : fullPrompt, {
       size: 40, fill: NEUTRAL.cream, weight: "800",
     });
@@ -243,22 +353,22 @@ export class FibbageScene extends Scene {
     promptTxt.style.lineHeight = 48; promptTxt.x = 40; promptTxt.y = 30;
     card.addChild(promptTxt);
 
-    // tail of the sentence (text after the blank), revealed alongside the answer
     const tailTxt = label("", { size: 40, fill: NEUTRAL.cream, weight: "800" });
     tailTxt.style.wordWrap = true; tailTxt.style.wordWrapWidth = cw - 80;
     tailTxt.style.lineHeight = 48; tailTxt.x = 40;
 
-    // The animated true-answer label — highlighted (accent panel) as the blank's fill.
     const ansPanel = new Graphics();
     card.addChild(ansPanel);
     const ans = label("", { size: 56, fill: NEUTRAL.ink, weight: "800" });
     ans.anchor.set(0.5, 0);
     card.addChild(ans);
-    const ansY = Math.min(promptTxt.y + promptTxt.height + 22, ch - 110);
+    const ansY = Math.min(promptTxt.y + promptTxt.height + 22, ch - 120);
     ans._baseX = cw / 2; ans._baseY = ansY;
     ans.x = ans._baseX; ans.y = ans._baseY;
 
-    const attribution = label("", { size: 30, fill: NEUTRAL.cream, font: T.display });
+    const attribution = label((truth.voters || []).length ? `La votaron: ${(truth.voters || []).join(", ")}` : "No la votó nadie. A beber.", {
+      size: 30, fill: NEUTRAL.cream, font: T.display,
+    });
     attribution.x = 40; attribution.y = ch - 46; card.addChild(attribution);
 
     await answerReveal({
@@ -269,46 +379,31 @@ export class FibbageScene extends Scene {
       accent: T.a,
       roastHit: (truth.voterCount || 0) > 0,
     });
-    // draw the highlight panel behind the now-sized answer text
+    if (stale()) return;
     const pad = 18;
     ansPanel.roundRect(ans.x - ans.width / 2 - pad, ans.y - 6, ans.width + pad * 2, ans.height + 12, 12)
       .fill({ color: hex(T.a) });
-    card.setChildIndex(ansPanel, card.getChildIndex(ans)); // panel just under the text
+    card.setChildIndex(ansPanel, card.getChildIndex(ans));
     if (hasBlank && after.trim()) {
       tailTxt.text = after.trim();
       tailTxt.y = Math.min(ans.y + ans.height + 16, ch - 90);
       card.addChild(tailTxt);
     }
 
-    const voters = (truth.voters || []).join(", ");
-    attribution.text = voters ? `La votaron: ${voters}` : "No la votó nadie. A beber.";
-
-    // #5 (consistency) — below the phrase, SCATTER the option cards so viewers see
-    // WHO voted for WHAT (the lies + the truth, each with its voters). Same
-    // deterministic non-overlap scatter as the vote phase, keyed per question.
-    const rw = 420, rh = 110;
-    const area = { x: 120, y: 540, w: DESIGN.w - 240, h: DESIGN.h - 540 - 110 };
-    const pos = this._scatterPositions(reveals.map((r) => r.id), {
-      cardW: rw, cardH: rh, area, cacheKey: `reveal:${d.prompt || ""}`, gap: 28,
-    });
-    for (const r of reveals) {
-      const p = pos[r.id];
-      const fill = r.isTrue ? T.a : T.surface;
-      const rc = stickerCard(rw, rh, { fill, radius: 14, outlineW: 5 });
-      rc.pivot.set(rw / 2, rh / 2);
-      rc.x = p.x + rw / 2; rc.y = p.y + rh / 2; rc.rotation = p.rot;
-      const lbl = label(r.label, { size: 28, fill: r.isTrue ? NEUTRAL.ink : NEUTRAL.cream, weight: "800" });
-      lbl.style.wordWrap = true; lbl.style.wordWrapWidth = rw - 36; lbl.style.align = "center";
-      lbl.anchor.set(0.5, 0); lbl.x = rw / 2; lbl.y = 16; rc.addChild(lbl);
-      const vlist = (r.voters || []);
-      const vtxt = label(
-        vlist.length ? `🗳 ${vlist.join(", ")}` : "Nadie",
-        { size: 22, fill: r.isTrue ? NEUTRAL.ink : NEUTRAL.cream2, weight: "400" }
+    if (truthGroup && !stale()) {
+      const truthNames = (truthGroup.voters || []);
+      AudioManager.cue(CUE.CORRECT_DING);
+      // Sum by POSITIONAL index into voterIds (not name lookup) — truth-voters can
+      // share a display name, and indexOf(name) would double-count/miss in that case.
+      const truthPts = (truthGroup.voterIds || []).reduce(
+        (sum, voterId) => sum + (pointsThisRound[voterId] || 0), 0
       );
-      vtxt.style.wordWrap = true; vtxt.style.wordWrapWidth = rw - 36; vtxt.style.align = "center";
-      vtxt.anchor.set(0.5, 1); vtxt.x = rw / 2; vtxt.y = rh - 12; rc.addChild(vtxt);
-      this.stage.addChild(rc);
+      const truthPos = { x: (DESIGN.w - rw) / 2, y: 610, rot: 0 };
+      await this._popReveal(truthGroup, truthPos, {
+        rw, rh, isTrue: true, points: truthNames.length ? truthPts : 0, perVoterPoints: pointsThisRound, voterIds: truthGroup.voterIds,
+      });
     }
+    if (stale()) return;
 
     if (d.winner) {
       AudioManager.cue(CUE.WIN_FANFARE);
@@ -317,6 +412,51 @@ export class FibbageScene extends Scene {
       this.stage.addChild(w);
     }
     this._hint("");
+  }
+
+  // Pop a single reveal card in at its scattered position, with the points earned
+  // THIS round (not cumulative) badged on it when > 0. `instant` skips the pop
+  // tween for the no-drama "nobody fell for this" cards. Returns a tween promise
+  // (or resolved immediately for `instant`) so callers can stagger sequentially.
+  _popReveal(r, p, { rw, rh, isTrue, points, instant = false, perVoterPoints, voterIds } = {}) {
+    p = p || { x: (DESIGN.w - rw) / 2, y: 620, rot: 0 };
+    const fill = isTrue ? T.a : T.surface;
+    const rc = stickerCard(rw, rh, { fill, radius: 14, outlineW: 5 });
+    rc.pivot.set(rw / 2, rh / 2);
+    rc.x = p.x + rw / 2; rc.y = p.y + rh / 2; rc.rotation = p.rot;
+    const lbl = label(r.label, { size: 28, fill: isTrue ? NEUTRAL.ink : NEUTRAL.cream, weight: "800" });
+    lbl.style.wordWrap = true; lbl.style.wordWrapWidth = rw - 36; lbl.style.align = "center";
+    lbl.anchor.set(0.5, 0); lbl.x = rw / 2; lbl.y = 16; rc.addChild(lbl);
+    // #5 — per-round points line: per-voter breakdown for the truth card (each
+    // finder earned their own truth+speed total), a single fool-total for a lie card.
+    const vlist = (r.voters || []);
+    const likeList = (r.likes || []);
+    let pointsLine = "";
+    if (isTrue && perVoterPoints && vlist.length) {
+      pointsLine = vlist.map((name, i) => {
+        const pts = perVoterPoints[(voterIds || [])[i]] || 0;
+        return pts > 0 ? `${name} +${pts}` : name;
+      }).join(", ");
+    } else if (points > 0) {
+      pointsLine = `${vlist.length ? vlist.join(", ") : "Nadie"} · +${points} esta ronda`;
+    }
+    let metaLine = pointsLine || (vlist.length ? `Votos: ${vlist.join(", ")}` : "Sin votos");
+    if (likeList.length) metaLine += ` · Likes: ${likeList.join(", ")}`;
+    const vtxt = label(
+      metaLine,
+      { size: 22, fill: isTrue ? NEUTRAL.ink : NEUTRAL.cream2, weight: pointsLine ? "800" : "400" }
+    );
+    vtxt.style.wordWrap = true; vtxt.style.wordWrapWidth = rw - 36; vtxt.style.align = "center";
+    vtxt.anchor.set(0.5, 1); vtxt.x = rw / 2; vtxt.y = rh - 12; rc.addChild(vtxt);
+    this.stage.addChild(rc);
+
+    if (instant) { rc.alpha = 1; rc.scale.set(1); return Promise.resolve(); }
+    rc.alpha = 0; rc.scale.set(0.6);
+    this.ctx.particles?.burst(rc.x, rc.y, points > 0 ? 18 : 8, isTrue ? T.a : T.b);
+    Shake.add(SHAKE_TRAUMA_SMALL);
+    const t1 = this.track(Tweens.to(rc, { alpha: 1 }, { duration: 0.18 }));
+    const t2 = this.track(Tweens.to(rc.scale, { x: 1, y: 1 }, { duration: 0.32, ease: "back.out(2)" }));
+    return Promise.all([t1.then(), t2.then()]);
   }
 
   _hint(text) {

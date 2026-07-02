@@ -31,6 +31,7 @@
 // Questions per game: config-driven, default 3.
 
 import { GAME, SCREEN, SCENE, CUE, ACTION } from "../../src/shared/protocol.js";
+import { filterUnused, markUsed } from "../contentHistory.js";
 
 // ─── Pure-function helpers (exported for tests) ─────────────────────────────
 
@@ -170,6 +171,27 @@ export function buildOptions(lieGroups, trueAnswer, houseDecoy, decoyAlwaysOn, s
   return shuffled;
 }
 
+/**
+ * Post-vote likes are scoreless and may target any OTHER option except your own lie.
+ */
+export function buildLikeOptions(options, playerId, chosenId) {
+  return (options || [])
+    .filter((o) => o.id !== chosenId)
+    .filter((o) => !(o && !o.isTruth && !o.isDecoy && (o.authors || []).includes(playerId)))
+    .map((o) => ({ id: o.id, label: o.label }));
+}
+
+export function sanitizeLikes(options, playerId, chosenId, likedIds = []) {
+  const valid = new Set(buildLikeOptions(options, playerId, chosenId).map((o) => o.id));
+  const out = [];
+  for (const raw of likedIds || []) {
+    const id = String(raw || "");
+    if (!id || !valid.has(id) || out.includes(id)) continue;
+    out.push(id);
+  }
+  return out;
+}
+
 /** mulberry32 PRNG — deterministic from a string seed. */
 function mulberry32(seedStr) {
   // fold the string into a 32-bit seed
@@ -253,6 +275,8 @@ export function computeScores(options, votes, foolPts, truthPts, truthSpeedMax, 
 // ─── Module ─────────────────────────────────────────────────────────────────
 
 const QUESTIONS_PER_GAME = 3;
+const SUBMISSIONS_HOLD_SEC = 5;
+const DEFAULT_LIKE_SECONDS = 8;
 
 function makeFibbageState() {
   return {
@@ -262,23 +286,29 @@ function makeFibbageState() {
     // per-question ephemeral state:
     lies: new Map(),     // playerId → { text, submittedAt }
     votes: new Map(),    // playerId → optionId  (insertion order = speed rank)
+    likes: new Map(),    // playerId → Set<optionId> scoreless post-vote likes
     options: [],         // built option list [{id,label,isTruth,isDecoy,authors}]
     trapas: [],          // playerIds who tried to submit the truth as their lie
     writeDeadline: 0,    // monotonic ms
     voteDeadline: 0,
+    likeDeadline: 0,
     questionStartedAt: 0,
   };
 }
 
 function pickQuestions(bank, count) {
-  // Shuffle the bank items and pick 'count'
-  const items = [...bank.items];
+  // Cross-game/cross-night exclusion: skip questions already dealt this night,
+  // unless the pool can't cover `count` unused ones, in which case the WHOLE
+  // pool cycles fresh again (contentHistory.filterUnused's reset-and-reshuffle).
+  const items = filterUnused(GAME.FIBBAGE, "questions", bank.items, count);
   // Simple Fisher-Yates (random order each game is fine)
   for (let i = items.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [items[i], items[j]] = [items[j], items[i]];
   }
-  return items.slice(0, Math.min(count, items.length));
+  const picked = items.slice(0, Math.min(count, items.length));
+  markUsed(GAME.FIBBAGE, "questions", picked.map((it) => it.id));
+  return picked;
 }
 
 // ─── Sub-state: WRITE ────────────────────────────────────────────────────────
@@ -287,6 +317,7 @@ function startWrite(state, ctx, q) {
   state.subState = "write";
   state.lies.clear();
   state.votes.clear();
+  state.likes.clear();
   state.options = [];
   state.trapas = [];
 
@@ -332,7 +363,37 @@ function startWrite(state, ctx, q) {
 
   // Timer: when write window closes, advance
   ctx.after(writeSeconds, () => {
-    if (state.subState === "write") advanceToVote(state, ctx, q);
+    if (state.subState === "write") advanceToSubmissions(state, ctx, q);
+  });
+}
+
+// ─── Sub-state: SUBMISSIONS ──────────────────────────────────────────────────
+
+function submissionRows(state, ctx) {
+  return ctx.allPlayers()
+    .filter((p) => !p.spectator)
+    .map((p) => ({
+      playerId: p.id,
+      playerName: p.name,
+      text: state.lies.get(p.id)?.text || "Sin respuesta",
+    }));
+}
+
+function advanceToSubmissions(state, ctx, q) {
+  state.subState = "submissions";
+  const promptShort = ctx.resolveTokens(q.prompt_short || q.prompt);
+
+  ctx.setSubState("submissions");
+  ctx.cue(CUE.EVERYONE_IN);
+  ctx.tv(SCENE.FIBBAGE, {
+    state: "submissions",
+    question: promptShort,
+    submissions: submissionRows(state, ctx),
+  });
+  ctx.promptAll(() => ({ screen: SCREEN.WAIT, data: { message: "Mira la tele: lo que ha escrito cada uno." } }));
+
+  ctx.after(SUBMISSIONS_HOLD_SEC, () => {
+    if (state.subState === "submissions") advanceToVote(state, ctx, q);
   });
 }
 
@@ -393,18 +454,97 @@ function advanceToVote(state, ctx, q) {
 
   // Timer: when vote window closes, advance
   ctx.after(voteSeconds, () => {
-    if (state.subState === "vote") advanceToReveal(state, ctx, q);
+    if (state.subState === "vote") advanceToLikes(state, ctx, q);
+  });
+}
+
+// ─── Sub-state: LIKE (scoreless) ─────────────────────────────────────────────
+
+function likeEligiblePlayers(state, ctx) {
+  return ctx.players().filter((p) => state.votes.has(p.id));
+}
+
+function likeReadyCount(state, ctx) {
+  return likeEligiblePlayers(state, ctx).filter((p) => state.likes.has(p.id)).length;
+}
+
+function promptLikesForPlayer(state, ctx, player, q, seconds = null) {
+  const chosenId = state.votes.get(player.id);
+  if (!chosenId) {
+    ctx.promptPlayer(player.id, SCREEN.WAIT, { message: "Mira la tele" });
+    return;
+  }
+  if (state.likes.has(player.id)) {
+    ctx.promptPlayer(player.id, SCREEN.WAIT, { message: "Likes registrados. Mira la tele." });
+    return;
+  }
+  const options = buildLikeOptions(state.options, player.id, chosenId);
+  if (!options.length) {
+    state.likes.set(player.id, new Set());
+    ctx.promptPlayer(player.id, SCREEN.WAIT, { message: "Mira la tele" });
+    return;
+  }
+  const data = {
+    prompt: "Dale likes a las demás trolas",
+    question: ctx.resolveTokens(q.prompt_short || q.prompt),
+    options,
+    action: ACTION.FIBBAGE_LIKE,
+  };
+  if (Number.isFinite(seconds)) data.seconds = seconds;
+  ctx.promptPlayer(player.id, SCREEN.LIKE_OPTIONS, data);
+}
+
+function advanceToLikes(state, ctx, q) {
+  state.subState = "like";
+  const voters = likeEligiblePlayers(state, ctx);
+  if (!voters.length) {
+    advanceToReveal(state, ctx, q);
+    return;
+  }
+
+  const likeSeconds = ctx.config.like_seconds ?? DEFAULT_LIKE_SECONDS;
+  state.likeDeadline = Date.now() + likeSeconds * 1000;
+  const count = likeReadyCount(state, ctx);
+
+  ctx.setSubState("like");
+  ctx.tv(SCENE.FIBBAGE, {
+    state: "like",
+    question: ctx.resolveTokens(q.prompt_short || q.prompt),
+    count,
+    total: voters.length,
+    ...ctx.deadlinePayload(state.likeDeadline),
+  });
+
+  for (const p of ctx.players()) {
+    if (state.votes.has(p.id)) promptLikesForPlayer(state, ctx, p, q, likeSeconds);
+    else ctx.promptPlayer(p.id, SCREEN.WAIT, { message: "Mira la tele" });
+  }
+  ctx.updateWaiting(count, voters.length);
+
+  ctx.maybeAdvanceWhen(count, voters.length, () => {
+    advanceToReveal(state, ctx, q);
+  });
+
+  ctx.after(likeSeconds, () => {
+    if (state.subState === "like") advanceToReveal(state, ctx, q);
   });
 }
 
 // ─── Sub-state: REVEAL ───────────────────────────────────────────────────────
 
+// Real-Fibbage verified escalation: round 2 doubles, round 3 (Final Fibbage) triples.
+// Index = state.questionIdx (0-based). truthSpeedMax is NOT scaled — it's a
+// CousiAustralia-original speed bonus (not in real Fibbage), kept flat so it can
+// never grow to dominate late-round scores.
+const ROUND_MULT = [1, 2, 3];
+
 function advanceToReveal(state, ctx, q) {
   state.subState = "reveal";
 
   const totalPlayers = ctx.players().length + (ctx.allPlayers().length - ctx.players().length);
-  const foolPts = ctx.config.scoring?.fool_points_per_vote ?? 500;
-  const truthPts = ctx.config.scoring?.truth_points ?? 1000;
+  const mult = ROUND_MULT[state.questionIdx] ?? 1;
+  const foolPts = (ctx.config.scoring?.fool_points_per_vote ?? 500) * mult;
+  const truthPts = (ctx.config.scoring?.truth_points ?? 1000) * mult;
   const truthSpeedMax = ctx.config.scoring?.truth_speed_bonus_max ?? 500;
 
   const scores = computeScores(
@@ -443,18 +583,31 @@ function advanceToReveal(state, ctx, q) {
     if (!votesByOption.has(optId)) votesByOption.set(optId, []);
     votesByOption.get(optId).push(pid);
   }
+  const likesByOption = new Map();
+  for (const [pid, likedIds] of state.likes) {
+    for (const optId of likedIds || []) {
+      if (!likesByOption.has(optId)) likesByOption.set(optId, []);
+      likesByOption.get(optId).push(pid);
+    }
+  }
 
   const reveals = state.options.map((o) => {
     const voters = votesByOption.get(o.id) || [];
+    const likers = likesByOption.get(o.id) || [];
     const authorNames = (o.authors || []).map((id) => ctx.player(id)?.name || "?");
     const voterNames = voters.map((id) => ctx.player(id)?.name || "?");
+    const likerNames = likers.map((id) => ctx.player(id)?.name || "?");
     return {
       id: o.id,
       label: o.label,
       authors: authorNames,
       authorIds: o.authors || [],
       voters: voterNames,
+      voterIds: voters,
       voterCount: voters.length,
+      likes: likerNames,
+      likeIds: likers,
+      likeCount: likers.length,
       isTrue: o.isTruth,
       isDecoy: o.isDecoy,
       isTrapa: false,
@@ -464,6 +617,14 @@ function advanceToReveal(state, ctx, q) {
       }, 0),
     };
   });
+
+  // #5: per-round point totals (this round only, NOT cumulative) — keyed by
+  // playerId so the TV reveal can show "+N esta ronda" next to the running total.
+  const pointsThisRound = {};
+  for (const [pid, s] of scores) {
+    const total = s.fool + s.truth + s.speed;
+    if (total > 0) pointsThisRound[pid] = total;
+  }
 
   // Pablo spotlight: did his lie get the most votes?
   const pablo = ctx.pablo();
@@ -492,19 +653,32 @@ function advanceToReveal(state, ctx, q) {
     winner,
     prompt: ctx.resolveTokens(q.prompt),
     trueAnswer: ctx.resolveTokens(q.true_answer),
+    roundMult: mult,
+    pointsThisRound,
   });
   ctx.promptAll(() => ({ screen: SCREEN.WAIT, data: { message: "Mira la tele" } }));
 
   // After drumroll-style hold, move to scoreboard or next question
-  ctx.after(5, () => {
+  const wrongRevealCount = reveals.filter((r) => !r.isTrue).length;
+  const revealHoldSec = Math.min(18, 8 + wrongRevealCount * 0.45);
+  ctx.after(revealHoldSec, () => {
     state.questionIdx++;
     if (state.questionIdx < state.questions.length) {
       ctx.cue(CUE.WHOOSH);
+      // #3: round-stakes announcer copy — only rounds 2 (idx 1) and 3 (idx 2) have
+      // a stakes line (round 1 has no prior-round comparison to hype).
+      const nextMult = ROUND_MULT[state.questionIdx] ?? 1;
+      const stakesMessage = nextMult === 2
+        ? "Ronda 2 — ¡los puntos se duplican! Couso no se la va a creer."
+        : nextMult === 3
+          ? "Última ronda — ¡puntos x3! Es ahora o nunca para hundir a Couso."
+          : null;
       ctx.toScoreboard({
         partial: true,
         questionIdx: state.questionIdx,
         total: state.questions.length,
         rows: ctx.scoreboard(),
+        stakesMessage,
       });
       // After a short scoreboard display, start the next question
       ctx.after(6, () => {
@@ -582,7 +756,7 @@ const fibbage = {
       // If everyone has submitted, advance early
       ctx.maybeAdvanceWhen(count, total, () => {
         ctx.cue(CUE.EVERYONE_IN);
-        advanceToVote(state, ctx, q);
+        advanceToSubmissions(state, ctx, q);
       });
       return;
     }
@@ -603,10 +777,10 @@ const fibbage = {
 
       state.votes.set(player.id, choiceId);
       ctx.cue(CUE.VOTE_TICK);
-      ctx.promptPlayer(player.id, SCREEN.WAIT, { message: "¡Voto registrado! Espera el resultado..." });
+      const q = state.questions[state.questionIdx];
+      promptLikesForPlayer(state, ctx, player, q);
 
       // Update TV count
-      const q = state.questions[state.questionIdx];
       ctx.tv(SCENE.FIBBAGE, {
         state: "vote",
         question: ctx.resolveTokens(q.prompt_short || q.prompt),
@@ -619,8 +793,44 @@ const fibbage = {
       const eligibleVoters = ctx.expectedSubmitters();
       ctx.updateWaiting(state.votes.size, eligibleVoters); // live "X/Y listos" on waiting phones
       ctx.maybeAdvanceWhen(state.votes.size, eligibleVoters, () => {
-        advanceToReveal(state, ctx, q);
+        advanceToLikes(state, ctx, q);
       });
+      return;
+    }
+
+    if (action === ACTION.FIBBAGE_LIKE && (state.subState === "vote" || state.subState === "like")) {
+      if (!state.votes.has(player.id)) return;
+      if (state.likes.has(player.id)) return;
+      const chosenId = state.votes.get(player.id);
+      const likedIds = sanitizeLikes(state.options, player.id, chosenId, payload.likedIds || payload.likes || []);
+      state.likes.set(player.id, new Set(likedIds));
+
+      if (likedIds.length) {
+        ctx.recordStat?.(player.id, "fibbageLikesGiven", likedIds.length, "add");
+        for (const optId of likedIds) {
+          const opt = state.options.find((o) => o.id === optId);
+          for (const authorId of opt?.authors || []) {
+            ctx.recordStat?.(authorId, "fibbageLikesReceived", 1, "add");
+          }
+        }
+      }
+
+      ctx.promptPlayer(player.id, SCREEN.WAIT, { message: likedIds.length ? "¡Likes registrados! Mira la tele." : "Mira la tele" });
+
+      if (state.subState === "like") {
+        const q = state.questions[state.questionIdx];
+        const total = likeEligiblePlayers(state, ctx).length;
+        const count = likeReadyCount(state, ctx);
+        ctx.tv(SCENE.FIBBAGE, {
+          state: "like",
+          question: ctx.resolveTokens(q.prompt_short || q.prompt),
+          count,
+          total,
+          ...ctx.deadlinePayload(state.likeDeadline),
+        });
+        ctx.updateWaiting(count, total);
+        ctx.maybeAdvanceWhen(count, total, () => advanceToReveal(state, ctx, q));
+      }
     }
   },
 
@@ -650,11 +860,13 @@ const fibbage = {
           action: "submit_lie",
         });
       }
+    } else if (state.subState === "submissions") {
+      ctx.promptPlayer(player.id, SCREEN.WAIT, { message: "Mira la tele: lo que ha escrito cada uno." });
     } else if (state.subState === "vote") {
       const q = state.questions[state.questionIdx];
       if (!q) return;
       if (state.votes.has(player.id)) {
-        ctx.promptPlayer(player.id, SCREEN.WAIT, { message: "¡Ya votaste! Espera el resultado..." });
+        promptLikesForPlayer(state, ctx, player, q);
       } else {
         const remaining = Math.max(0, Math.round((state.voteDeadline - Date.now()) / 1000));
         const myOpt = state.options.find((o) => !o.isTruth && !o.isDecoy && o.authors.includes(player.id));
@@ -669,6 +881,12 @@ const fibbage = {
           action: "vote",
         });
       }
+    } else if (state.subState === "like") {
+      const q = state.questions[state.questionIdx];
+      if (!q) return;
+      const remaining = Math.max(0, Math.round((state.likeDeadline - Date.now()) / 1000));
+      if (state.votes.has(player.id)) promptLikesForPlayer(state, ctx, player, q, remaining);
+      else ctx.promptPlayer(player.id, SCREEN.WAIT, { message: "Mira la tele" });
     } else {
       ctx.promptPlayer(player.id, SCREEN.WAIT, { message: "Mira la tele" });
     }
@@ -686,11 +904,18 @@ const fibbage = {
       const expected = ctx.expectedSubmitters(); // now excludes the dropped player
       if (state.lies.size >= expected && expected > 0) {
         const q = state.questions[state.questionIdx];
-        if (q) advanceToVote(state, ctx, q);
+        if (q) advanceToSubmissions(state, ctx, q);
       }
     } else if (state.subState === "vote") {
       const eligibleVoters = ctx.expectedSubmitters(); // now excludes the dropped player
       if (state.votes.size >= eligibleVoters && eligibleVoters > 0) {
+        const q = state.questions[state.questionIdx];
+        if (q) advanceToLikes(state, ctx, q);
+      }
+    } else if (state.subState === "like") {
+      const total = likeEligiblePlayers(state, ctx).length;
+      const count = likeReadyCount(state, ctx);
+      if (count >= total && total > 0) {
         const q = state.questions[state.questionIdx];
         if (q) advanceToReveal(state, ctx, q);
       }

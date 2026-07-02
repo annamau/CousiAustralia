@@ -16,16 +16,18 @@ import { GameManager } from "./GameManager.js";
 import { BotDriver } from "./BotDriver.js";
 import { startWS } from "./ws.js";
 import { loadContent, loadContentFromDb } from "./content.js";
+import { loadUsedFromDb } from "./contentHistory.js";
 import { initDb } from "./db.js";
 import * as snapshots from "./snapshots.js";
 import { toTV, broadcastRoster } from "./send.js";
-import { pushCharacterSelect, handleSelectCharacter } from "./characterFlow.js";
+import { pushCharacterSelect, handleSelectCharacter, refreshAllSelects } from "./characterFlow.js";
 import { HOST, SCENE, ACTION, PHASE, LIMITS } from "../src/shared/protocol.js";
 import { characterById } from "../src/shared/characters.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DIST = join(__dirname, "..", "dist");
 const PORT = Number(process.env.PORT) || 8080;
+const SAY_PHRASE_COOLDOWN_MS = 8000;
 
 // P3: data-panel token. Prefer an explicit env var (for production deployments);
 // otherwise generate a random 8-char token at boot and store it in env so
@@ -55,6 +57,7 @@ loadContent(); // JSON banks + token_values → _banks (always-present fallback)
 
 const rm = new RoomManager({ ip: IP, port: PORT });
 const gm = new GameManager(rm);
+rm._gameManager = gm;
 
 // Push the lobby scene to the TV (QR + roster + cumulative night standings).
 // standings is sorted score desc, joinIndex asc — mirrors buildCeremonyPayload.
@@ -97,13 +100,15 @@ const hooks = {
   onPlayerJoin: (player, isResume) => {
     if (rm.room.phase === "lobby") {
       safeLobby();
-      // in the lobby, a fresh (un-resumed, character-less) joiner picks a Pablo-dino
-      if (!isResume && !player.character) pushCharacterSelect(rm, player);
+      // In the lobby, every non-spectator with unlocked characters should be on the
+      // picker, including RESUME after a fresh-night reset.
+      if (!player.spectator && !rm.room.charactersLocked) pushCharacterSelect(rm, player);
     }
     gm.onPlayerJoin(player, isResume);
   },
   onPlayerLeave: (player) => {
     if (rm.room.phase === "lobby") safeLobby();
+    if (rm.room.phase === "lobby") refreshAllSelects(rm);
     gm.onPlayerLeave(player);
   },
   onPlayerDrop: (player) => {
@@ -123,13 +128,24 @@ const hooks = {
     if (action === HOST.FRESH_NIGHT) {
       rm._bootSnap = null; // discard
       gm.onHost(HOST.FRESH_NIGHT, payload, sockEntry);
+      safeLobby();
+      return;
+    }
+    if (action === HOST.NEW_NIGHT) {
+      gm.onHost(HOST.NEW_NIGHT, payload, sockEntry);
+      safeLobby();
       return;
     }
     // SET_PABLO: always valid in lobby + game_select; also handled inside GameManager
     if (action === HOST.SET_PABLO && payload.playerId) {
       rm.room.setPablo(payload.playerId);
       broadcastRoster(rm);
-      if (rm.room.phase === "lobby") safeLobby();
+      if (rm.room.phase === "lobby") {
+        safeLobby();
+        refreshAllSelects(rm);
+      } else if (rm.room.phase === PHASE.GAME_SELECT) {
+        gm.repushTV();
+      }
       return;
     }
     // ADD_BOT: drop a CPU bot in (solo/duo playtesting). Joinable phases only.
@@ -169,12 +185,12 @@ const hooks = {
       const ch = player.character ? characterById(player.character) : null;
       if (ch && ch.oneliner) {
         const now = Date.now();
-        if (!player._lastPhraseAt || now - player._lastPhraseAt > 2000) {
+        if (!player._lastPhraseAt || now - player._lastPhraseAt > SAY_PHRASE_COOLDOWN_MS) {
           player._lastPhraseAt = now;
           // Enqueue on the server voice queue (one line plays at a time). The queue
           // fires the COUSO_LINE cue for the head and only releases the next when the
           // TV ACKs HOST.CUE_DONE — so lines never overlap, even across players.
-          gm.enqueueVoice({ character: ch.id, name: ch.name, text: ch.oneliner });
+          gm.enqueueVoice({ playerId: player.id, character: ch.id, name: ch.name, text: ch.oneliner });
         }
       }
       return;
@@ -183,7 +199,8 @@ const hooks = {
     // The isPablo + GAME_SELECT phase gate is the load-bearing authz line — a non-VIP
     // BOARD_NAV must change ZERO state. The 120ms throttle stops a held arrow flooding.
     if (action === ACTION.BOARD_NAV) {
-      if (player.isPablo && rm.room.phase === PHASE.GAME_SELECT &&
+      const boardControl = rm.room.phase === PHASE.GAME_SELECT || rm.room.phase === PHASE.SCOREBOARD || rm.room.phase === PHASE.PORTAL;
+      if (player.isPablo && boardControl &&
           (payload?.dir === "up" || payload?.dir === "down")) {
         const now = Date.now();
         if (!player._lastNavAt || now - player._lastNavAt > 120) {
@@ -194,7 +211,16 @@ const hooks = {
       return;
     }
     if (action === ACTION.BOARD_PICK) {
-      if (player.isPablo && rm.room.phase === PHASE.GAME_SELECT) gm.boardPick();
+      const boardPickPhase = rm.room.phase === PHASE.GAME_SELECT || rm.room.phase === PHASE.SCOREBOARD || rm.room.phase === PHASE.PORTAL;
+      if (player.isPablo && boardPickPhase) gm.boardPick();
+      return;
+    }
+    if (action === ACTION.BOARD_SHOW_ALL) {
+      const canShowBoard = rm.room.phase === PHASE.GAME_SELECT || rm.room.phase === PHASE.SCOREBOARD || rm.room.phase === PHASE.PORTAL;
+      if (player.isPablo && canShowBoard) {
+        if (rm.room.phase === PHASE.GAME_SELECT) gm.repushTV();
+        else gm.skip();
+      }
       return;
     }
     // VIP toggles the MARCADOR (cumulative standings) on the TV board on demand.
@@ -247,18 +273,18 @@ const server = createServer(async (req, res) => {
 
 startWS(server, rm, hooks);
 
-// Boot: DB init → DB-sourced banks → snapshot check → listen.
+// Boot: DB init → DB-sourced banks → used-content warm-up → snapshot check → listen.
 // loadContent() already ran above (JSON fallback always in _banks first).
 await initDb();
 await loadContentFromDb();
+await loadUsedFromDb();
 
 // Crash-recovery, DYNAMIC (no resume prompt):
 //   • snapshot saved < 30 min ago  → the server was restarted MID-PARTY. Hydrate the
 //     room NOW so it boots already in the resumed state; the TV's fast-resume path
 //     jumps straight to the live scene. (Back to where we were.)
 //   • no snapshot / older          → start fresh at the broken-room. (Back to the start.)
-// The host can still discard a resumed night on demand via the TV's "Empezar de cero"
-// corner button (HOST.FRESH_NIGHT).
+// The boot/resume prompt can still discard a resumed snapshot with HOST.FRESH_NIGHT.
 const _bootSnap = await snapshots.loadSnapshot();
 if (snapshots.isFreshSnapshot(_bootSnap)) {
   snapshots.hydrateRoom(rm, _bootSnap); // room is now live in the saved phase

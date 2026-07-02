@@ -95,9 +95,16 @@ export function makeContext(rm, gameId, gameManager) {
 
   function after(seconds, fn) {
     if (_torn) return { cancel() {} };
-    // While PAUSED we don't arm new wall-clock timers (games rarely arm mid-pause,
-    // and the menu is a hard freeze). Hand back a harmless no-op handle.
-    if (_paused) return { cancel() {} };
+    // While PAUSED, arm-FROZEN: park the timer in the frozen list so RESUME
+    // re-arms it with its full duration. (It used to return a no-op — but a
+    // phase CAN advance during pause via close-early player submits, since only
+    // the TV shows the Esc menu; the new phase's backstop timer was then never
+    // armed, and after resume that phase could hang forever if anyone stalled.)
+    if (_paused) {
+      const m = { fn, type: "timeout", remaining: seconds * 1000, intervalMs: 0 };
+      _frozen.push(m);
+      return { cancel() { const i = _frozen.indexOf(m); if (i >= 0) _frozen.splice(i, 1); } };
+    }
     const h = _armTimeout(seconds * 1000, fn);
     // return a cancelable handle (a game can cancel a pending timer on early-advance).
     return { cancel() { clearTimeout(h); _timers.delete(h); } };
@@ -290,6 +297,10 @@ export function makeContext(rm, gameId, gameManager) {
     toTV(rm, scene, data);
   }
 
+  function repushTV() {
+    if (_lastTv) toTV(rm, _lastTv.scene, _lastTv.data);
+  }
+
   function cue(cueName, args = {}) {
     sendCue(rm, cueName, args);
   }
@@ -423,6 +434,7 @@ export function makeContext(rm, gameId, gameManager) {
     promptAll,
     updateWaiting,
     tv,
+    repushTV,
     cue,
     // scoring
     addScore,

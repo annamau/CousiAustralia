@@ -14,6 +14,8 @@ import {
   areDuplicates,
   mergeLies,
   buildOptions,
+  buildLikeOptions,
+  sanitizeLikes,
   computeScores,
 } from "./fibbage.js";
 
@@ -148,6 +150,16 @@ ok(p1DisabledOpts.filter((o) => o.disabled).length === 1, "exactly 1 option disa
 ok(p1DisabledOpts.find((o) => o.disabled)?.id === p1LieOpt.id, "disabled option is p1's own lie");
 ok(!p1DisabledOpts.find((o) => o.isTruth)?.disabled, "truth is NOT disabled for p1");
 
+// ── scoreless likes ──────────────────────────────────────────────────────────
+console.log("\n-- scoreless likes --");
+const likeOpts = buildLikeOptions(exOpts, "p1", "truth");
+ok(!likeOpts.some((o) => o.id === "truth"), "like options exclude the option the player voted for");
+ok(!likeOpts.some((o) => o.id === p1LieOpt.id), "like options exclude the player's own lie");
+const p2LieOpt = exOpts.find((o) => !o.isTruth && !o.isDecoy && o.authors.includes("p2"));
+ok(likeOpts.some((o) => o.id === p2LieOpt.id), "like options keep other players' lies");
+const cleanLikes = sanitizeLikes(exOpts, "p1", "truth", [p1LieOpt.id, p2LieOpt.id, p2LieOpt.id, "missing"]);
+ok(cleanLikes.length === 1 && cleanLikes[0] === p2LieOpt.id, "sanitizeLikes keeps only unique valid liked ids");
+
 // ── computeScores ─────────────────────────────────────────────────────────────
 console.log("\n-- computeScores --");
 
@@ -203,6 +215,43 @@ ok(p4s?.truth === 1000, "p4 truth = 1000");
 // rank 0 → bonus floor(500*(1-0/4)) = 500; rank 1 → floor(500*(1-1/4)) = 375
 ok(p3s?.speed === 500, `p3 speed (first truth voter) = 500, got ${p3s?.speed}`);
 ok(p4s?.speed === 375, `p4 speed (second truth voter) = 375, got ${p4s?.speed}`);
+
+// ── round-multiplier escalation (spec §2: round 2 ×2, round 3/Final ×3) ────────
+// advanceToReveal scales foolPts/truthPts by ROUND_MULT[questionIdx] BEFORE calling
+// computeScores; truthSpeedMax is passed through UNSCALED (a CousiAustralia-original
+// bonus, kept flat on purpose). These tests exercise computeScores with the same
+// pre-multiplied inputs advanceToReveal would pass for each round index.
+console.log("\n-- round-multiplier escalation --");
+
+const ROUND_MULT = [1, 2, 3];
+const BASE_FOOL = 500, BASE_TRUTH = 1000, BASE_SPEED_MAX = 500;
+
+for (const idx of [0, 1, 2]) {
+  const mult = ROUND_MULT[idx];
+  const foolPts = BASE_FOOL * mult;
+  const truthPts = BASE_TRUTH * mult;
+  // truthSpeedMax intentionally NOT multiplied — flat across all rounds.
+  const roundScores = computeScores(scoreOpts, scoreVotes, foolPts, truthPts, BASE_SPEED_MAX, 4);
+
+  const p1r = roundScores.get("p1"); // 2 votes on their lie
+  ok(p1r?.fool === 1000 * mult, `round${idx + 1} (×${mult}): p1 fool = ${1000 * mult} (got ${p1r?.fool})`);
+
+  const p5r = roundScores.get("p5"); // picked truth, rank 0
+  ok(p5r?.truth === 1000 * mult, `round${idx + 1} (×${mult}): p5 truth = ${1000 * mult} (got ${p5r?.truth})`);
+  ok(p5r?.speed === 500, `round${idx + 1} (×${mult}): p5 speed bonus stays flat at 500 (got ${p5r?.speed})`);
+  ok(p5r.fool + p5r.truth + p5r.speed === 1000 * mult + 500,
+    `round${idx + 1} (×${mult}): p5 total = ${1000 * mult + 500} (got ${p5r.fool + p5r.truth + p5r.speed})`);
+}
+
+// Round 2 is exactly 2× round 1; round 3 is exactly 3× round 1 (truth component only —
+// the flat speed bonus is excluded from this ratio check by construction).
+const r1 = computeScores(scoreOpts, scoreVotes, BASE_FOOL * 1, BASE_TRUTH * 1, BASE_SPEED_MAX, 4);
+const r2 = computeScores(scoreOpts, scoreVotes, BASE_FOOL * 2, BASE_TRUTH * 2, BASE_SPEED_MAX, 4);
+const r3 = computeScores(scoreOpts, scoreVotes, BASE_FOOL * 3, BASE_TRUTH * 3, BASE_SPEED_MAX, 4);
+ok(r2.get("p1").fool === r1.get("p1").fool * 2, "round 2 fool total is exactly 2× round 1");
+ok(r3.get("p1").fool === r1.get("p1").fool * 3, "round 3 fool total is exactly 3× round 1");
+ok(r2.get("p5").truth === r1.get("p5").truth * 2, "round 2 truth total is exactly 2× round 1");
+ok(r3.get("p5").truth === r1.get("p5").truth * 3, "round 3 truth total is exactly 3× round 1");
 
 // ── Bank sanity ───────────────────────────────────────────────────────────────
 console.log("\n-- Bank structure --");

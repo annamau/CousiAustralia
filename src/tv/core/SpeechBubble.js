@@ -1,5 +1,6 @@
-// SpeechBubble — a shared "sticker" speech bubble that pops in the BOTTOM-LEFT
-// corner, holds for a computed dwell, then fades + self-destroys. Extracted from
+// SpeechBubble — a shared "sticker" speech bubble that can pop above an anchored
+// character, or fall back to the bottom-left corner. It holds for a computed dwell,
+// then fades + self-destroys. Extracted from
 // GameLobbyScene._speechBubble so BOTH the per-game lobby (Couso one-liners) and
 // the Phase-3 ceremony can reuse one bubble look + one lifecycle.
 //
@@ -19,6 +20,10 @@ import { hex, NEUTRAL } from "../../shared/theme.js";
 
 const W = 560; // fixed bubble width (body grows in height only)
 
+function clamp(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
 /**
  * Show one speech bubble in the bottom-left corner.
  * @param {object}   o
@@ -27,10 +32,11 @@ const W = 560; // fixed bubble width (body grows in height only)
  * @param {Container} o.layer     the Pixi container to add the bubble to
  * @param {(t:any)=>any} o.track  the owning scene's track() — every tween passes through it
  * @param {number}  [o.dwellMs]   hold time in ms (default scales with word count)
+ * @param {{x:number,y:number}} [o.anchor]  optional point the tail should point at
  * @param {()=>void}[o.onDone]    called once after the bubble fully dismisses (natural fade)
  * @returns {{ kill: () => void }} force-teardown handle (used on scene exit)
  */
-export function showSpeechBubble({ text, name, layer, track, dwellMs, onDone } = {}) {
+export function showSpeechBubble({ text, name, layer, track, dwellMs, anchor, onDone } = {}) {
   text = text || "";
   name = name || "";
 
@@ -70,15 +76,25 @@ export function showSpeechBubble({ text, name, layer, track, dwellMs, onDone } =
     bub.addChildAt(body, 0);
   }
 
+  const hasAnchor = anchor && Number.isFinite(anchor.x) && Number.isFinite(anchor.y);
+  const margin = 24;
+  let bubbleX = 40;
+  let bubbleY = DESIGN.h - bodyH - 40;
+  let tailX = W / 2;
+  if (hasAnchor) {
+    bubbleX = clamp(anchor.x - W / 2, margin, DESIGN.w - W - margin);
+    bubbleY = Math.max(margin, anchor.y - bodyH - 34);
+    tailX = clamp(anchor.x - bubbleX, 44, W - 44);
+  }
+
   // small downward tail nub at the bottom edge of the (possibly grown) bubble
   const tail = new Graphics();
-  tail.moveTo(W / 2 - 18, bodyH).lineTo(W / 2 + 18, bodyH).lineTo(W / 2, bodyH + 28).closePath()
+  tail.moveTo(tailX - 18, bodyH).lineTo(tailX + 18, bodyH).lineTo(tailX, bodyH + 28).closePath()
     .fill({ color: hex(NEUTRAL.paper) }).stroke({ color: hex(NEUTRAL.ink), width: 6 });
   bub.addChild(tail);
 
-  // POSITION: bottom-left corner. No roster-band clamp, no ay-320.
-  bub.x = 40;
-  bub.y = DESIGN.h - bodyH - 40;
+  bub.x = bubbleX;
+  bub.y = bubbleY;
   bub.alpha = 0; bub.scale.set(0.7);
   layer.addChild(bub);
 

@@ -5,10 +5,12 @@ import { renderLobby } from "./screens/lobby.js";
 import { renderWaiting } from "./screens/waiting.js";
 import { renderTextEntry } from "./screens/textEntry.js";
 import { renderVote } from "./screens/vote.js";
+import { renderLikeOptions } from "./screens/likeOptions.js";
 import { renderVoteBinary } from "./screens/voteBinary.js";
 import { renderCharacterSelect } from "./screens/characterSelect.js";
 import { renderReorder } from "./screens/reorder.js";
 import { renderBet } from "./screens/bet.js";
+import { renderTieBreaker } from "./screens/tieBreaker.js";
 import { renderDraw } from "./screens/draw.js";
 import { renderBuild } from "./screens/build.js";
 import { renderSlogan } from "./screens/slogan.js";
@@ -23,9 +25,11 @@ const SCREENS = {
   character_select: renderCharacterSelect,
   text_entry: renderTextEntry,
   vote: renderVote,
+  like_options: renderLikeOptions,
   vote_binary: renderVoteBinary,
   "quixort/reorder": renderReorder,
   "bracket/bet": renderBet,
+  "bracket/tie_breaker": renderTieBreaker,
   "teeko/draw": renderDraw,
   "teeko/build": renderBuild,
   "teeko/slogan": renderSlogan,

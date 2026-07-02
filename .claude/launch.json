@@ -5,7 +5,8 @@
       "name": "despedida",
       "runtimeExecutable": "node",
       "runtimeArgs": ["server/index.js"],
-      "port": 8080
+      "port": 8080,
+      "autoPort": true
     }
   ]
 }

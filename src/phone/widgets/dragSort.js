@@ -3,10 +3,12 @@
 // setPointerCapture + touch-action:none (set in CSS) + pointercancel == pointerup.
 // Reorders the underlying array as the dragged row crosses neighbors' midpoints.
 
-export function dragSortList(container, blocks, onChange) {
+export function dragSortList(container, blocks, onChange, opts = {}) {
   // blocks: [{id, label}] — mutated order is reported via onChange(orderedIds)
   let order = blocks.slice();
-  const ROW_H = 64, GAP = 12, STEP = ROW_H + GAP;
+  const ROW_H = Number.isFinite(opts.rowHeight) ? opts.rowHeight : 64;
+  const GAP = Number.isFinite(opts.gap) ? opts.gap : 12;
+  const STEP = ROW_H + GAP;
   const rows = new Map(); // id -> element
 
   container.classList.add("dragsort");

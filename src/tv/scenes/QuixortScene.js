@@ -14,6 +14,8 @@ import { AudioManager } from "../audio/AudioManager.js";
 import { CUE } from "../../shared/protocol.js";
 
 const T = theme("quixort");
+const CORRECT_BLUE = "#3aa0c4";
+const WRONG_RED = "#e2533b";
 
 export class QuixortScene extends Scene {
   constructor(ctx) {
@@ -89,6 +91,9 @@ export class QuixortScene extends Scene {
   }
 
   _sort(d) {
+    // §9 ambience phase 1/2 — music() no-ops if already the active track, so repeat
+    // "sort" pushes (live submit-count updates) don't restart the loop.
+    AudioManager.music(d.practice ? "quixort_practice" : "quixort_sort");
     this._clear();
     this.stage.addChild(this._header(d.title, d.prompt, d.axis, d.practice));
     // show the (shuffled) blocks as terminal rows + progress
@@ -111,17 +116,29 @@ export class QuixortScene extends Scene {
     this._hint(d.practice ? "Ronda de práctica: arrastrad los bloques. No puntúa." : "Arrastrad los bloques al orden correcto. Hay UNA verdad.");
   }
 
+  // Sequential reveal (GAME_FIDELITY_COUS_ORDEN.md §7): correct block order drops in
+  // first (terminal "printing" feel, pre-existing), THEN each player's score reveals
+  // in turn with a count-up, THEN a distinct perfect-bonus stinger if anyone hit it.
+  // Tweens-tracked throughout (this.track) — no raw timers, matches the platform's
+  // beat-library convention (src/tv/beats/index.js).
   async _reveal(d) {
+    // §9 ambience phase 3: reveal/scoring. Phase 4 ("cierre") takes over at the END of
+    // this method instead, once it's confirmed this was the LAST list (d.isFinal) —
+    // see the AudioManager.music("quixort_cierre") call below.
+    AudioManager.music("quixort_reveal");
     this._clear();
+    this._hint("");
     const header = this._header(d.title, "EL ORDEN CORRECTO:", "", d.practice);
     this.stage.addChild(header);
     AudioManager.cue(CUE.GLITCH_STAB);
     // drumroll jitters the HEADER card (not the title — the title sting owns the title)
-    await drumroll({ target: header, duration: 1.6 }).then();
+    await this.track(drumroll({ target: header, duration: 1.6 })).then();
 
     const correct = d.correctOrder || [];
     const bw = 1300, bh = 60, gap = 10, ox = (DESIGN.w - bw) / 2, oy = 380;
-    // drop each correct row in sequence (terminal "printing" feel)
+    // drop each correct row in sequence (terminal "printing" feel), a short SUBMIT_BLIP
+    // "snap" firing as EACH block lands (GAME_FIDELITY_COUS_ORDEN.md §10) — distinct
+    // from the single round-level CORRECT_DING/GLITCH_STAB that follows the whole loop.
     for (let i = 0; i < correct.length; i++) {
       const b = correct[i];
       const c = new Container(); c.x = ox; c.y = oy + i * (bh + gap);
@@ -133,19 +150,186 @@ export class QuixortScene extends Scene {
       const lbl = label(b.label, { size: 30, fill: NEUTRAL.ink, weight: "800" });
       lbl.x = 80; lbl.y = (bh - lbl.height) / 2; c.addChild(lbl);
       c.alpha = 0; this.stage.addChild(c);
-      Tweens.to(c, { alpha: 1 }, { duration: 0.18, delay: i * 0.12 });
+      this.track(Tweens.to(c, { alpha: 1 }, {
+        duration: 0.18, delay: i * 0.12,
+        onComplete: () => AudioManager.cue(CUE.SUBMIT_BLIP),
+      }));
     }
     AudioManager.cue(CUE.CORRECT_DING);
+    // hold for the block-drop animation to finish before the score beat starts
+    await this.track(Tweens.delay(correct.length * 0.12 + 0.18)).then();
 
-    // per-player scores (if scored)
+    if (!d.practice && Array.isArray(d.playerOrders) && d.playerOrders.length) {
+      await this._revealPlayerOrders(d.playerOrders, d.mult, correct.length);
+    }
+
+    // per-player scores (if scored): sequential count-up reveal, one player at a time
     if (!d.practice && Array.isArray(d.perScore) && d.perScore.length) {
-      const best = [...d.perScore].sort((a, b) => b.points - a.points)[0];
-      const line = label(`${best.name}: +${best.points}${best.perfect ? "  ¡PERFECTO!" : ""}`, { size: 40, fill: T.a, font: "Space Mono" });
-      line.x = (DESIGN.w - line.width) / 2; line.y = DESIGN.h - 90;
-      this.stage.addChild(line);
-      if (best.perfect) { this.ctx.particles?.burst(DESIGN.w / 2, DESIGN.h - 90, 120, T.a); AudioManager.cue(CUE.WIN_FANFARE); }
+      this._clear();
+      await this._revealScores(d.perScore, d.mult);
     }
     this._hint("");
+    // §9 ambience phase 4: cierre. Fires once this scene's own reveal beat has fully
+    // landed, so this is the last moment QuixortScene "owns" the music decision before
+    // handoff. The server hold now scales with player count so this reveal has time to
+    // finish before the scoreboard handoff.
+    if (d.isFinal) AudioManager.music("quixort_cierre");
+  }
+
+  async _revealPlayerOrders(playerOrders, mult, blockCount) {
+    const rows = [...playerOrders];
+    const panelW = 1500;
+    const panelX = (DESIGN.w - panelW) / 2;
+    const headerY = 150;
+    const listY = 335;
+    const usableH = DESIGN.h - listY - 96;
+    const rowGap = blockCount >= 8 ? 7 : 10;
+    const rowH = Math.floor(Math.min(58, Math.max(44, (usableH - rowGap * Math.max(0, blockCount - 1)) / Math.max(1, blockCount))));
+
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      this._clear();
+
+      const header = stickerCard(panelW, 150, { fill: T.surface, radius: 20, outlineW: 6 });
+      header.x = panelX; header.y = headerY;
+      this.stage.addChild(header);
+
+      const kicker = label(`JUGADOR ${i + 1}/${rows.length}`, { size: 22, fill: T.c, font: "Space Mono" });
+      kicker.x = 34; kicker.y = 24; header.addChild(kicker);
+
+      const name = label(r.name || "Jugador", { size: 46, fill: NEUTRAL.cream, font: "Bungee" });
+      fitTextTo(name, 760, 58, 28);
+      name.x = 34; name.y = 58; header.addChild(name);
+
+      const summary = label(`${r.correct || 0}/${blockCount} en sitio · racha ${r.streak || 0}${mult && mult > 1 ? ` · x${mult}` : ""}`, {
+        size: 26,
+        fill: T.a,
+        font: "Space Mono",
+      });
+      summary.anchor.set(1, 0.5); summary.x = panelW - 310; summary.y = 76; header.addChild(summary);
+
+      const pts = label("+0", { size: 58, fill: r.points > 0 ? T.a : WRONG_RED, font: "Bungee" });
+      pts.anchor.set(1, 0.5); pts.x = panelW - 34; pts.y = 76; header.addChild(pts);
+
+      if (!r.submitted) {
+        const miss = label("SIN ENVIAR", { size: 24, fill: WRONG_RED, font: "Bungee" });
+        miss.anchor.set(1, 0.5); miss.x = panelW - 34; miss.y = 122; header.addChild(miss);
+      }
+
+      const order = Array.isArray(r.order) ? r.order : [];
+      for (let j = 0; j < order.length; j++) {
+        const b = order[j];
+        const isCorrect = !!b.correct;
+        const y = listY + j * (rowH + rowGap);
+        const c = new Container();
+        c.x = panelX - 18; c.y = y; c.alpha = 0;
+        const bg = new Graphics();
+        bg.roundRect(0, 0, panelW, rowH, 12)
+          .fill({ color: hex(isCorrect ? CORRECT_BLUE : WRONG_RED) })
+          .stroke({ color: hex(NEUTRAL.ink), width: 4 });
+        c.addChild(bg);
+
+        const num = label(String(j + 1), { size: Math.min(28, rowH - 18), fill: NEUTRAL.ink, font: "Bungee" });
+        num.x = 24; num.y = (rowH - num.height) / 2; c.addChild(num);
+
+        const txt = label(b.label || "", {
+          size: Math.min(28, rowH - 16),
+          fill: isCorrect ? NEUTRAL.ink : NEUTRAL.cream,
+          weight: "900",
+        });
+        txt.style.wordWrap = true;
+        txt.style.wordWrapWidth = panelW - 260;
+        txt.x = 80; txt.y = Math.max(4, (rowH - txt.height) / 2);
+        fitTextTo(txt, panelW - 260, rowH - 6, 16);
+        c.addChild(txt);
+
+        const verdict = isCorrect
+          ? label("BIEN", { size: Math.min(24, rowH - 18), fill: NEUTRAL.ink, font: "Bungee" })
+          : label(`IBA #${b.correctPosition || "?"}`, { size: Math.min(22, rowH - 18), fill: NEUTRAL.cream, font: "Bungee" });
+        verdict.anchor.set(1, 0.5);
+        verdict.x = panelW - 28; verdict.y = rowH / 2;
+        c.addChild(verdict);
+
+        this.stage.addChild(c);
+        this.track(Tweens.to(c, { alpha: 1, x: panelX }, {
+          duration: 0.22,
+          delay: j * 0.045,
+          ease: "power2.out",
+          onComplete: () => AudioManager.cue(isCorrect ? CUE.SUBMIT_BLIP : CUE.WRONG_BUZZ),
+        }));
+      }
+
+      this.track(Tweens.to({ v: 0 }, { v: r.points || 0 }, {
+        duration: 0.75,
+        delay: 0.18 + order.length * 0.045,
+        ease: "power2.out",
+        onUpdate: (e) => { pts.text = "+" + Math.round((r.points || 0) * e); },
+        onComplete: () => {
+          if ((r.points || 0) > 0) this.ctx.particles?.burst(DESIGN.w - 330, headerY + 75, 70, T.a);
+        },
+      }));
+
+      await this.track(Tweens.delay(1.15 + order.length * 0.045)).then();
+    }
+  }
+
+  // One row per player, sorted best-first, staggered in with a count-up on THIS
+  // round's points (not the cumulative total — the total renders static beside it,
+  // matching ScoreboardScene's own delta/total convention). Perfect-bonus stinger
+  // fires after the LAST row lands, distinct from the per-block CORRECT_DING above.
+  // Every tween is tracked via `this.track` with a real onComplete (NOT .then() —
+  // a Tween's .then() returns a bare Promise with no .kill(), so Scene.exit()'s
+  // `t.kill()` sweep would silently fail to cancel it; onComplete keeps the
+  // side-effecting callback bound to a killable Tween instead).
+  async _revealScores(perScore, mult) {
+    const rows = [...perScore].sort((a, b) => b.points - a.points);
+    const rh = 64, rw = 760, ox = (DESIGN.w - rw) / 2;
+    const oy = Math.max(420, DESIGN.h - 60 - rows.length * (rh + 8));
+
+    if (mult && mult > 1) {
+      const tag = label(`PUNTOS x${mult}`, { size: 28, fill: T.c, font: "Bungee" });
+      tag.x = (DESIGN.w - tag.width) / 2; tag.y = oy - 44;
+      tag.alpha = 0; this.stage.addChild(tag);
+      this.track(Tweens.to(tag, { alpha: 1 }, { duration: 0.2 }));
+    }
+
+    const STEP = 0.22;
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      const delay = i * STEP;
+      const c = new Container(); c.x = ox; c.y = oy + i * (rh + 8); c.alpha = 0;
+      const row = new Graphics();
+      row.roundRect(0, 0, rw, rh, 12).fill({ color: hex(T.surface) }).stroke({ color: hex(r.perfect ? T.c : T.b), width: 3 });
+      c.addChild(row);
+      const name = label(r.name, { size: 28, fill: NEUTRAL.cream, font: "Space Mono" });
+      name.x = 24; name.y = (rh - name.height) / 2; c.addChild(name);
+      const pts = label("+0", { size: 32, fill: T.a, font: "Bungee" });
+      pts.anchor.set(1, 0.5); pts.x = rw - 180; pts.y = rh / 2; c.addChild(pts);
+      const total = label(`TOTAL ${r.total ?? 0}`, { size: 20, fill: NEUTRAL.cream2 });
+      total.anchor.set(1, 0.5); total.x = rw - 24; total.y = rh / 2; c.addChild(total);
+      this.stage.addChild(c);
+
+      this.track(Tweens.to(c, { alpha: 1 }, { duration: 0.2, delay }));
+      // count up pts from 0 → r.points, "+"-prefixed, starting once this row fades in
+      this.track(Tweens.to({ v: 0 }, { v: r.points }, {
+        duration: 0.6, delay, ease: "power2.out",
+        onUpdate: (e) => { pts.text = "+" + Math.round(r.points * e); },
+        onComplete: () => { AudioManager.cue(r.points > 0 ? CUE.SUBMIT_BLIP : CUE.WRONG_BUZZ); },
+      }));
+    }
+
+    // Hold until the last row's count-up has visibly landed, then the perfect stinger.
+    await this.track(Tweens.delay((rows.length - 1) * STEP + 0.8)).then();
+    if (rows.some((r) => r.perfect)) {
+      const stinger = label("¡ORDEN PERFECTO!", { size: 44, fill: T.c, font: "Bungee" });
+      stinger.x = (DESIGN.w - stinger.width) / 2; stinger.y = oy - 90;
+      stinger.scale.set(0.6); stinger.alpha = 0;
+      this.stage.addChild(stinger);
+      this.track(Tweens.to(stinger, { alpha: 1 }, { duration: 0.15 }));
+      await this.track(Tweens.to(stinger.scale, { x: 1, y: 1 }, { duration: 0.3, ease: "back.out(2)" })).then();
+      this.ctx.particles?.burst(DESIGN.w / 2, oy - 90, 120, T.c);
+      AudioManager.cue(CUE.WIN_FANFARE);
+    }
   }
 
   _hint(text) {

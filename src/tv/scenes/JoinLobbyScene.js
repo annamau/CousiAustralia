@@ -35,7 +35,7 @@ import { theme, hex, NEUTRAL } from "../../shared/theme.js";
 import { fitHeading, heading, label } from "../core/ui.js";
 import { Tweens } from "../core/tween.js";
 import { AudioManager } from "../audio/AudioManager.js";
-import { PlayerCharacter } from "../core/PlayerCharacter.js";
+import { PlayerCharacter, PLAYER_CARD_LAYOUT } from "../core/PlayerCharacter.js";
 import { CousoLineQueue } from "../core/CousoLineQueue.js";
 
 // ── Geometry ──────────────────────────────────────────────────────────────────
@@ -65,16 +65,23 @@ const QR_CARD_Y = CONTENT_TOP + 4;
 const ROSTER_LEFT = LEFT_MARGIN;
 const ROSTER_RIGHT = QR_CARD_X - 48;
 const ROSTER_W = ROSTER_RIGHT - ROSTER_LEFT;
-const ROSTER_CY = (CONTENT_TOP + CONTENT_BOT) / 2 + 20;
-const CELL_H = 280;
-const BAND_H = 600;
+const ROSTER_TOP = CONTENT_TOP + 18;
+const ROSTER_BOTTOM = CONTENT_BOT - 24;
+const CELL_W = PLAYER_CARD_LAYOUT.cellW;
+const CELL_H = PLAYER_CARD_LAYOUT.cellH;
 
-// ── Deterministic hash (same as GameLobbyScene's scatter — no re-jitter) ─────
-function hash01(str, salt = 0) {
-  let h = (salt * 2654435761) >>> 0;
-  for (let i = 0; i < str.length; i++) h = (Math.imul(h ^ str.charCodeAt(i), 2654435761)) >>> 0;
-  h ^= h >>> 15;
-  return (h >>> 0) / 4294967295;
+function rosterCardScale(count) {
+  if (count <= 1) return 1.38;
+  if (count <= 2) return 1.24;
+  if (count <= 4) return 1.12;
+  return 1;
+}
+
+function gridShape(count, scale) {
+  const maxCols = Math.max(1, Math.min(count, Math.floor(ROSTER_W / (CELL_W * scale))));
+  if (count <= maxCols) return { cols: count, rows: 1 };
+  const rows = Math.ceil(count / maxCols);
+  return { cols: Math.ceil(count / rows), rows };
 }
 
 // ── Scene ─────────────────────────────────────────────────────────────────────
@@ -98,6 +105,7 @@ export class JoinLobbyScene extends Scene {
       layer: this._promptC,
       track: (t) => this.track(t),
       send: (action, payload) => this.ctx?.send?.(action, payload),
+      anchorFor: (line) => this._bubbleAnchorFor(line),
     });
 
     // Player card map (diffed on setRoster)
@@ -288,31 +296,31 @@ export class JoinLobbyScene extends Scene {
     this._layoutRoster(arr);
   }
 
-  // Organic scatter layout (deterministic jitter — same algorithm as GameLobbyScene)
+  // Bounded grid layout. Every slot reserves the full card, crown, and name height
+  // so full rooms never hide labels behind neighboring players.
   _layoutRoster(players) {
     const ids = players.map((p) => p.id).filter((id) => this._cards.has(id));
     const n = ids.length;
     if (!n) return;
-
-    const cols = Math.max(1, Math.min(n, Math.round(Math.sqrt(n * (ROSTER_W / (CELL_H * 1.1))))));
-    const rows = Math.ceil(n / cols);
-    const colStep = ROSTER_W / cols;
-    const rowStep = Math.min(CELL_H * 0.92, BAND_H / Math.max(1, rows));
-    const gridH = rows * rowStep;
+    const baseScale = rosterCardScale(n);
+    const shape = gridShape(n, baseScale);
+    const availableH = ROSTER_BOTTOM - ROSTER_TOP;
+    const cardScale = Math.min(baseScale, availableH / (shape.rows * CELL_H));
+    const slotW = ROSTER_W / shape.cols;
+    const slotH = availableH / shape.rows;
+    const topExt = (PLAYER_CARD_LAYOUT.h - PLAYER_CARD_LAYOUT.pad + 38) * cardScale;
+    const bottomExt = 74 * cardScale;
 
     ids.forEach((id, i) => {
       const card = this._cards.get(id);
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      const inThisRow = (row === rows - 1) ? (n - row * cols) : cols;
-      const rowW = inThisRow * colStep;
-      const rowStartX = ROSTER_LEFT + (ROSTER_W - rowW) / 2 + colStep / 2;
-
-      const jx = hash01(id, 17) * 2 - 1;
-      const jy = hash01(id, 53) * 2 - 1;
-      const tx = rowStartX + col * colStep + jx * (colStep * 0.26);
-      const baseY = ROSTER_CY - gridH / 2 + rowStep * 0.5 + 70;
-      const ty = baseY + row * rowStep + jy * (rowStep * 0.22);
+      card.setDisplayScale(cardScale);
+      const col = i % shape.cols;
+      const row = Math.floor(i / shape.cols);
+      const inThisRow = row === shape.rows - 1 ? n - row * shape.cols : shape.cols;
+      const rowW = inThisRow * slotW;
+      const rowStartX = ROSTER_LEFT + (ROSTER_W - rowW) / 2 + slotW / 2;
+      const tx = rowStartX + col * slotW;
+      const ty = ROSTER_TOP + row * slotH + (slotH + topExt - bottomExt) / 2;
 
       card._homeX = tx; card._homeY = ty;
 
@@ -324,11 +332,7 @@ export class JoinLobbyScene extends Scene {
       }
     });
 
-    // Depth-sort: lower y (closer to bottom) draws on top
-    const sorted = ids.slice().sort((a, b) =>
-      (this._cards.get(a)._homeY) - (this._cards.get(b)._homeY),
-    );
-    sorted.forEach((id, z) => {
+    ids.forEach((id, z) => {
       const c = this._cards.get(id);
       if (c.parent === this._roster) this._roster.setChildIndex(c, z);
     });
@@ -365,6 +369,14 @@ export class JoinLobbyScene extends Scene {
   }
 
   // ── Scene callbacks ───────────────────────────────────────────────────────
+
+  _bubbleAnchorFor(line) {
+    let card = line?.playerId ? this._cards.get(line.playerId) : null;
+    if (!card && line?.character) {
+      card = [...this._cards.values()].find((c) => c._character === line.character) || null;
+    }
+    return card?.speechAnchor?.() || null;
+  }
 
   onTV(d) {
     if (!d) return;

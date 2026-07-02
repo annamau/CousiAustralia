@@ -105,13 +105,41 @@ console.log("\n=== P3 — VIP phone-remote: board nav + authz + reconnect seam =
 // ── Unit 3: boardIndex resets to 0 on newNight() ─────────────────────────────
 {
   const { gm, rm } = makeGM();
-  addPlayers(rm, LIMITS.MIN_PLAYERS);
+  const players = addPlayers(rm, LIMITS.MIN_PLAYERS);
   gm.start();
   gm.boardNav("down");
   gm.boardNav("down");
   ok(rm.room.boardIndex === 2, "(u3) boardIndex is 2 after two downs");
+  players.forEach((p) => { p.spectator = true; });
   gm.newNight();
   ok(rm.room.boardIndex === 0, "(u3) newNight() resets boardIndex to 0");
+  ok(players.every((p) => p.spectator === false),
+    "(u3) newNight() reactivates players who were marked spectators");
+  stopGM(gm);
+}
+
+// ── Unit 3b: freshNight tears down stale game state and saves a clean lobby ───
+{
+  const { gm, rm } = makeGM();
+  addPlayers(rm, LIMITS.MIN_PLAYERS);
+  gm.start();
+  gm.boardPick(); // INTRO with a pending game/timer
+  gm._frozenRunway = { kind: "intro", remaining: 1000 };
+  ok(rm.room.phase === PHASE.INTRO, "(u3b) pre: boardPick enters INTRO");
+  ok(gm._pendingGame, "(u3b) pre: pending game exists before fresh reset");
+
+  gm._freshNight();
+
+  ok(rm.room.phase === PHASE.LOBBY,
+    "(u3b) freshNight lands in LOBBY");
+  ok(rm.room.players.size === 0,
+    "(u3b) freshNight clears all player slots");
+  ok(gm._pendingGame === null,
+    "(u3b) freshNight clears pending game");
+  ok(gm._frozenRunway === null,
+    "(u3b) freshNight clears paused intro/tutorial runway");
+  ok(gm._introTimer === null && gm._tutorialTimer === null && gm._portalTimer === null,
+    "(u3b) freshNight clears all transition timers");
   stopGM(gm);
 }
 
@@ -121,7 +149,7 @@ console.log("\n=== P3 — VIP phone-remote: board nav + authz + reconnect seam =
 // is consistent with BOARD_ORDER and that the standings sort logic is correct.
 {
   const { gm, rm } = makeGM();
-  const players = addPlayers(rm, LIMITS.MIN_PLAYERS);
+  const players = addPlayers(rm, 3);
   players[0].isPablo = true;
   players[0].score = 30;
   players[1].score = 10;
@@ -134,7 +162,7 @@ console.log("\n=== P3 — VIP phone-remote: board nav + authz + reconnect seam =
     .sort((a, b) => (b.score || 0) - (a.score || 0) || (a.joinIndex || 0) - (b.joinIndex || 0));
   ok(sorted[0].score === 30, "(u4) standings: highest score first");
   ok(sorted[1].score === 20, "(u4) standings: second score correct");
-  ok(sorted.length === LIMITS.MIN_PLAYERS, "(u4) standings has all players");
+  ok(sorted.length === players.length, "(u4) standings has all players");
   stopGM(gm);
 }
 
@@ -166,7 +194,7 @@ console.log("\n=== P3 — VIP phone-remote: board nav + authz + reconnect seam =
 // "if (player.isPablo && rm.room.phase === PHASE.GAME_SELECT && ...)"
 {
   const { gm, rm } = makeGM();
-  const players = addPlayers(rm, LIMITS.MIN_PLAYERS);
+  const players = addPlayers(rm, 3);
   const [vip, nonVip] = players;
   vip.isPablo = true;
   nonVip.isPablo = false;
@@ -209,7 +237,7 @@ console.log("\n=== P3 — VIP phone-remote: board nav + authz + reconnect seam =
 // ── AUTHZ 7: BOARD_NAV with dir="sideways"/missing → no-op ───────────────────
 {
   const { gm, rm } = makeGM();
-  const players = addPlayers(rm, LIMITS.MIN_PLAYERS);
+  const players = addPlayers(rm, 3);
   const [vip] = players;
   vip.isPablo = true;
   gm.start();
@@ -244,7 +272,7 @@ console.log("\n=== P3 — VIP phone-remote: board nav + authz + reconnect seam =
 // ── AUTHZ 8: BOARD_NAV while phase !== GAME_SELECT → no-op ───────────────────
 {
   const { gm, rm } = makeGM();
-  const players = addPlayers(rm, LIMITS.MIN_PLAYERS);
+  const players = addPlayers(rm, 3);
   const [vip] = players;
   vip.isPablo = true;
   // DON'T call start() → phase stays LOBBY
@@ -269,7 +297,7 @@ console.log("\n=== P3 — VIP phone-remote: board nav + authz + reconnect seam =
 // ── Throttle 9: two BOARD_NAV within 120ms → only ONE applies ────────────────
 {
   const { gm, rm } = makeGM();
-  const players = addPlayers(rm, LIMITS.MIN_PLAYERS);
+  const players = addPlayers(rm, 3);
   const [vip] = players;
   vip.isPablo = true;
   gm.start();
@@ -306,7 +334,7 @@ console.log("\n=== P3 — VIP phone-remote: board nav + authz + reconnect seam =
 {
   const { SCREEN: SCR } = await import("../src/shared/protocol.js");
   const { gm, rm } = makeGM();
-  const players = addPlayers(rm, LIMITS.MIN_PLAYERS);
+  const players = addPlayers(rm, 3);
   const [vip, p2, p3] = players;
   vip.isPablo = true;
   gm.start(); // → GAME_SELECT, pushes GAME_SELECT_REMOTE to VIP
@@ -340,7 +368,7 @@ console.log("\n=== P3 — VIP phone-remote: board nav + authz + reconnect seam =
 {
   const { SCREEN: SCR } = await import("../src/shared/protocol.js");
   const { gm, rm } = makeGM();
-  const players = addPlayers(rm, LIMITS.MIN_PLAYERS);
+  const players = addPlayers(rm, 3);
   const [vip, p2, p3] = players;
   vip.isPablo = true;
   gm.start(); // → GAME_SELECT
@@ -361,7 +389,7 @@ console.log("\n=== P3 — VIP phone-remote: board nav + authz + reconnect seam =
 {
   const { ACTION: A } = await import("../src/shared/protocol.js");
   const { gm, rm } = makeGM();
-  const players = addPlayers(rm, LIMITS.MIN_PLAYERS);
+  const players = addPlayers(rm, 3);
   const [vip, nonVip] = players;
   vip.isPablo = true;
   gm.start();
@@ -404,7 +432,7 @@ console.log("\n=== P3 — VIP phone-remote: board nav + authz + reconnect seam =
 {
   const { SCREEN: SCR } = await import("../src/shared/protocol.js");
   const { gm, rm } = makeGM();
-  const players = addPlayers(rm, LIMITS.MIN_PLAYERS);
+  const players = addPlayers(rm, 3);
   const [vip, p2, p3] = players;
   vip.isPablo = true;
 
@@ -448,11 +476,14 @@ console.log("\n=== P3 — VIP phone-remote: board nav + authz + reconnect seam =
 
   // Simulate mid-game: pick a game to get into INTRO, then wipe it back to board
   gm.boardPick(); // → PHASE.INTRO, pendingGame set
+  players.forEach((p) => { p.spectator = true; });
 
   // Simulate the post-game return path: directly call _enterGameSelect()
   // (mirrors the portalTimer callback and the _enterGameSelect() call in game flow)
   gm._enterGameSelect(); // → GAME_SELECT again, _pushBoardRemote() called
 
+  ok(players.every((p) => p.spectator === false),
+    "(postgame13d) after _enterGameSelect(), previous spectators are active again");
   ok(vip.currentPrompt?.screen === SCR.GAME_SELECT_REMOTE,
     "(postgame13a) after _enterGameSelect(), VIP currentPrompt is GAME_SELECT_REMOTE");
   ok(typeof vip.currentPrompt?.data?.index === "number",
@@ -460,6 +491,91 @@ console.log("\n=== P3 — VIP phone-remote: board nav + authz + reconnect seam =
   // selectedIndex matches room.boardIndex
   ok(vip.currentPrompt?.data?.index === rm.room.boardIndex,
     "(postgame13c) VIP currentPrompt.data.index matches room.boardIndex");
+
+  stopGM(gm);
+}
+
+// ── Post-game VIP prompt: terminal scoreboard exposes replay / all-games mode ─
+{
+  const { SCREEN: SCR } = await import("../src/shared/protocol.js");
+  const { gm, rm } = makeGM();
+  const players = addPlayers(rm, LIMITS.MIN_PLAYERS);
+  const [vip] = players;
+  vip.isPablo = true;
+  gm.start();
+
+  gm._setPhase(PHASE.SCOREBOARD, BOARD_ORDER[0]);
+  gm._parkAllExceptVip("Mira la tele");
+
+  ok(vip.currentPrompt?.screen === SCR.GAME_SELECT_REMOTE,
+    "(postgame14a) terminal scoreboard still gives VIP the remote prompt");
+  ok(vip.currentPrompt?.data?.postGame === true,
+    "(postgame14b) terminal scoreboard marks the VIP prompt as postGame");
+  ok(vip.currentPrompt?.data?.current?.id === BOARD_ORDER[0],
+    "(postgame14c) postGame prompt points at the replayable current game");
+
+  stopGM(gm);
+}
+
+// ── Post-game actions: VIP can replay or open all games from SCOREBOARD ──────
+{
+  const { ACTION: A } = await import("../src/shared/protocol.js");
+  const { gm, rm } = makeGM();
+  const players = addPlayers(rm, LIMITS.MIN_PLAYERS);
+  const [vip] = players;
+  vip.isPablo = true;
+  gm.start();
+
+  const simulateIntent = (player, action, payload) => {
+    const boardPhase = rm.room.phase === PHASE.GAME_SELECT || rm.room.phase === PHASE.SCOREBOARD || rm.room.phase === PHASE.PORTAL;
+    if (action === A.BOARD_PICK) {
+      if (player.isPablo && boardPhase) gm.boardPick();
+      return;
+    }
+    if (action === A.BOARD_SHOW_ALL) {
+      if (player.isPablo && boardPhase) {
+        if (rm.room.phase === PHASE.GAME_SELECT) gm.repushTV();
+        else gm.skip();
+      }
+      return;
+    }
+  };
+
+  gm._setPhase(PHASE.SCOREBOARD, BOARD_ORDER[0]);
+  simulateIntent(vip, A.BOARD_PICK, {});
+  ok(rm.room.phase === PHASE.INTRO,
+    "(postgame15a) VIP BOARD_PICK from SCOREBOARD replays/picks the current game");
+  ok(gm._pendingGame === BOARD_ORDER[0],
+    "(postgame15b) replay picks the board's current game");
+  stopGM(gm);
+}
+
+{
+  const { ACTION: A } = await import("../src/shared/protocol.js");
+  const { gm, rm } = makeGM();
+  const players = addPlayers(rm, LIMITS.MIN_PLAYERS);
+  const [vip] = players;
+  vip.isPablo = true;
+  gm.start();
+
+  const simulateIntent = (player, action) => {
+    const boardPhase = rm.room.phase === PHASE.GAME_SELECT || rm.room.phase === PHASE.SCOREBOARD || rm.room.phase === PHASE.PORTAL;
+    if (action === A.BOARD_SHOW_ALL && player.isPablo && boardPhase) {
+      if (rm.room.phase === PHASE.GAME_SELECT) gm.repushTV();
+      else gm.skip();
+    }
+  };
+
+  gm._setPhase(PHASE.SCOREBOARD, BOARD_ORDER[0]);
+  players.forEach((p) => { p.spectator = true; });
+  gm._frozenRunway = { kind: "tutorial", remaining: 1000 };
+  simulateIntent(vip, A.BOARD_SHOW_ALL, {});
+  ok(rm.room.phase === PHASE.GAME_SELECT,
+    "(postgame15c) VIP BOARD_SHOW_ALL from SCOREBOARD opens the full game board");
+  ok(gm._frozenRunway === null,
+    "(postgame15d) BOARD_SHOW_ALL clears any paused intro/tutorial runway");
+  ok(players.every((p) => p.spectator === false),
+    "(postgame15e) BOARD_SHOW_ALL reactivates previous spectators");
 
   stopGM(gm);
 }

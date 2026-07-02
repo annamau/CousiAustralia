@@ -68,6 +68,7 @@ const rev0 = await awaitReveal("practice");
 ok(rev0?.d.data?.practice === true, "practice reveal flagged practice:true");
 ok(Array.isArray(rev0?.d.data?.correctOrder), "reveal has correctOrder[]");
 ok(Array.isArray(rev0?.d.data?.perScore), "reveal has perScore[]");
+ok(Array.isArray(rev0?.d.data?.playerOrders), "reveal has playerOrders[] for TV per-player order inspection");
 
 // 2) ALL scored rounds. The practice→scored1 hop is clean (no scoreboard). Between each
 //    pair of SCORED rounds the game emits a PARTIAL scoreboard; after the LAST scored
@@ -76,7 +77,12 @@ ok(Array.isArray(rev0?.d.data?.perScore), "reveal has perScore[]");
 for (let k = 1; k <= SCORED_ROUNDS; k++) {
   const r = await driveSortRound(`scored round ${k}`);
   ok(r && r.practice === false, `scored round ${k} is a SCORED round (practice:false)`);
-  await awaitReveal(`scored round ${k}`);
+  const reveal = await awaitReveal(`scored round ${k}`);
+  ok(Array.isArray(reveal?.d.data?.playerOrders) && reveal.d.data.playerOrders.length >= phones.length,
+    `scored round ${k}: reveal carries each player's submitted order`);
+  const firstOrder = reveal?.d.data?.playerOrders?.[0]?.order;
+  ok(Array.isArray(firstOrder) && firstOrder.every((b) => typeof b.correct === "boolean"),
+    `scored round ${k}: submitted-order rows carry red/blue correctness flags`);
   if (k < SCORED_ROUNDS) {
     // not the last scored round → a between-round partial scoreboard, then round k+1 starts.
     await awaitPartialScoreboard(tv, ok, { label: `after scored round ${k}`, minRound: k + 1 });

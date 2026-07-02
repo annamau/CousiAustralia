@@ -17,6 +17,9 @@ import { cousoThumb } from "../widgets/cousoThumb.js";
 import { HOST, ACTION } from "../../shared/protocol.js";
 
 let _lastData = null, _lastNet = null, _forceGrid = false;
+const SAY_PHRASE_COOLDOWN_MS = 8000;
+let _phraseCooldownUntil = 0;
+let _phraseCooldownTimer = null;
 
 export function renderCharacterSelect(app, data, net) {
   _lastData = data; _lastNet = net;
@@ -99,11 +102,15 @@ function buildPicked(root, data, net) {
   }
 
   const phrase = root.querySelector("#phrase");
-  if (phrase) phrase.addEventListener("click", () => {
-    net.intent(ACTION.SAY_PHRASE, {});
-    phrase.disabled = true; phrase.textContent = "…diciéndolo…";
-    setTimeout(() => { phrase.disabled = false; phrase.textContent = "QUE DIGA ALGO"; }, 2000);
-  });
+  if (phrase) {
+    syncPhraseButton(phrase);
+    phrase.addEventListener("click", () => {
+      if (Date.now() < _phraseCooldownUntil) return;
+      net.intent(ACTION.SAY_PHRASE, {});
+      _phraseCooldownUntil = Date.now() + SAY_PHRASE_COOLDOWN_MS;
+      syncPhraseButton(phrase);
+    });
+  }
 
   const cambiar = root.querySelector("#cambiar");
   if (cambiar) cambiar.addEventListener("click", () => { _forceGrid = true; rerender(); });
@@ -116,6 +123,29 @@ function pickedThumbSize() {
   // big but always fits: ~48% of the shorter viewport side, clamped
   const vh = window.innerHeight || 700, vw = window.innerWidth || 380;
   return Math.max(150, Math.min(280, Math.round(Math.min(vw, vh) * 0.48)));
+}
+
+function syncPhraseButton(btn) {
+  if (_phraseCooldownTimer) {
+    clearInterval(_phraseCooldownTimer);
+    _phraseCooldownTimer = null;
+  }
+  const tick = () => {
+    const remaining = Math.ceil((_phraseCooldownUntil - Date.now()) / 1000);
+    if (remaining > 0) {
+      btn.disabled = true;
+      btn.textContent = `ESPERA ${remaining}s`;
+      return;
+    }
+    btn.disabled = false;
+    btn.textContent = "QUE DIGA ALGO";
+    if (_phraseCooldownTimer) {
+      clearInterval(_phraseCooldownTimer);
+      _phraseCooldownTimer = null;
+    }
+  };
+  tick();
+  if (Date.now() < _phraseCooldownUntil) _phraseCooldownTimer = setInterval(tick, 250);
 }
 
 function initialOf(name) { return (name || "?").replace(/^(el |la |the )/i, "").charAt(0).toUpperCase(); }

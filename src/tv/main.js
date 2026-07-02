@@ -86,9 +86,17 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
 
   // single per-frame heartbeat: our tween engine + shake + particles + scene idle.
   // (We use our own Tweens, not GSAP — GSAP's ticker is frozen in this bundle.)
+  // While the Esc pause menu is open, the WORLD freezes as a still frame (no
+  // countdown drain, no shake, no particles, no scene idle, no game tweens).
+  // The pause menu's own tweens opt into ignorePause so it can still open/close.
+  // `pauseRef` is a late-bound handle: the menu is constructed further down.
+  let pauseRef = null;
   app.ticker.add((t) => {
     const dt = Math.min(t.deltaMS / 1000, 0.05); // clamp huge frames (tab refocus)
+    const paused = !!pauseRef?.visible;
+    Tweens.setPaused(paused);
     Tweens.update(dt);
+    if (paused) return; // freeze-frame behind the Esc menu
     Shake.update(dt, world);
     particles.update(dt);
     sm.update(dt);
@@ -132,6 +140,8 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
   // ONLY on a genuine COLD boot: PHASE.LOBBY with zero players joined. The moment anyone
   // has joined (or any later phase), a reload resumes in place — no repeated door anim.
   let _resumed = false;
+  let _livePhase = null;
+  let _liveGame = null;
   // ctx.send must be set BEFORE onWelcome may need it (for the resume prompt).
   // We assign it here (not after net.connect()) so the first onWelcome can already use it.
   ctx.send = (action, payload) => net.send("c2s/host", { action, payload });
@@ -145,16 +155,22 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
       // snapshot at boot, so a mid-party restart arrives here with the LIVE resumed
       // phase → jump straight to that scene. A cold/stale boot arrives in LOBBY with no
       // players → fall through to the normal broken-room start. (The host can still
-      // discard a resumed night via the TV's "Empezar de cero" corner button.)
+          // reset a live night via the TV pause menu's "Empezar de cero" button.)
       sm.current?.onWelcome?.(d);
-      if (snap && !_resumed && onIntro) {
+      if (snap) {
+        if (snap.phase) {
+          _livePhase = snap.phase;
+          _liveGame = snap.game || null;
+        }
         const joined = snap.roster?.players?.length || 0;
         const nightUnderway = (snap.phase && snap.phase !== PHASE.LOBBY) || joined > 0;
         if (nightUnderway) {
           _resumed = true;
           _introDone = true; // neutralize the trailer's one-shot goLobby
           const key = keyFor(snap.phase || PHASE.LOBBY, snap.game);
-          sm.goTo(key, snap.state || {}, { transition: false });
+          // A reconnect can happen while the TV is showing a stale board or old game.
+          // Trust the server snapshot and realign the visible scene immediately.
+          if (key !== sm.current?.key || onIntro) sm.goTo(key, snap.state || {}, { transition: false });
         }
       }
 
@@ -168,7 +184,12 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
       // payload is cached by lastTV/onTV below and replays once the lobby settles.
       if (sm.current?.key === GAME_INTRO_KEY || sm.current?.key === BROKEN_ROOM_KEY) return;
       const key = keyFor(d.phase, d.game);
-      if (key !== sm.current?.key) {
+      // Starting a new run of the SAME game sends PHASE.INTRO with the same scene key
+      // as the old running game. Recreate the scene so old sub-state visuals do not
+      // remain underneath the new run.
+      const restartSameGameScene = key === sm.current?.key && d.phase === PHASE.INTRO &&
+        d.game === _liveGame && _livePhase !== PHASE.INTRO;
+      if (key !== sm.current?.key || restartSameGameScene) {
         // The per-game gameplay scenes play their OWN themed box-morph reveal in
         // enter(); skip the generic black wipe for them so the reveal is visible.
         const GAME_SCENES = new Set([SCENE.FIBBAGE, SCENE.SPLIT, SCENE.QUIXORT, SCENE.SURVIVE, SCENE.BRACKET, SCENE.TEEKO]);
@@ -177,6 +198,8 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
       } else {
         sm.onPhase(d.state);
       }
+      _livePhase = d.phase;
+      _liveGame = d.game || null;
     },
     onTV: (scene, data) => {
       lastTV.set(scene, data); // cache so onSettled can replay after a swap
@@ -193,6 +216,7 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
 
   // Escape pause menu — a TV overlay above all scenes
   const pause = new PauseMenu(ctx.send);
+  pauseRef = pause; // ticker freeze-frame gate (declared next to the heartbeat above)
   world.sortableChildren = true;
   pause.zIndex = 99999;
   world.addChild(pause);
@@ -203,22 +227,26 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
   // OUTSIDE the card. (Previously resume only ran on the Esc key, so clicking out left
   // the game/music/video frozen.) close() fires this once.
   pause._onClose = () => {
-    AudioManager.resumeMusic();
+    Tweens.setPaused(false);
+    AudioManager.resumeAll();
     ctx.send(HOST.RESUME, {});
     sm.current?.onPause?.(false);
   };
 
-  // Bottom-right "✕ Empezar de cero" — discards a resumed/in-progress night
-  // (two-tap confirm → HOST.FRESH_NIGHT → server resets to the LOBBY). The ticker's
-  // syncForScene() shows it once a night is underway, hides it on the boot screen.
-  // "Empezar de cero" now lives in the Esc pause menu (two-tap confirm) — no corner button.
+  // "Empezar de cero" now lives in the Esc pause menu (two-tap confirm →
+  // HOST.NEW_NIGHT: reset scores/coins, unlock character picks, return to the join lobby).
   // P2b: SCENE.LOBBY is now the join screen; SCENE.GAME_SELECT is the board.
   // Both are treated as "on the board" for the pause-menu context so Escape shows
   // the right controls from either pre-game screen.
   const BOARD_KEYS = new Set([SCENE.LOBBY, SCENE.GAME_SELECT]);
   const isBoard = () => BOARD_KEYS.has(sm.current?.key);
-  // "inGame" = somewhere a per-game lobby exists to return to (a game / its lobby / its scoreboard)
-  const inGame = () => !isBoard() && sm.current?.key !== SCENE.CEREMONY;
+  // Return-to-selection appears only during real game flow, not the local cabinet
+  // intro/trailer or the final ceremony.
+  const RETURNABLE_KEYS = new Set([
+    SCENE.GAME_LOBBY, SCENE.TUTORIAL, SCENE.SCOREBOARD, SCENE.PORTAL,
+    ...Object.values(GAME),
+  ]);
+  const canReturnToGameSelection = () => RETURNABLE_KEYS.has(sm.current?.key);
 
   // Fullscreen toggle (F). Entering fullscreen LOCKS the Escape key to the page
   // (Keyboard Lock API) so a single Esc opens the pause menu instead of the browser
@@ -244,11 +272,11 @@ import { PHASE, SCENE, GAME, HOST } from "../shared/protocol.js";
     if (e.key === "f" || e.key === "F") { toggleFullscreen(); return; }
     if (e.key === "Escape") {
       const wasOpen = pause.visible;
-      pause.toggle({ onBoard: isBoard(), inGame: inGame() });
+      pause.toggle({ onBoard: isBoard(), inGame: canReturnToGameSelection() });
       // Opening Esc FREEZES the whole moment: music, the server game-timers (HOST.PAUSE),
       // and the current scene's video (scene.onPause). RESUMING is handled by the menu's
       // _onClose hook so it fires on EVERY close path (Esc, SEGUIR, click-outside).
-      if (!wasOpen) { AudioManager.pauseMusic(); ctx.send(HOST.PAUSE, {}); sm.current?.onPause?.(true); }
+      if (!wasOpen) { Tweens.setPaused(true); AudioManager.pauseAll(); ctx.send(HOST.PAUSE, {}); sm.current?.onPause?.(true); }
       return;
     }
     if (pause.visible) return; // menu open swallows hotkeys

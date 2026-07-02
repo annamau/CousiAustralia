@@ -67,7 +67,7 @@ html, body {
 
 /* chunky press buttons (the "sticker" press) */
 .big-btn {
-  height: 68px; font-family: var(--display); font-weight: 400; font-size: 28px; letter-spacing: .5px;
+  height: 68px; flex-shrink: 0; font-family: var(--display); font-weight: 400; font-size: 28px; letter-spacing: .5px;
   border: 4px solid var(--ink); border-radius: 18px; color: var(--ink);
   background: var(--gold); box-shadow: 0 7px 0 var(--ink); cursor: pointer; margin-top: 6px;
 }
@@ -155,10 +155,18 @@ html, body {
 }
 
 /* text entry */
+.screen.entry { gap: 10px; }
+.entry .survive-prompt {
+  font-size: clamp(18px, 5vw, 22px);
+  line-height: 1.16;
+  padding: 12px 14px;
+  margin: 0;
+}
 .entry textarea {
   font-family: var(--body); font-weight: 800; font-size: 22px; color: var(--ink);
   background: var(--paper); border: 4px solid var(--ink); border-radius: 16px;
   padding: 14px 16px; outline: none; resize: none; box-shadow: 4px 4px 0 rgba(28,26,38,.45);
+  min-height: 104px; flex: 1 1 112px;
 }
 .entry textarea:focus { border-color: var(--coral); }
 .counter { text-align: right; font-size: 15px; color: var(--cream2); font-weight: 800; }
@@ -174,8 +182,31 @@ html, body {
 .opt-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--ink); }
 .opt-btn.disabled { opacity: .5; box-shadow: none; cursor: default; background: var(--cream2); }
 .opt-btn .mine { font-size: 13px; color: var(--coral); font-weight: 800; white-space: nowrap; }
+.like-screen { gap: 10px; }
+.like-hint { text-align: center; color: var(--sage); font-weight: 900; font-size: 15px; margin-top: -4px; }
+.like-options { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 4px; }
+.opt-btn.like-opt { min-height: 58px; font-size: 19px; }
+.opt-btn.like-opt.sel { background: var(--sage); box-shadow: 0 6px 0 var(--gold); }
+.like-mark {
+  flex: none; font-family: var(--display); font-weight: 400; font-size: 15px;
+  color: var(--coral); border: 3px solid var(--ink); border-radius: 999px;
+  padding: 4px 10px; background: var(--cream);
+}
+.like-opt.sel .like-mark { color: var(--ink); background: var(--gold); }
+.like-submit { margin-top: 4px; }
 
 /* Survive twist context block */
+.twist-cat {
+  background: var(--gold); color: var(--ink); border: 4px solid var(--ink); border-radius: 14px;
+  padding: 10px 14px; box-shadow: 4px 4px 0 rgba(28,26,38,.35);
+}
+.twist-cat span {
+  display: block; font-size: 12px; letter-spacing: .04em; opacity: .78; font-weight: 900;
+}
+.twist-cat strong {
+  display: block; font-family: var(--display); font-weight: 400; font-size: clamp(22px, 6vw, 30px);
+  line-height: .98; margin-top: 2px;
+}
 .twist-ctx { background: var(--surface); border: 4px solid var(--ink); border-radius: 14px; padding: 12px 14px; box-shadow: 4px 4px 0 rgba(28,26,38,.35); }
 .twist-by { font-size: 14px; color: var(--gold); font-weight: 800; }
 .twist-orig { font-size: 20px; color: var(--cream); font-weight: 800; margin: 4px 0; }
@@ -183,12 +214,15 @@ html, body {
 
 /* drag-sort (Quixort) — touch-action:none is MANDATORY (research: iOS claims the
    touch for scrolling before pointerdown otherwise). */
-.reorder .prompt.small { font-size: 20px; padding: 12px 14px; }
-.axis { text-align: center; font-weight: 800; font-size: 17px; color: var(--gold); margin: 0 0 6px; }
+.reorder { gap: clamp(6px, 1.5dvh, 14px); }
+.reorder .me-chip.small { padding: 7px 16px; font-size: 17px; }
+.reorder .prompt.small { font-size: clamp(16px, 4.5vw, 20px); padding: 10px 12px; line-height: 1.08; }
+.axis { text-align: center; font-weight: 800; font-size: clamp(14px, 3.8vw, 17px); color: var(--gold); margin: 0; line-height: 1.08; }
 .practice-badge { align-self: center; background: var(--sage); color: var(--ink); border: 3px solid var(--ink); border-radius: 999px; padding: 5px 14px; font-weight: 800; font-size: 14px; }
-.ds-holder { position: relative; }
+.ds-holder { position: relative; flex: 0 0 auto; min-height: 0; width: 100%; }
+.reorder #ds-go { position: relative; z-index: 20; margin-top: 0; height: clamp(56px, 9dvh, 68px); }
 .ds-row {
-  position: absolute; left: 0; right: 0; height: 64px;
+  position: absolute; left: 0; right: 0; height: var(--ds-row-h, 64px);
   display: flex; align-items: center; gap: 12px; padding: 0 14px;
   background: var(--paper); border: 4px solid var(--ink); border-radius: 14px;
   color: var(--ink); font-weight: 800; font-size: 18px; box-shadow: 0 5px 0 var(--ink);
@@ -196,9 +230,9 @@ html, body {
   transition: transform .14s ease;
 }
 .ds-row.dragging { transition: none; box-shadow: 0 9px 0 var(--ink); transform-origin: center; z-index: 10; filter: brightness(1.04); }
-.ds-num { width: 30px; height: 30px; flex: none; display: flex; align-items: center; justify-content: center; background: var(--gold); color: var(--ink); border: 3px solid var(--ink); border-radius: 50%; font-size: 15px; }
-.ds-label { flex: 1; line-height: 1.1; font-size: 17px; }
-.ds-grip { flex: none; color: #b9ad97; font-size: 26px; }
+.ds-num { width: clamp(25px, 7vw, 30px); height: clamp(25px, 7vw, 30px); flex: none; display: flex; align-items: center; justify-content: center; background: var(--gold); color: var(--ink); border: 3px solid var(--ink); border-radius: 50%; font-size: clamp(12px, 3.5vw, 15px); }
+.ds-label { flex: 1; line-height: 1.04; font-size: clamp(13px, 4vw, 17px); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.ds-grip { flex: none; color: #b9ad97; font-size: clamp(19px, 6vw, 26px); }
 
 /* binary SÍ / NO (Split the Room) */
 .vbin { display: flex; flex-direction: column; }
@@ -248,6 +282,70 @@ html, body {
 }
 .bet-amt:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--ink); }
 .bet-amt.sel { background: #ef7d34; color: var(--ink); box-shadow: 0 5px 0 var(--ink); }
+
+/* Bracketeering tie-breaker: one huge rapid-tap target per assigned team. */
+.tie-tap {
+  justify-content: center;
+  align-items: stretch;
+  gap: 16px;
+}
+.tie-kicker {
+  margin: 0;
+  text-align: center;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: clamp(22px, 7vw, 36px);
+  color: #ef7d34;
+  letter-spacing: .5px;
+}
+.tie-side {
+  margin: 0;
+  text-align: center;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: clamp(28px, 10vw, 52px);
+  color: var(--cream);
+}
+.tie-side.a { color: #ef7d34; }
+.tie-side.b { color: #f4d35e; }
+.tie-tap-btn {
+  flex: 1 1 auto;
+  min-height: 260px;
+  border: 6px solid var(--ink);
+  border-radius: 26px;
+  color: var(--ink);
+  box-shadow: 0 11px 0 var(--ink);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.tie-tap-btn.a { background: #ef7d34; }
+.tie-tap-btn.b { background: #f4d35e; }
+.tie-tap-btn:active { transform: translateY(7px) scale(.99); box-shadow: 0 4px 0 var(--ink); }
+.tie-tap-btn span {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: clamp(58px, 20vw, 112px);
+  line-height: .9;
+}
+.tie-tap-btn b {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: clamp(42px, 14vw, 82px);
+  line-height: 1;
+}
+.tie-help {
+  margin: 0;
+  text-align: center;
+  color: var(--cream2);
+  font-size: 17px;
+}
 
 /* locked "sent" state */
 .locked { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
@@ -352,34 +450,38 @@ html, body {
    touch-action:none on the canvas is MANDATORY: iOS Safari claims the touch for
    scrolling/zoom before pointerdown fires otherwise. The swatch fill comes from an
    inline --sw custom property (NOT --ink, which is the global dark ink color). */
-.draw .prompt.small { font-size: 18px; padding: 12px 14px; }
+.draw { gap: clamp(6px, 1.4vh, 14px); } /* tighten the .screen flex gap so a short viewport has room left for the canvas */
+.draw .prompt.small { font-size: clamp(14px, 4vw, 18px); padding: clamp(8px, 1.6vh, 12px) 14px; }
 .draw-wrap {
-  align-self: center; width: 100%; max-width: 380px;
+  /* Capped by BOTH width and height — on a short phone (or one with heavy browser
+     chrome eating vertical space) the square canvas must shrink to leave room for
+     the prompt + tool rows + LISTO below it, not just fit the screen's width. */
+  align-self: center; width: min(100%, 380px, 46vh); max-width: 380px;
   border: 5px solid var(--ink); border-radius: 18px; overflow: hidden;
-  box-shadow: 4px 4px 0 rgba(28,26,38,.4); background: #fffdf7;
+  box-shadow: 4px 4px 0 rgba(28,26,38,.4); background: #fffdf7; flex-shrink: 0;
 }
 .draw-canvas {
   display: block; width: 100%; aspect-ratio: 1 / 1; height: auto;
   touch-action: none; -webkit-user-select: none; user-select: none; cursor: crosshair;
 }
-.draw-tools { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
-.ink-row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.draw-tools { display: flex; flex-direction: column; gap: clamp(6px, 1.2vh, 12px); margin-top: 4px; flex-shrink: 0; }
+.ink-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .ink {
-  width: 42px; height: 42px; border-radius: 50%; border: 4px solid var(--ink);
+  width: clamp(32px, 8vw, 42px); height: clamp(32px, 8vw, 42px); border-radius: 50%; border: 4px solid var(--ink);
   background: var(--sw, var(--ink)); padding: 0; cursor: pointer; box-shadow: 0 4px 0 var(--ink);
 }
 .ink.sel { outline: 4px solid var(--gold); outline-offset: 2px; }
-.size-row { display: flex; gap: 12px; justify-content: center; }
+.size-row { display: flex; gap: 10px; justify-content: center; }
 .sz {
-  min-width: 56px; height: 48px; border: 4px solid var(--ink); border-radius: 14px;
+  min-width: 48px; height: clamp(38px, 6vh, 48px); border: 4px solid var(--ink); border-radius: 14px;
   background: var(--paper); display: flex; align-items: center; justify-content: center;
   cursor: pointer; box-shadow: 0 4px 0 var(--ink);
 }
 .sz span { display: block; border-radius: 50%; background: var(--ink); }
 .sz.sel { background: var(--gold); }
-.draw-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 4px; }
+.draw-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 0; flex-shrink: 0; }
 .mini-btn {
-  min-height: 48px; padding: 0 18px; font-family: var(--body); font-weight: 800; font-size: 16px;
+  min-height: clamp(40px, 6vh, 48px); padding: 0 16px; font-family: var(--body); font-weight: 800; font-size: 15px;
   color: var(--ink); background: var(--paper); border: 4px solid var(--ink); border-radius: 14px;
   box-shadow: 0 5px 0 var(--ink); cursor: pointer;
 }
@@ -387,40 +489,71 @@ html, body {
 .mini-btn.coral { background: var(--coral); color: var(--cream); }
 .idea-box {
   background: var(--surface); color: var(--cream); border: 4px solid var(--ink); border-radius: 14px;
-  padding: 12px 14px; font-weight: 800; font-size: 18px; box-shadow: 4px 4px 0 rgba(28,26,38,.35);
+  padding: 10px 14px; font-weight: 800; font-size: clamp(14px, 3.8vw, 18px); box-shadow: 4px 4px 0 rgba(28,26,38,.35);
+  flex-shrink: 0;
 }
 
-/* Tee K.O. build screen — shirt preview + dealt arts/slogans */
-.build .prompt.small { font-size: 18px; padding: 12px 14px; }
+/* Tee K.O. build screen — two independent carousels (browse with the arrows,
+   tap the centered card to commit a pick) drive a live shirt preview. Every
+   section is flex-shrink/clamp()-sized (vh-driven, same trick as .draw-wrap)
+   so the whole stack — preview + both carousels + CONFIRMAR — fits inside
+   100dvh with CONFIRMAR always pinned at the bottom (it keeps the global
+   .big-btn flex-shrink:0); no scrolling, even on a short phone. */
+.build { gap: clamp(4px, 1vh, 10px); }
+.build .prompt.small { font-size: clamp(13px, 3.6vw, 16px); padding: 8px 14px; flex-shrink: 0; }
+.build-sub { font-family: var(--display); font-weight: 400; font-size: clamp(12px, 3.4vw, 15px); color: var(--gold); margin: 0; letter-spacing: .5px; display: flex; justify-content: center; gap: 8px; flex-shrink: 0; }
+.build-count { color: var(--cream2); }
+
+/* live shirt preview — an SVG collar+shoulders+body silhouette (mirrors
+   TeeKoScene._shirtCard's Graphics path) with the currently-browsed art as a
+   chest print and the currently-browsed slogan below it. The only TRULY
+   flexible section (flex:1, no min-height floor) so it's what shrinks first
+   on a short viewport, leaving both carousels + CONFIRMAR untouched. */
 .shirt-preview {
-  align-self: center; width: 100%; max-width: 320px; display: flex; flex-direction: column;
-  align-items: center; gap: 10px; background: var(--paper); border: 5px solid var(--ink);
-  border-radius: 18px; padding: 16px; box-shadow: 4px 4px 0 rgba(28,26,38,.4);
+  position: relative; align-self: center; flex: 1 1 auto; min-height: 0;
+  width: auto; max-width: 60vw; aspect-ratio: 200 / 220; max-height: 100%;
+  display: flex;
 }
-.shirt-art {
-  width: 200px; height: 200px; border: 4px dashed var(--ink); border-radius: 14px;
-  display: flex; align-items: center; justify-content: center; overflow: hidden; background: var(--cream2);
+.shirt-svg { width: 100%; height: 100%; display: block; }
+/* cream2 = the same tee fill TeeKoScene uses on the TV, so phone + TV match */
+.shirt-body { fill: var(--cream2); stroke: var(--ink); stroke-width: 5; stroke-linejoin: round; }
+/* print + slogan sit INSIDE the shirt body (body spans x 31%–69%, y ~30%–94% of
+   the 200×220 viewBox) — % offsets below are derived from that path, so neither
+   ever spills past the shirt's edges onto the background. */
+.shirt-print {
+  position: absolute; left: 34%; top: 33%; width: 32%; height: 30%;
+  background-size: contain; background-position: center; background-repeat: no-repeat;
 }
-.shirt-art img { max-width: 100%; max-height: 100%; display: block; }
-.shirt-art .ph { color: #9a917f; font-weight: 800; font-size: 15px; text-align: center; }
-.shirt-slogan { font-family: var(--display); font-weight: 400; font-size: 22px; color: var(--ink); text-align: center; line-height: 1.1; }
-.build-sub { font-family: var(--display); font-weight: 400; font-size: 17px; color: var(--gold); margin: 8px 0 0; letter-spacing: .5px; }
-.art-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
-.art-cell {
-  aspect-ratio: 1 / 1; border: 4px solid var(--ink); border-radius: 12px; overflow: hidden;
-  background: var(--paper); padding: 0; cursor: pointer; box-shadow: 0 5px 0 var(--ink);
+.shirt-slogan {
+  position: absolute; left: 33%; right: 33%; top: 66%;
+  margin: 0; text-align: center; font-family: var(--body); font-weight: 800;
+  font-size: clamp(10px, 3vw, 13px); line-height: 1.15; color: var(--ink);
+  overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
 }
-.art-cell img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
-.art-cell:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--ink); }
-.art-cell.sel { border-color: var(--sage); box-shadow: 0 5px 0 var(--sage); outline: 3px solid var(--sage); }
-.slogan-list { display: flex; flex-direction: column; gap: 10px; }
-.slogan-cell {
-  min-height: 54px; text-align: left; font-family: var(--body); font-weight: 800; font-size: 18px;
-  color: var(--ink); background: var(--paper); border: 4px solid var(--ink); border-radius: 14px;
-  padding: 12px 16px; box-shadow: 0 5px 0 var(--ink); cursor: pointer;
+
+.carousel { flex-shrink: 0; display: flex; flex-direction: column; gap: 4px; }
+.car-row { display: flex; align-items: center; gap: clamp(6px, 2vw, 12px); height: clamp(46px, 9vh, 64px); }
+.car-arrow {
+  flex: none; width: clamp(40px, 9vh, 48px); height: clamp(40px, 9vh, 48px); font-size: 24px; line-height: 1;
+  font-family: var(--display); font-weight: 400; color: var(--ink);
+  background: var(--paper); border: 4px solid var(--ink); border-radius: 50%;
+  box-shadow: 0 4px 0 var(--ink); cursor: pointer;
 }
-.slogan-cell:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--ink); }
-.slogan-cell.sel { border-color: var(--sage); box-shadow: 0 5px 0 var(--sage); outline: 3px solid var(--sage); }
+.car-arrow:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+.car-arrow:disabled { opacity: .4; box-shadow: 0 4px 0 var(--ink); transform: none; }
+.car-card {
+  flex: 1 1 auto; min-width: 0; height: 100%;
+  border: 4px solid var(--ink); border-radius: 14px; background: var(--paper);
+  box-shadow: 0 4px 0 var(--ink); cursor: pointer; padding: 6px 10px;
+}
+.car-card:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+.car-card.sel { border-color: var(--sage); box-shadow: 0 4px 0 var(--sage); outline: 3px solid var(--sage); }
+.art-card { display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.art-card img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+.slogan-card {
+  display: flex; align-items: center; justify-content: center; text-align: center; overflow: hidden;
+  font-family: var(--body); font-weight: 800; font-size: clamp(12px, 3.4vw, 16px); color: var(--ink); line-height: 1.2;
+}
 
 /* ── P3: VIP board-remote (GAME_SELECT_REMOTE) ────────────────────────────────
    Scroll-free; reuses .screen, .vip-badge, .big-btn, .wait-vip. */
@@ -448,6 +581,10 @@ html, body {
 .remote-start {
   width: 100%; max-width: 360px;
   font-size: 30px; height: 72px;
+}
+.postgame-actions {
+  display: flex; flex-direction: column; gap: 18px;
+  width: 100%; max-width: 360px;
 }
 /* VIP aux buttons (VER MARCADOR / TERMINAR LA NOCHE) — smaller than EMPEZAR */
 .remote-aux {

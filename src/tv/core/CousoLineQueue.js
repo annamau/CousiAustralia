@@ -18,12 +18,14 @@ export class CousoLineQueue {
    * @param {Container} opts.layer  display layer to mount the bubble in
    * @param {(t:any)=>void} opts.track  scene.track — registers tweens so exit() kills them
    * @param {(action:string,payload:object)=>void} opts.send  ctx.send — issues HOST.CUE_DONE
+   * @param {(line:object)=>({x:number,y:number}|null)} opts.anchorFor  finds bubble anchor
    */
-  constructor({ layer, track, send } = {}) {
+  constructor({ layer, track, send, anchorFor } = {}) {
     this._layer = layer;
     this._track = track || (() => {});
     this._send = send || (() => {});
-    this._q = [];          // pending {text,name,character,id}
+    this._anchorFor = anchorFor || (() => null);
+    this._q = [];          // pending {text,name,character,playerId,id}
     this._live = null;     // the live showSpeechBubble handle (or null)
   }
 
@@ -34,6 +36,7 @@ export class CousoLineQueue {
       text: args.text || "",
       name: args.name || "",
       character: args.character || null,
+      playerId: args.playerId || null,
       id: args.id,
     });
     this._pump();
@@ -49,6 +52,7 @@ export class CousoLineQueue {
       name: head.name,
       layer: this._layer,
       track: this._track,
+      anchor: this._anchorFor(head),
       onDone: () => {
         this._live = null;
         if (head.id != null) this._send(HOST.CUE_DONE, { id: head.id });

@@ -8,8 +8,9 @@
 //   S2C.TV "split_the_room" payload:
 //     state:"fill"   → { state, author:{id,name}, dilemmaTemplate, count, total, seconds }
 //     state:"vote"   → { state, dilemma, count, total, seconds }
-//     state:"reveal" → { state, dilemma, si, no, voters, siPct, noPct,
-//                        superSplit:bool, author:{id,name}, points, drinkRule? }
+//     state:"reveal" → { state, dilemma, si, no, voters, siPct, noPct, superSplit:bool,
+//                        author:{id,name}, points, roundPts, timeBonus, cumulativeScore,
+//                        drinkRule?, isFinal:bool }
 //
 //   S2C.PROMPT per player:
 //     screen:"text_entry"  → author during fill: { prompt, placeholder, maxLen, seconds, action:"submit_fill" }
@@ -17,17 +18,77 @@
 //     screen:"wait"        → everyone else in each phase
 //
 // Scoring formula (CONTRACT.md §6 + RESEARCH_FINDINGS §D):
-//   siPct   = round(100 * si / voters)   (voters = si + no; 0 voters → 0 pts, no award)
-//   pts     = round(500 * (1 - |50 - siPct| / 50))   (max 500 at perfect 50/50)
+//   siPct    = round(100 * si / voters)   (voters = si + no; 0 voters → 0 pts, no award)
+//   Only splits inside score_window_pct points of 50/50 score. Within that
+//   window: roundPts = round(base * (1 - |50 - siPct| / score_window_pct)).
+//   This keeps landslides at 0 instead of rewarding "not quite unanimous" rooms.
 //   SUPER SPLIT: evenSplit = Math.abs(si - no) <= (voters % 2 === 0 ? 0 : 1)
-//     → if isSuperSplit → award 1000 instead (override pts)
+//     → if isSuperSplit → roundPts becomes 1000 instead (override base)
+//   TIME BONUS (standard rounds only, never the final round, never on a Super Split):
+//     0..time_bonus_max, only if roundPts > 0, scaled linearly by how much of
+//     the vote window was left when the room finished voting (see computeTimeBonus).
+//     points = roundPts + timeBonus.
 //   Author does NOT vote. Closest-even-split at odd voter counts counts as SUPER SPLIT.
 //
-// Rounds: one dilemma per player (author rotates), capped at max_rounds from config.
+// Rounds: FIXED at 3 regardless of player count (2 standard + 1 final), matching the
+// real game's envelope (research: Party Pack 5, 2018 — round count scales with player
+// count in the tiers 3-5p=3 rounds / 6+p=2 rounds, not 1-per-player; we pick the
+// simpler "always 3" tier rather than replicating the player-count branching). The
+// final round is structurally different (announcer copy), NOT worth more points —
+// there is no round-to-round score multiplier in the real game.
 
 import { GAME, SCREEN, SCENE, CUE, ACTION } from "../../src/shared/protocol.js";
+import { filterUnused, markUsed } from "../contentHistory.js";
 
 // ─── Pure-function helpers (exported for tests) ───────────────────────────────
+
+const DEFAULT_BASE_POINTS = 500;
+const DEFAULT_SCORE_WINDOW_PCT = 20;
+const DEFAULT_FILL_FALLBACK = "algo que dividiría la sala";
+const LOCAL_SENTINEL = "\u0001";
+
+const TOKEN_FALLBACKS = {
+  PABLO: "Pablo",
+  APODO: "Pablo",
+  APODO_2: "Pablo",
+  CIUDAD: "su ciudad",
+  EQUIPO: "su equipo",
+  PABLO_EX: "su ex",
+  PABLO_EX_2: "otra ex",
+  PABLO_EX_3: "otra ex",
+  LIGUE_RANDOM: "un ligue random",
+  CITA_DESASTRE: "una cita desastrosa",
+  TRABAJO: "su antiguo curro",
+  TRABAJO_2: "otro curro",
+  TRABAJO_SOÑADO: "su trabajo soñado",
+  BORRACHERA: "aquella borrachera",
+  VOMITO_LUGAR: "un sitio terrible",
+  DESPERTAR: "un despertar lamentable",
+  DECISION_TONTA: "aquella decisión tonta",
+  DECISION_TONTA_2: "otra decisión tonta",
+  COMPRA_ABSURDA: "una compra absurda",
+  TATUAJE: "un tatuaje dudoso",
+  MOMENTO_CRINGE: "un momento cringe",
+  MENTIRA: "una mentira suya",
+  VICIO: "su vicio favorito",
+  VICIO_2: "otro vicio",
+  MANIA: "una manía suya",
+  COMIDA_GUARRA: "una comida imposible",
+  APP_MOVIL: "una app",
+  TACAÑO: "su lado tacaño",
+  RAZON_AUSTRALIA: "la versión oficial de Australia",
+  RAZON_FALSA_AUS: "la verdadera razón de Australia",
+  CIUDAD_AUS: "Australia",
+  CURRO_AUS: "un curro en Australia",
+  PLAN_AUS: "su plan australiano",
+  TIEMPO_AUS: "un tiempo sospechoso",
+  FRASE_PABLO: "su frase de siempre",
+  FRASE_PABLO_2: "otra frase de Pablo",
+  FRASE_LIGAR: "su frase para ligar",
+  AMIGO: "un amigo",
+  AMIGO_PAGANO: "un amigo pagano",
+  AMIGO_MALA_INFLUENCIA: "su mala influencia",
+};
 
 /**
  * Splice the author's fill text into a dilemma template.
@@ -45,21 +106,27 @@ export function spliceFill(template, fill) {
 }
 
 /**
- * Compute the split score for an author.
- * pts = round(500 * (1 - |50 - siPct| / 50))
- *   where siPct = round(100 * si / voters)
+ * Compute the split score for an author. Landslides score 0. A response must
+ * land inside maxDistancePct points from 50/50, then scales up as it approaches
+ * the center.
  *
  * Returns 0 when voters === 0 (no one could vote).
  *
  * @param {number} si   - number of SÍ votes
  * @param {number} no   - number of NO votes
- * @returns {number} base score 0–500
+ * @param {{basePoints?: number, maxDistancePct?: number}} opts
+ * @returns {number} base score 0..basePoints
  */
-export function computeSplitScore(si, no) {
+export function computeSplitScore(si, no, opts = {}) {
   const voters = si + no;
   if (voters === 0) return 0;
+  const basePoints = opts.basePoints ?? DEFAULT_BASE_POINTS;
+  const maxDistancePct = opts.maxDistancePct ?? DEFAULT_SCORE_WINDOW_PCT;
+  if (!(basePoints > 0) || !(maxDistancePct > 0)) return 0;
   const siPct = Math.round((100 * si) / voters);
-  return Math.round(500 * (1 - Math.abs(50 - siPct) / 50));
+  const distance = Math.abs(50 - siPct);
+  if (distance >= maxDistancePct) return 0;
+  return Math.round(basePoints * (1 - distance / maxDistancePct));
 }
 
 /**
@@ -82,6 +149,25 @@ export function isSuperSplit(si, no, voters) {
   return diff <= allowedDiff;
 }
 
+/**
+ * Time Bonus (real-rule-fidelity gap, standard rounds only — never in the final
+ * round, see startFill's isLastRound gate): faster full-room consensus = more
+ * points, scaled LINEARLY from `max` (instant vote) down to 0 (right at the
+ * deadline or later). Caller passes the wall-clock gap directly so this stays a
+ * pure function: `remainingMs = deadlineMs - closedAtMs`, clamped here.
+ *
+ * @param {number} remainingMs  - ms left on the clock when the room finished voting
+ *                                 (deadlineMs - closedAtMs; negative/0 → no bonus)
+ * @param {number} windowMs     - the full vote window in ms (e.g. vote_seconds*1000)
+ * @param {number} max          - point value at remainingMs === windowMs (instant)
+ * @returns {number} bonus 0..max
+ */
+export function computeTimeBonus(remainingMs, windowMs, max) {
+  if (!(windowMs > 0) || !(max > 0)) return 0;
+  const clamped = Math.max(0, Math.min(windowMs, remainingMs));
+  return Math.round(max * (clamped / windowMs));
+}
+
 // ─── Module state factory ─────────────────────────────────────────────────────
 
 function makeSplitState() {
@@ -100,9 +186,14 @@ function makeSplitState() {
 }
 
 function pickDilemmas(bank, count) {
+  // Cross-game/cross-night exclusion BEFORE tier-bucketing, so the tier 1→2→3
+  // progression below is completely unaffected — it just runs over a smaller
+  // (or, once exhausted, freshly-reset-to-full) candidate pool.
+  const candidates = filterUnused(GAME.SPLIT, "dilemmas", bank.items, count);
+
   // Tier progression: tier 1 first, then 2, then 3 (CONTRACT §6 / bank config)
   const byTier = { 1: [], 2: [], 3: [] };
-  for (const item of bank.items) {
+  for (const item of candidates) {
     const t = item.tier ?? 1;
     (byTier[t] || byTier[1]).push(item);
   }
@@ -118,7 +209,9 @@ function pickDilemmas(bank, count) {
 
   // Interleave: take from tier 1 first, then 2, then 3
   const ordered = [...byTier[1], ...byTier[2], ...byTier[3]];
-  return ordered.slice(0, Math.min(count, ordered.length));
+  const picked = ordered.slice(0, Math.min(count, ordered.length));
+  markUsed(GAME.SPLIT, "dilemmas", picked.map((it) => it.id));
+  return picked;
 }
 
 function buildAuthorOrder(players) {
@@ -136,6 +229,43 @@ function buildAuthorOrder(players) {
 /** Format the dilemma template for display: {{BLANK}} → "______" */
 function templateForDisplay(raw) {
   return raw.replace("{{BLANK}}", "______");
+}
+
+function tokenFallback(key) {
+  return TOKEN_FALLBACKS[key] || "algo de Pablo";
+}
+
+function hideUnresolvedSingleTokens(str) {
+  if (typeof str !== "string" || str.indexOf("{") === -1) return str;
+  const stash = [];
+  let s = str.replace(/\{\{[^}]+\}\}/g, (m) => LOCAL_SENTINEL + (stash.push(m) - 1) + LOCAL_SENTINEL);
+  s = s.replace(/\{([A-Z0-9_ÑÁÉÍÓÚ]+)\}/g, (_, key) => tokenFallback(key));
+  return s.replace(new RegExp(LOCAL_SENTINEL + "(\\d+)" + LOCAL_SENTINEL, "g"), (_, i) => stash[Number(i)]);
+}
+
+function resolveLiveTemplate(ctx, value) {
+  return hideUnresolvedSingleTokens(ctx.resolveTokens(String(value || "")));
+}
+
+function resolveLiveText(ctx, value) {
+  return templateForDisplay(resolveLiveTemplate(ctx, value)).replace(/\s+/g, " ").trim();
+}
+
+function pickCleanExample(ctx, examples, fallback = DEFAULT_FILL_FALLBACK) {
+  const cleaned = (Array.isArray(examples) ? examples : [])
+    .map((example) => resolveLiveText(ctx, example))
+    .filter(Boolean);
+  if (cleaned.length === 0) return fallback;
+  return cleaned[Math.floor(Math.random() * cleaned.length)];
+}
+
+function fallbackFill(ctx, dilemma) {
+  return pickCleanExample(ctx, dilemma?.blank_examples, DEFAULT_FILL_FALLBACK);
+}
+
+function runtimeFill(state, ctx, dilemma) {
+  const text = String(state.fill || "").trim();
+  return text || fallbackFill(ctx, dilemma);
 }
 
 // ─── Sub-state: FILL ──────────────────────────────────────────────────────────
@@ -159,9 +289,9 @@ function startFill(state, ctx) {
   const maxLen = ctx.config.blank_char_limit ?? 80;
   state.fillDeadline = Date.now() + fillSeconds * 1000;
 
-  const rawTemplate = ctx.resolveTokens(dilemma.dilemma);
+  const rawTemplate = resolveLiveTemplate(ctx, dilemma.dilemma);
   const displayTemplate = templateForDisplay(rawTemplate);
-  const dilemmaShort = ctx.resolveTokens(dilemma.dilemma_short || dilemma.dilemma);
+  const dilemmaShort = resolveLiveText(ctx, dilemma.dilemma_short || dilemma.dilemma);
 
   const totalPlayers = ctx.players().length;
 
@@ -179,19 +309,16 @@ function startFill(state, ctx) {
   });
 
   // Author: text_entry prompt with examples from the bank as placeholder
-  const examples = dilemma.blank_examples || [];
-  const placeholder = examples.length > 0
-    ? examples[Math.floor(Math.random() * examples.length)]
-    : "Escribe algo que divida la sala...";
+  const placeholder = pickCleanExample(ctx, dilemma.blank_examples, "Escribe algo que divida la sala...");
 
   ctx.promptPlayer(author.id, SCREEN.TEXT_ENTRY, {
     prompt: displayTemplate,
-    promptShort: ctx.resolveTokens(dilemmaShort),
+    promptShort: dilemmaShort,
     placeholder,
     maxLen,
     seconds: fillSeconds,
     action: "submit_fill",
-    hint: dilemma.blank_hint || null,
+    hint: dilemma.blank_hint ? resolveLiveText(ctx, dilemma.blank_hint) : null,
   });
 
   // Everyone else: wait screen
@@ -208,10 +335,7 @@ function startFill(state, ctx) {
     if (state.subState === "fill") {
       // Auto-fill from examples if author didn't submit
       if (state.fill === null) {
-        const fallback = examples.length > 0
-          ? examples[Math.floor(Math.random() * examples.length)]
-          : "algo terrible";
-        state.fill = fallback;
+        state.fill = fallbackFill(ctx, dilemma);
       }
       advanceToVote(state, ctx);
     }
@@ -239,8 +363,8 @@ function advanceToVote(state, ctx) {
   const authorId = state.authorOrder[state.authorIdx % state.authorOrder.length];
   const author = ctx.player(authorId);
 
-  const rawTemplate = ctx.resolveTokens(dilemma.dilemma);
-  const completedDilemma = spliceFill(rawTemplate, state.fill || "______");
+  const rawTemplate = resolveLiveTemplate(ctx, dilemma.dilemma);
+  const completedDilemma = spliceFill(rawTemplate, runtimeFill(state, ctx, dilemma));
 
   const voteSeconds = ctx.config.vote_seconds ?? 30;
   state.voteDeadline = Date.now() + voteSeconds * 1000;
@@ -267,8 +391,8 @@ function advanceToVote(state, ctx) {
     });
   }
 
-  const siLabel = ctx.resolveTokens(dilemma.si_label || "SÍ");
-  const noLabel = ctx.resolveTokens(dilemma.no_label || "NO");
+  const siLabel = resolveLiveText(ctx, dilemma.si_label || "SÍ");
+  const noLabel = resolveLiveText(ctx, dilemma.no_label || "NO");
 
   // Voters: binary vote prompt
   for (const p of votersAll) {
@@ -290,14 +414,20 @@ function advanceToVote(state, ctx) {
 // ─── Sub-state: REVEAL ───────────────────────────────────────────────────────
 
 function advanceToReveal(state, ctx) {
+  // Captured FIRST: the moment voting actually closed, whether by the everyone-voted
+  // early-close (onIntent's maybeAdvanceWhen) or the ctx.after(voteSeconds) timeout —
+  // both call this function synchronously at the instant voting ends, so "now" here
+  // IS the close timestamp. Feeds the Time Bonus below.
+  const closedAt = Date.now();
   state.subState = "reveal";
 
   const dilemma = state.dilemmas[state.roundIdx];
   const authorId = state.authorOrder[state.authorIdx % state.authorOrder.length];
   const author = ctx.player(authorId);
+  const isLastRound = state.roundIdx === state.dilemmas.length - 1;
 
-  const rawTemplate = ctx.resolveTokens(dilemma.dilemma);
-  const completedDilemma = spliceFill(rawTemplate, state.fill || "______");
+  const rawTemplate = resolveLiveTemplate(ctx, dilemma.dilemma);
+  const completedDilemma = spliceFill(rawTemplate, runtimeFill(state, ctx, dilemma));
 
   // Tally votes
   let si = 0, no = 0;
@@ -307,14 +437,31 @@ function advanceToReveal(state, ctx) {
   }
   const voters = si + no;
 
-  // Score
-  const basePts = computeSplitScore(si, no);
-  const superSplit = isSuperSplit(si, no, voters);
-  const superSplitPts = ctx.config.scoring?.super_split_points ?? 1000;
-  const points = voters === 0 ? 0 : (superSplit ? superSplitPts : basePts);
-
   const siPct = voters === 0 ? 50 : Math.round((100 * si) / voters);
   const noPct = 100 - siPct;
+
+  // Score
+  const scoring = ctx.config.scoring || {};
+  const basePoints = scoring.base_points ?? DEFAULT_BASE_POINTS;
+  const scoreWindowPct = scoring.score_window_pct ?? DEFAULT_SCORE_WINDOW_PCT;
+  const basePts = computeSplitScore(si, no, { basePoints, maxDistancePct: scoreWindowPct });
+  const superSplit = isSuperSplit(si, no, voters);
+  const superSplitPts = scoring.super_split_points ?? 1000;
+  const roundPts = voters === 0 ? 0 : (superSplit ? superSplitPts : basePts);
+
+  // Time Bonus (§4): standard rounds only, never the final round (real-game fidelity —
+  // the final round drops the Time Bonus entirely, see startFill's stakesMessage), and
+  // never on a 0-point split, and never on a Super Split (already capped at the flat
+  // super_split_points bonus — adding a second bonus on top would make the number
+  // inconsistent run-to-run).
+  const voteWindowMs = (ctx.config.vote_seconds ?? 30) * 1000;
+  const remainingMs = state.voteDeadline - closedAt;
+  const timeBonusMax = scoring.time_bonus_max ?? 200;
+  const timeBonus = (voters > 0 && roundPts > 0 && !isLastRound && !superSplit)
+    ? computeTimeBonus(remainingMs, voteWindowMs, timeBonusMax)
+    : 0;
+
+  const points = roundPts + timeBonus;
 
   // Award score to author
   if (author && points > 0) {
@@ -339,10 +486,10 @@ function advanceToReveal(state, ctx) {
     ctx.cue(CUE.REVEAL_STING);
   }
 
-  // Flag a callback if the fill was strong (super-split or near-super)
-  // "near-super" = base points >= 400 (within 10 siPct points of 50/50)
-  if (author && voters > 0 && (superSplit || basePts >= 400)) {
-    ctx.flagCallback(state.fill || "______", {
+  // Flag a callback if the fill was strong (super-split or near-super).
+  const callbackMaxDistancePct = scoring.callback_max_distance_pct ?? 10;
+  if (author && voters > 0 && (superSplit || Math.abs(siPct - 50) <= callbackMaxDistancePct)) {
+    ctx.flagCallback(runtimeFill(state, ctx, dilemma), {
       game: GAME.SPLIT,
       pivot: superSplit ? "super_split" : "near_split",
       dilemmaId: dilemma.id,
@@ -360,8 +507,16 @@ function advanceToReveal(state, ctx) {
     noPct,
     superSplit,
     author: author ? { id: author.id, name: author.name } : { id: authorId, name: "?" },
+    // points = THIS round's total delta (roundPts + timeBonus); the only score the
+    // author earns this reveal, so it IS the per-round point display §6 asks for —
+    // roundPts/timeBonus are broken out alongside it so the TV can show the breakdown
+    // ("+75 +45 bonus" instead of just a flat "+120") without re-deriving anything.
     points,
+    roundPts,
+    timeBonus,
+    cumulativeScore: author ? (ctx.scoreboard().find((r) => r.id === author.id)?.score ?? null) : null,
     drinkRule: dilemma.drink_rule || null,
+    isFinal: isLastRound, // last dilemma in the game: SplitScene swaps to the "cierre" ambience (§9)
   });
 
   // All players: wait screen during reveal
@@ -372,17 +527,33 @@ function advanceToReveal(state, ctx) {
     state.roundIdx++;
     state.authorIdx++;
 
+    // dilemmas.length (now a FIXED 3, independent of player count — see MAX_ROUNDS_DEFAULT)
+    // is the ONLY thing that should stop the loop. authorIdx already wraps via modulo
+    // everywhere it's used to pick an author (e.g. line ~177), so with fewer players than
+    // rounds someone correctly authors twice — there is no "ran out of authors" condition
+    // to guard here. A stale `authorIdx < authorOrder.length` check used to sit alongside
+    // this (harmless back when rounds == authorOrder.length by design), but after the fixed-
+    // round-count fix it silently truncated any game with fewer than 3 players to 2 rounds.
     const hasMoreDilemmas = state.roundIdx < state.dilemmas.length;
-    const hasMoreAuthors = state.authorIdx < state.authorOrder.length;
 
-    if (hasMoreDilemmas && hasMoreAuthors) {
+    if (hasMoreDilemmas) {
       ctx.cue(CUE.WHOOSH);
+      // Round-stakes announcer copy: only the shift into the FINAL round gets a banner.
+      // No score-escalation multiplier exists in this game (research: confirmed false for
+      // real Split the Room) — the copy announces the FORMAT shift instead (no Time Bonus
+      // — see the gate in advanceToReveal — and a higher-stakes tier-3 dilemma), not
+      // bigger numbers.
+      const isLastRound = state.roundIdx === state.dilemmas.length - 1;
+      const stakesMessage = isLastRound
+        ? "ÚLTIMA RONDA — el dilema definitivo. Sin bonus de velocidad esta vez. Esto va en serio, Couso."
+        : null;
       // Brief scoreboard between rounds
       ctx.toScoreboard({
         partial: true,
         roundIdx: state.roundIdx,
         total: state.dilemmas.length,
         rows: ctx.scoreboard(),
+        stakesMessage,
       });
       ctx.after(5, () => {
         startFill(state, ctx);
@@ -395,7 +566,7 @@ function advanceToReveal(state, ctx) {
 
 // ─── Module object ────────────────────────────────────────────────────────────
 
-const MAX_ROUNDS_DEFAULT = 4; // cap for time; one per player up to this
+const MAX_ROUNDS_DEFAULT = 3; // fixed: 2 standard rounds + 1 final round, regardless of player count
 
 const splitTheRoom = {
   id: GAME.SPLIT,
@@ -413,7 +584,7 @@ const splitTheRoom = {
     }
 
     const players = ctx.players();
-    const maxRounds = Math.min(players.length, MAX_ROUNDS_DEFAULT, bank.items.length);
+    const maxRounds = Math.min(MAX_ROUNDS_DEFAULT, bank.items.length);
 
     state.dilemmas = pickDilemmas(bank, maxRounds);
     state.authorOrder = buildAuthorOrder(players);
@@ -447,7 +618,7 @@ const splitTheRoom = {
       });
 
       // Update TV to show author submitted (count 1)
-      const rawTemplate = ctx.resolveTokens(dilemma.dilemma);
+      const rawTemplate = resolveLiveTemplate(ctx, dilemma.dilemma);
       const displayTemplate = templateForDisplay(rawTemplate);
       ctx.tv(SCENE.SPLIT, {
         state: "fill",
@@ -488,8 +659,8 @@ const splitTheRoom = {
 
       // Update TV count
       const dilemma = state.dilemmas[state.roundIdx];
-      const rawTemplate = ctx.resolveTokens(dilemma.dilemma);
-      const completedDilemma = spliceFill(rawTemplate, state.fill || "______");
+      const rawTemplate = resolveLiveTemplate(ctx, dilemma.dilemma);
+      const completedDilemma = spliceFill(rawTemplate, runtimeFill(state, ctx, dilemma));
       // Eligible voters exclude the author AND spectators (spectators are gated
       // out of onIntent and can never vote — counting them would hang the phase).
       const votersAll = ctx.players().filter((p) => !p.spectator && p.id !== authorId);
@@ -530,21 +701,19 @@ const splitTheRoom = {
           });
         } else {
           const dilemma = state.dilemmas[state.roundIdx];
-          const rawTemplate = ctx.resolveTokens(dilemma.dilemma);
+          const rawTemplate = resolveLiveTemplate(ctx, dilemma.dilemma);
           const displayTemplate = templateForDisplay(rawTemplate);
-          const examples = dilemma.blank_examples || [];
-          const placeholder = examples.length > 0
-            ? examples[Math.floor(Math.random() * examples.length)]
-            : "Escribe algo que divida la sala...";
+          const placeholder = pickCleanExample(ctx, dilemma.blank_examples, "Escribe algo que divida la sala...");
           const maxLen = ctx.config.blank_char_limit ?? 80;
           const remaining = Math.max(0, Math.round((state.fillDeadline - Date.now()) / 1000));
           ctx.promptPlayer(player.id, SCREEN.TEXT_ENTRY, {
             prompt: displayTemplate,
+            promptShort: resolveLiveText(ctx, dilemma.dilemma_short || dilemma.dilemma),
             placeholder,
             maxLen,
             seconds: remaining,
             action: "submit_fill",
-            hint: dilemma.blank_hint || null,
+            hint: dilemma.blank_hint ? resolveLiveText(ctx, dilemma.blank_hint) : null,
           });
         }
       } else {
@@ -566,11 +735,11 @@ const splitTheRoom = {
         });
       } else {
         const dilemma = state.dilemmas[state.roundIdx];
-        const rawTemplate = ctx.resolveTokens(dilemma.dilemma);
-        const completedDilemma = spliceFill(rawTemplate, state.fill || "______");
+        const rawTemplate = resolveLiveTemplate(ctx, dilemma.dilemma);
+        const completedDilemma = spliceFill(rawTemplate, runtimeFill(state, ctx, dilemma));
         const remaining = Math.max(0, Math.round((state.voteDeadline - Date.now()) / 1000));
-        const siLabel = ctx.resolveTokens(dilemma.si_label || "SÍ");
-        const noLabel = ctx.resolveTokens(dilemma.no_label || "NO");
+        const siLabel = resolveLiveText(ctx, dilemma.si_label || "SÍ");
+        const noLabel = resolveLiveText(ctx, dilemma.no_label || "NO");
         ctx.promptPlayer(player.id, SCREEN.VOTE_BINARY, {
           prompt: completedDilemma,
           yes: siLabel,
@@ -604,10 +773,7 @@ const splitTheRoom = {
       const authorId = state.authorOrder[state.authorIdx % state.authorOrder.length];
       if (player.id === authorId && state.fill === null) {
         const dilemma = state.dilemmas[state.roundIdx];
-        const examples = dilemma.blank_examples || [];
-        state.fill = examples.length > 0
-          ? examples[Math.floor(Math.random() * examples.length)]
-          : "algo terrible";
+        state.fill = fallbackFill(ctx, dilemma);
         // Advance to vote immediately
         advanceToVote(state, ctx);
       }

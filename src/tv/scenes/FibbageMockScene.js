@@ -6,6 +6,8 @@ import { Container, Graphics } from "pixi.js";
 import { DESIGN } from "../core/App.js";
 import { theme, hex, NEUTRAL } from "../../shared/theme.js";
 import { stickerCard, heading, label, playerPill } from "../core/ui.js";
+import { GAME } from "../../shared/protocol.js";
+import { GAME_META } from "../../shared/gameMeta.js";
 
 const T = theme("fibbage");
 
@@ -35,8 +37,8 @@ export class FibbageMockScene {
     }
     this.root.addChild(g);
 
-    // title bar: "FIBBAGE" in Shrikhand, mustard with burnt-orange shadow
-    this.title = heading("FIBBAGE", { font: "Shrikhand", size: 120, fill: T.a, shadow: T.b, shadowOffset: 7 });
+    // title bar: game display name in Shrikhand, mustard with burnt-orange shadow
+    this.title = heading(GAME_META[GAME.FIBBAGE]?.name || "EL COUSÓN", { font: "Shrikhand", size: 120, fill: T.a, shadow: T.b, shadowOffset: 7 });
     this.title.pivot.set(this.title.width / 2, 0);
     this.title.x = DESIGN.w / 2; this.title.y = 60;
     this.root.addChild(this.title);

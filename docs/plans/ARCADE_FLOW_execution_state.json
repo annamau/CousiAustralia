@@ -1,0 +1,26 @@
+{
+  "plan": "docs/plans/ARCADE_FLOW_PLAN.md",
+  "planVersion": "v2-hardened",
+  "baselineCommit": "0cdcedc",
+  "baselineTests": "1073 unit (10 *.test.mjs files) + 2 e2e (fibbage_e2e repaired by D3, p0_e2e)",
+  "graph": {
+    "P1": { "deps": [], "round": 1, "gear": "FULL", "reason": "leaf audio foundation; everything downstream needs music working; crosses server/http.js + tv/AudioManager.js" },
+    "P2a": { "deps": ["P1"], "round": 2, "gear": "FULL", "reason": "server flow-machine surgery; char_lock suite must stay green; repairs fibbage_e2e" },
+    "P2b": { "deps": ["P2a"], "round": 3, "gear": "FULL", "reason": "TV JoinLobbyScene + board move; consumes P2a standings payload" },
+    "P3":  { "deps": ["P2b"], "round": 4, "gear": "FULL", "reason": "VIP remote: new protocol + authz boundary + reconnect seam; consumes P2b GAME_SELECT board" },
+    "P4":  { "deps": ["P3"], "round": 5, "gear": "LITE", "reason": "media wiring on the working board/remote; ≤~150 lines, no new contract consumed downstream" },
+    "P5":  { "deps": ["P1"], "round": 6, "gear": "FULL", "reason": "BrokenRoom + door boot scenes + suppression-guard/lastTV; new TV scenes other boot steps depend on; only needs P1 (audio) so could run earlier but kept last per user (cosmetic front-door)" }
+  },
+  "phases": {
+    "P1":  { "status": "merged", "loops": 0, "model": "sonnet", "commit": "e0829f4", "evidence": "12 new tests + 16 suites green; server returns 206+audio/mp4 for all 3 tricky .m4a filenames (verified curl); 7 files real AAC ~2.5min each; loop=false robustness fix applied from review Finding 3" },
+    "P2a": { "status": "merged", "loops": 1, "model": "sonnet", "commit": "bd33ebf", "evidence": "40 P2a tests + char_lock 21 + 23 suite-files green on main; live flow-probe reached phase 'game' (intro->tutorial->game); fibbage_e2e PICK_GAME->intro repaired. Loop 1 fixed 2 real review bugs: newNight()->PHASE.LOBBY (night-2 re-locks) + canStart strict-inGameLobby (no double start path). mod.minPlayers flag was a false alarm (verified guard ordering). newNight->LOBBY TV render deferred to P2b (owns JoinLobbyScene)." },
+    "P2b": { "status": "merged", "loops": 0, "model": "sonnet", "commit": "79fd42d", "evidence": "JoinLobbyScene browser-verified (screenshot: wordmark+MARCADOR ranking w/ crown+star+scores, QR card, 3 Couso roster, music(lobby)); 24 suite files green; no rAF/setTimeout, all tweens tracked; no console errors. Review fixes applied: LobbyScene.key->game_select (P3 navigation), rapid-setStandings crash (.kill prior row tweens; verified no crash under 2 pushes 1 frame apart). Orchestrator caught Tweens.killTweensOf nonexistent->switched to handle.kill(). LobbyScene preview-video infra landed here too (P4 adds chorus+credits). F1 leaver-rejoin double-card left as inherited-from-GameLobbyScene (out of scope)." },
+    "P3":  { "status": "merged", "loops": 1, "model": "sonnet", "commit": "8c52022", "evidence": "43 P3 tests + 25 suite files green; SECURITY PASS (4/4 threats covered, separate pass); browser-verified TV observer (selectedIndex 2/4 -> quixort/bracketeering). Loop 1 fixed 3 review bugs: TV-local-click desync->BOARD_NAV, onTV setRoster(standings) copy-paste deleted, disconnected-VIP->allPlayers. Consistency confirmed fixes correct + no new bugs + P4 hooks (_loadGame/music/preview) intact. The full VIP-remote socket loop proven by unit tests (the live socket probe hung on the HELLO/JOIN handshake; not pursued since units cover the server path)." },
+    "P4":  { "status": "merged", "loops": 0, "model": "sonnet", "commit": "42ca44e", "evidence": "Orchestrator-implemented (LITE, ~4 edits). Browser-verified: board nav -> per-game chorus window (bracket=LA COUSA MAYOR.m4a, fibbage=El Cousón.m4a, loop=false + listener); ceremony -> The Couso Show.m4a (was portal). 28 suite files green incl. 3 new P4 tests (ffprobe-bounds the windows). Review: P4 correct, no bugs; undefined-window falls back to full-song safely; portal refs correctly left for PortalScene/hub probe." },
+    "P5":  { "status": "merged", "loops": 0, "model": "sonnet", "commit": "1ddb904", "evidence": "Browser-verified the FULL boot chain: boots to broken_room (dark room+door+flickering light+EMPEZAR, zero game info); SPACE opens the door (panels x654->238, bloom->1.0) -> hands off to trailer (game_intro, Coke & NaveSpacil credits). 35 suite files green incl. 7 P5 tests. Review: P5 correct — zero banned timers (Valve flicker via tracked Tweens.to onComplete-requeue), tween/listener cleanup correct, _started one-shot, scope clean, boot chain unbroken. start.sh verified as-is." }
+  },
+  "decisions": [
+    "Codebase audit: AudioManager.music() hardcodes /assets/audio/music/{name}.ogg, no map/.m4a/loop-window (P1 confirmed). main.js applyTV LOBBY forwards only qr/code/players, no standings (P2b confirmed). server/index.js GAME_LOBBY-gated lines :69,:109,:113,:134 confirmed (P2a). start.sh exists (P5=verify only). None of P3 symbols (BOARD_NAV/BOARD_PICK/GAME_SELECT_REMOTE/boardIndex) exist yet — clean adds.",
+    "Phases are a serial chain P1→P2a→P2b→P3→P4 (each consumes the prior); P5 depends only on P1 but kept last per user. No parallel rounds — every round is one phase."
+  ]
+}

@@ -1,5 +1,5 @@
 // Escape pause menu — a TV overlay shown over ANY scene. Options:
-//   Seguir · Volver al lobby del juego · Volver al tablero · Ajustes
+//   Seguir · Volver a selección de juegos · Empezar de cero · Sonido
 // The host drives it; choices issue host actions. Lives above all scenes in `world`.
 import { Container, Graphics, Rectangle } from "pixi.js";
 import { DESIGN } from "./App.js";
@@ -37,8 +37,7 @@ export class PauseMenu extends Container {
     this._freshArmed = false; // two-tap confirm for "Empezar de cero"
     const W = 640, items = [];
     items.push({ key: "seguir", label: "SEGUIR", fill: T.a });
-    if (inGame) items.push({ key: "lobby", label: "VOLVER AL LOBBY DEL JUEGO", fill: T.c });
-    if (!onBoard) items.push({ key: "tablero", label: "VOLVER AL TABLERO", fill: T.c });
+    if (!onBoard && inGame) items.push({ key: "games", label: "VOLVER A SELECCIÓN DE JUEGOS", fill: T.c });
     items.push({ key: "fresh", label: "✕ EMPEZAR DE CERO", fill: "#c0392b" }); // danger; 2-tap confirm
     // (AJUSTES removed — the music controls now live INLINE in this same panel.)
 
@@ -69,7 +68,7 @@ export class PauseMenu extends Container {
     // music volume
     const mLbl = label("Música", { font: "Nunito", size: 22, fill: NEUTRAL.cream, weight: "800" });
     mLbl.x = 40; mLbl.y = musicY + 138; card.addChild(mLbl);
-    this._slider = this._volSlider(W - 80, AudioManager.getMusicVolume?.() ?? 0.55, (v) => AudioManager.setMusicVolume?.(v));
+    this._slider = this._volSlider(W - 80, AudioManager.getMusicVolume?.() ?? 0.45, (v) => AudioManager.setMusicVolume?.(v));
     this._slider.x = 40; this._slider.y = musicY + 168; card.addChild(this._slider);
     // sfx volume (absorbed from the old board AJUSTES card)
     const sLbl = label("Efectos", { font: "Nunito", size: 22, fill: NEUTRAL.cream, weight: "800" });
@@ -82,8 +81,8 @@ export class PauseMenu extends Container {
 
     this.visible = true;
     this.alpha = 0; this._panel.y = 16;
-    Tweens.to(this, { alpha: 1 }, { duration: 0.18 });
-    Tweens.to(this._panel, { y: 0 }, { duration: 0.28, ease: "back.out" });
+    Tweens.to(this, { alpha: 1 }, { duration: 0.18, ignorePause: true });
+    Tweens.to(this._panel, { y: 0 }, { duration: 0.28, ease: "back.out", ignorePause: true });
     this._ctx = { onBoard, inGame };
   }
 
@@ -96,7 +95,7 @@ export class PauseMenu extends Container {
     this._onClose?.();
     // visual fade-out; hide the container when it finishes (input already ignored since
     // _closed is set + open() re-shows). A stuck tween can't block a re-open: open() resets.
-    Tweens.to(this, { alpha: 0 }, { duration: 0.15 }).then(() => { if (this._closed) this.visible = false; });
+    Tweens.to(this, { alpha: 0 }, { duration: 0.15, ignorePause: true }).then(() => { if (this._closed) this.visible = false; });
   }
 
   toggle(ctx) { if (this.visible) this.close(); else this.open(ctx); }
@@ -116,16 +115,16 @@ export class PauseMenu extends Container {
       }
       clearTimeout(this._freshT);
       this._freshArmed = false;
+      this._send(HOST.NEW_NIGHT, {});
       this.close();
-      this._send(HOST.FRESH_NIGHT, {});
-      // hard-reset the TV so it returns to the cabinet with a guaranteed clean slate.
-      setTimeout(() => { try { location.reload(); } catch {} }, 250);
+      return;
+    }
+    if (key === "games") {
+      this._send(HOST.TO_BOARD, {});
+      this.close();
       return;
     }
     this.close();
-    if (key === "seguir") return;
-    if (key === "tablero") this._send(HOST.TO_BOARD, {});
-    else if (key === "lobby") this._send(HOST.TO_GAME_LOBBY, {});
   }
 
   _btn(text, fill, w) {
@@ -134,6 +133,7 @@ export class PauseMenu extends Container {
     const body = new Graphics(); body.roundRect(0, 0, w, h, 16).fill({ color: hex(fill) }).stroke({ color: hex(NEUTRAL.ink), width: 5 });
     c.addChild(sh, body);
     const t = centeredLabel(text, { font: T.display, size: 38, fill: NEUTRAL.ink });
+    if (t.width > w - 44) t.scale.set((w - 44) / t.width);
     t.x = w / 2; t.y = h / 2; c.addChild(t);
     c.eventMode = "static"; c.cursor = "pointer";
     c.on("pointerdown", () => { body.y = 5; t.y = h / 2 + 5; });
@@ -141,6 +141,8 @@ export class PauseMenu extends Container {
     // relabel + recolor (used by the 2-tap "Empezar de cero" confirm)
     c._setText = (newText, newFill) => {
       t.text = newText; t.x = w / 2;
+      t.scale.set(1);
+      t.scale.set(t.width > w - 44 ? (w - 44) / t.width : 1);
       if (newFill) { body.clear(); body.roundRect(0, 0, w, h, 16).fill({ color: hex(newFill) }).stroke({ color: hex(NEUTRAL.ink), width: 5 }); }
     };
     return c;

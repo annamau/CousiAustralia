@@ -2,7 +2,7 @@
 // Pure-function unit tests for the Bracketeering (LA COUSA MAYOR) game module.
 // Run: node server/games/bracketeering.test.mjs
 // Asserts: seedBracket exact seed order + bye/padding, resolveMatch majority,
-//          payoutBets 2× / 0 / non-negative + coin conservation, bank sanity.
+//          payoutBets stake / vote-share scaling / non-negative balances, bank sanity.
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -15,6 +15,7 @@ import {
   resolveMatch,
   payoutBets,
   padWithFillers,
+  authorWinPoints,
 } from "./bracketeering.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -68,6 +69,36 @@ ok(BANK.fillers.by_category && Object.keys(BANK.fillers.by_category).length >= 5
   `fillers.by_category covers categories (${Object.keys(BANK.fillers.by_category || {}).length})`);
 ok(BANK.commentator_lines && Array.isArray(BANK.commentator_lines.champion),
   "commentator_lines.champion present");
+ok(Array.isArray(BANK.commentator_lines.final_round_intro) && BANK.commentator_lines.final_round_intro.length > 0,
+  "commentator_lines.final_round_intro present (final-round stakes announcement)");
+
+// ─── blind_rounds bank sanity (SET 2 "Blind Bracket" + SET 3 "Triple Blind") ──
+console.log("\n-- Bank sanity: blind_rounds --");
+
+ok(BANK.blind_rounds && typeof BANK.blind_rounds === "object", "BANK.blind_rounds present");
+
+const blindSets = BANK.blind_rounds?.blind?.sets;
+ok(Array.isArray(blindSets) && blindSets.length > 0, `blind.sets[] present (${blindSets?.length ?? 0})`);
+for (const s of blindSets || []) {
+  ok(typeof s.id === "string" && s.id.length > 0, `blind set ${s.id} has string id`);
+  ok(typeof s.decoy === "string" && s.decoy.length > 0, `blind set ${s.id} has a decoy (write-time) prompt`);
+  ok(typeof s.real === "string" && s.real.length > 0, `blind set ${s.id} has a real (reveal) prompt`);
+  ok(s.decoy !== s.real, `blind set ${s.id}: decoy and real prompts are actually different`);
+}
+
+const tripleSets = BANK.blind_rounds?.triple_blind?.sets;
+ok(Array.isArray(tripleSets) && tripleSets.length > 0, `triple_blind.sets[] present (${tripleSets?.length ?? 0})`);
+for (const s of tripleSets || []) {
+  ok(typeof s.id === "string" && s.id.length > 0, `triple_blind set ${s.id} has string id`);
+  ok(typeof s.decoy === "string" && s.decoy.length > 0, `triple_blind set ${s.id} has a decoy prompt`);
+  ok(Array.isArray(s.reveals) && s.reveals.length >= 7,
+    `triple_blind set ${s.id} has >= 7 reveals (covers a full 8-slot bracket's 4+2+1 match-ups) (got ${s.reveals?.length ?? 0})`);
+  ok((s.reveals || []).every((r) => typeof r === "string" && r.length > 0),
+    `triple_blind set ${s.id}: every reveal is non-empty`);
+  const uniq = new Set(s.reveals || []);
+  ok(uniq.size === (s.reveals || []).length,
+    `triple_blind set ${s.id}: all reveals are distinct prompts (no accidental repeats)`);
+}
 
 // ─── BRACKET_CONSTS sanity ───────────────────────────────────────────────────
 console.log("\n-- BRACKET_CONSTS --");
@@ -76,6 +107,34 @@ ok(BRACKET_CONSTS.MIN_BET === 100 && BRACKET_CONSTS.MAX_BET === 500,
   "bet band is 100-500");
 ok(BRACKET_CONSTS.PAYOUT_MULT === 2, "PAYOUT_MULT === 2 (correct pays 2×)");
 ok(BRACKET_CONSTS.AUTHOR_WIN_PTS === 500, "AUTHOR_WIN_PTS === 500");
+ok(BRACKET_CONSTS.FINAL_ROUND_MULT === 2, "FINAL_ROUND_MULT === 2 (final round only)");
+ok(BRACKET_CONSTS.CHAMPION_BONUS === 1000, "CHAMPION_BONUS === 1000 (flat, never multiplied)");
+
+// ─── authorWinPoints: final-round-only escalation (verified real-game) ───────
+// R1 = 1×, R2 = 1×, ..., LAST round = 2×. No round-2-specific multiplier exists —
+// only "is this the final round" matters, regardless of bracket size.
+console.log("\n-- authorWinPoints (final-round-only escalation) --");
+{
+  // 8-slot bracket has 3 rounds (idx 0,1,2). Round 2 (idx 1) must stay FLAT —
+  // this is the case that would catch an incorrectly-applied "round 2 = 2x".
+  const totalRounds = 3;
+  ok(authorWinPoints(0, totalRounds) === 500, "8-slot R1 (idx 0): flat 500, not doubled");
+  ok(authorWinPoints(1, totalRounds) === 500, "8-slot R2 (idx 1): flat 500 — NO round-2 multiplier");
+  ok(authorWinPoints(2, totalRounds) === 1000, "8-slot R3/final (idx 2): doubled to 1000");
+}
+{
+  // 4-slot bracket has 2 rounds (idx 0,1). Round 0 is NOT final → flat; round 1 IS final → doubled.
+  const totalRounds = 2;
+  ok(authorWinPoints(0, totalRounds) === 500, "4-slot R1 (idx 0): flat 500 (not the final round)");
+  ok(authorWinPoints(1, totalRounds) === 1000, "4-slot R2/final (idx 1): doubled to 1000");
+}
+{
+  // Custom consts override (mirrors payoutBets' override pattern) — confirms the
+  // multiplier is read from `consts`, not hardcoded.
+  const consts = { AUTHOR_WIN_PTS: 10, FINAL_ROUND_MULT: 3 };
+  ok(authorWinPoints(0, 2, consts) === 10, "custom consts: non-final round uses flat AUTHOR_WIN_PTS");
+  ok(authorWinPoints(1, 2, consts) === 30, "custom consts: final round uses AUTHOR_WIN_PTS × FINAL_ROUND_MULT");
+}
 
 // ─── bracketSize ─────────────────────────────────────────────────────────────
 console.log("\n-- bracketSize --");
@@ -199,7 +258,7 @@ console.log("\n-- resolveMatch --");
   ok(r.winnerSide === "b", "resolveMatch accepts a Map of votes");
 }
 
-// ─── payoutBets: 2× on correct, 0/−stake on wrong, conservation ──────────────
+// ─── payoutBets: correct predictions win scaled stake, wrong loses stake ─────
 console.log("\n-- payoutBets --");
 {
   // Two bettors: one correct (a), one wrong (b). Winner = a.
@@ -210,6 +269,16 @@ console.log("\n-- payoutBets --");
   const d = payoutBets(bets, "a");
   ok(d.get("p1") === +200, "correct prediction nets +stake (2× payout) (+200)");
   ok(d.get("p2") === -200, "wrong prediction nets −stake (−200)");
+}
+{
+  // When the caller supplies the winning side's vote share, correct prediction
+  // profit is scaled by that share. Wrong predictions still lose the full stake.
+  const d = payoutBets([
+    { playerId: "p1", pick: "a", coins: 300 },
+    { playerId: "p2", pick: "b", coins: 300 },
+  ], "a", BRACKET_CONSTS, 0.75);
+  ok(d.get("p1") === 225, "correct prediction at 75% vote share nets +225 on a 300 stake");
+  ok(d.get("p2") === -300, "wrong prediction still loses the full 300 stake");
 }
 {
   // A correct bettor on a single match gains exactly their stake (net).
@@ -240,6 +309,10 @@ console.log("\n-- payoutBets --");
   ], "a");
   ok(d.get("hi") === 500, "over-max stake clamped to MAX (+500)");
   ok(d.get("lo") === 100, "under-min stake clamped to MIN (+100)");
+}
+{
+  const d = payoutBets([{ playerId: "zero", pick: "a", coins: 0 }], "a");
+  ok(!d.has("zero"), "zero-stake prediction does not mint a minimum payout");
 }
 {
   // Non-negative-balance guarantee: a player betting the MAX (500) and losing
@@ -293,6 +366,45 @@ console.log("\n-- Integration: full bracket run + coin conservation --");
     }
   }
   ok(totalNet === 0, "across the whole bracket, matched equal bets conserve coins (net 0)");
+}
+
+// ─── Integration: full 8-player tournament, author points per round ──────────
+// Simulates an entire 8-slot bracket (8 reals, max player count) end to end so
+// the final-round multiplier is verified against a REALISTIC large-bracket run,
+// not just unit-level authorWinPoints() calls. Every real-vs-real match is won
+// by side "a"; tracks author points awarded round-by-round.
+console.log("\n-- Integration: 8-player tournament author-points escalation --");
+{
+  const answers = reals(8);
+  const b = seedBracket(answers);
+  ok(b.rounds.length === 3, "8-real tournament has exactly 3 rounds (R1, R2, Final)");
+
+  const ptsByRound = b.rounds.map(() => 0);
+  for (let r = 0; r < b.rounds.length; r++) {
+    for (const m of b.rounds[r]) {
+      if (!m.a || !m.b) continue; // shouldn't happen with 8 reals, but mirror server guard
+      const { winnerSide } = resolveMatch(["a"]); // "a" always wins for this simulation
+      m.winner = winnerSide;
+      const winnerAnswer = winnerSide === "a" ? m.a : m.b;
+      const pts = authorWinPoints(r, b.rounds.length);
+      ptsByRound[r] += pts;
+      // Promote the winner into the next round exactly like advanceAfterMatch does,
+      // so round 2/3 matches have real (non-null) sides to resolve.
+      const next = b.rounds[r + 1];
+      if (next) {
+        const matchIdxInRound = b.rounds[r].indexOf(m);
+        const slot = Math.floor(matchIdxInRound / 2);
+        const side = matchIdxInRound % 2 === 0 ? "a" : "b";
+        next[slot][side] = winnerAnswer;
+      }
+    }
+  }
+  ok(b.rounds[0].length === 4 && ptsByRound[0] === 4 * 500,
+    `R1: 4 matches × flat 500 = 2000 author pts (got ${ptsByRound[0]})`);
+  ok(b.rounds[1].length === 2 && ptsByRound[1] === 2 * 500,
+    `R2: 2 matches × flat 500 = 1000 author pts — NOT doubled (got ${ptsByRound[1]})`);
+  ok(b.rounds[2].length === 1 && ptsByRound[2] === 1 * 1000,
+    `Final: 1 match × doubled 1000 author pts (got ${ptsByRound[2]})`);
 }
 
 // ─── Summary ──────────────────────────────────────────────────────────────────

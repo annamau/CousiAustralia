@@ -6,6 +6,7 @@
 // The player draws TWICE (the server re-prompts); this screen submits ONE png/prompt.
 import { store } from "../store.js";
 import { ACTION } from "../../shared/protocol.js";
+import { currentScreen } from "../router.js";
 
 // the on-paper inks (comic vibe; warm, no neon) + a paper eraser-white
 const INKS = ["#1c1a26", "#e2533b", "#3aa0c4", "#2e8b57", "#e0a52e", "#7c4dff", "#c2476b"];
@@ -140,10 +141,24 @@ export function renderDraw(app, data, net) {
   });
 
   // ── done → export capped PNG ──
-  app.querySelector("#dw-done").addEventListener("click", () => {
+  const done = app.querySelector("#dw-done");
+  done.addEventListener("click", () => {
+    if (done.disabled) return;
+    // Disable IMMEDIATELY (prevents a double-tap) and show "Enviando…" right
+    // away — but the REAL "¡Dibujo enviado!" lock only appears once
+    // net.intent's onSent confirms actual delivery, not optimistically. A
+    // real-phone reconnect blip queues + auto-replays instead of silently
+    // dropping the drawing while this screen claims it was sent. (The player
+    // draws TWICE per round — the server re-prompts with a fresh SCREEN.DRAW,
+    // which re-mounts this whole file via the router, so this guard only ever
+    // needs to cover ONE tap's lifetime, not across both drawings.)
+    done.disabled = true;
+    done.textContent = "Enviando…";
     const png = canvas.toDataURL("image/png");
-    net.intent(ACTION.DRAW_DONE, { png });
-    locked(app, "¡Dibujo enviado!");
+    net.intent(ACTION.DRAW_DONE, { png }, () => {
+      if (currentScreen() !== "teeko/draw") return;
+      locked(app, "¡Dibujo enviado!");
+    });
   });
 }
 

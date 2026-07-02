@@ -23,6 +23,14 @@ export class Net {
     this._missed = 0;
     this._delay = 250;
     this._wantOpen = false;
+    // The LAST intent() call that didn't actually go out over the wire (socket
+    // wasn't OPEN at the time — a real-phone reconnect blip, common with 9+
+    // phones sharing a room's WiFi). Replayed automatically once the socket
+    // reopens, so a screen's "¡Enviado!" lock screen is never shown for a
+    // submission that was silently dropped. Only the LAST one matters — each
+    // screen's submit replaces any prior pending intent of its own kind (a
+    // player can't have two build/draw/slogan submissions in flight at once).
+    this._pendingIntent = null;
     this._bindVisibility();
   }
 
@@ -48,6 +56,12 @@ export class Net {
       this.send(C2S.HELLO, { role: ROLE.PLAYER, token: this.token || undefined });
       this._startHeartbeat();
       this._hideReconnect();
+      // Replay a submission that was queued because the socket wasn't OPEN at
+      // the moment the player tapped submit — this is what closes the "first
+      // tap looked like it sent but the server never got it" gap: the screen's
+      // success callback only fires once this replay (or the original send)
+      // actually reaches an OPEN socket, never optimistically beforehand.
+      this._flushPendingIntent();
     };
     this.ws.onmessage = (ev) => this._onMessage(ev.data);
     this.ws.onclose = () => { this._stopHeartbeat(); if (this._wantOpen) { this._showReconnect(); this._scheduleReconnect(); } };
@@ -61,8 +75,17 @@ export class Net {
     // onclose schedules the reconnect
   }
 
+  /** @returns {boolean} true iff the message actually went out over an OPEN socket. */
   send(type, data) {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(msg(type, data));
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) { this.ws.send(msg(type, data)); return true; }
+    return false;
+  }
+
+  _flushPendingIntent() {
+    const pending = this._pendingIntent;
+    if (!pending) return;
+    this._pendingIntent = null; // clear BEFORE resending — intent() below may re-queue if this also fails
+    this.intent(pending.action, pending.payload, pending.onSent);
   }
 
   join(name, roomCode) {
@@ -70,7 +93,23 @@ export class Net {
     this.send(C2S.JOIN, { name, roomCode });
   }
 
-  intent(action, payload) { this.send(C2S.INTENT, { action, payload }); }
+  /**
+   * Fire a C2S.INTENT. If the socket isn't OPEN right now (a real-phone
+   * reconnect blip), the intent is QUEUED and automatically replayed the
+   * moment the socket reopens — it is never silently dropped. `onSent` fires
+   * exactly once, ONLY once the intent has actually gone out over an OPEN
+   * socket (immediately if the socket is open now; later, on reconnect, if it
+   * wasn't). Screens use this to gate their "¡Enviado!" lock UI on REAL
+   * delivery instead of showing it optimistically the instant the player taps.
+   * @param {string} action
+   * @param {object} payload
+   * @param {() => void} [onSent]
+   */
+  intent(action, payload, onSent) {
+    const ok = this.send(C2S.INTENT, { action, payload });
+    if (ok) { onSent?.(); return; }
+    this._pendingIntent = { action, payload, onSent };
+  }
 
   _onMessage(raw) {
     const m = parse(raw);

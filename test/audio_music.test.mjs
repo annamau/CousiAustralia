@@ -1,5 +1,5 @@
 // test/audio_music.test.mjs
-// Unit tests for P1 Audio foundation: MUSIC_FILES map, musicUrl() URL builder,
+// Unit tests for the Audio foundation: MUSIC_FILES map, musicUrl() URL builder,
 // fallback path for unknown names, and http.js MIME/RANGE_EXT registration for .m4a.
 // Run: node --test test/audio_music.test.mjs
 //
@@ -7,9 +7,12 @@
 // We test the PURE exported helpers (MUSIC_FILES, musicUrl) and the server config.
 // The orchestrator browser-verifies actual playback.
 //
-//   (u1) all 7 gid files physically exist in public/assets/music/
-//   (u2) musicUrl() encodes each gid to the correct /assets/music/... URL;
-//        spot-checks: tee_ko K.O..m4a double-dot+space, fibbage ó accent
+// MUSIC_FILES entries are {dir, file} under public/assets/music/<dir>/<file>
+// (the P11 vocal-masters layout — the old flat oldies/*.m4a set is retired).
+//
+//   (u1) every MUSIC_FILES entry physically exists in public/assets/music/<dir>/<file>
+//   (u2) musicUrl() encodes each name to /assets/music/<dir>/<encodeURIComponent(file)>;
+//        spot-checks: lobby (intro vocal), credits (end_music vocal), space-encoding
 //   (u3) musicUrl("portal") — not in map → ogg fallback path
 //   (u4) http.js: .m4a → "audio/mp4" and .m4a ∈ RANGE_EXT
 //   (u5 misuse) musicUrl(undefined), musicUrl(""), musicUrl(null) → no throw, ogg fallback
@@ -31,51 +34,54 @@ const ROOT = join(__dir, "..");
 // first _ensure() call (i.e. NOT at class-definition time). The `new Bus()` at the
 // bottom of the file calls the constructor, which only assigns `this.*=null` — no
 // window access. So the top-level `import` is safe in Node.
-import { MUSIC_FILES, musicUrl } from "../src/tv/audio/AudioManager.js";
+import { GAMEPLAY_MUSIC_GAIN, MUSIC_FILES, musicGainFor, musicUrl } from "../src/tv/audio/AudioManager.js";
 
 // ── import server helpers from http.js ────────────────────────────────────────
 import { mimeFor, RANGE_EXT } from "../server/http.js";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// (u1) all 7 gid files exist in public/assets/music/
+// (u1) every MUSIC_FILES entry exists on disk in public/assets/music/<dir>/<file>
 // ─────────────────────────────────────────────────────────────────────────────
-test("(u1) all 7 MUSIC_FILES entries exist on disk in public/assets/music/", () => {
-  const gids = Object.keys(MUSIC_FILES);
-  assert.equal(gids.length, 7, "map has exactly 7 entries");
-  for (const gid of gids) {
-    const filename = MUSIC_FILES[gid];
-    const fullPath = join(ROOT, "public", "assets", "music", filename);
+test("(u1) every MUSIC_FILES entry exists on disk in public/assets/music/<dir>/<file>", () => {
+  const names = Object.keys(MUSIC_FILES);
+  assert.ok(names.length >= 8, "map has at least the 6 game vocals + lobby + credits");
+  for (const name of names) {
+    const entry = MUSIC_FILES[name];
+    assert.ok(entry && typeof entry.dir === "string" && typeof entry.file === "string",
+      `MUSIC_FILES.${name} must be a {dir, file} object`);
+    const fullPath = join(ROOT, "public", "assets", "music", entry.dir, entry.file);
     assert.ok(
       existsSync(fullPath),
-      `public/assets/music/${filename} must exist on disk (gid="${gid}")`
+      `public/assets/music/${entry.dir}/${entry.file} must exist on disk (name="${name}")`
     );
   }
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// (u2) musicUrl resolves to /assets/music/<encoded-filename> for known gids
+// (u2) musicUrl resolves to /assets/music/<dir>/<encoded-filename> for known names
 // ─────────────────────────────────────────────────────────────────────────────
-test("(u2) musicUrl builds /assets/music/<encodeURIComponent(filename)> for each gid", () => {
-  for (const [gid, filename] of Object.entries(MUSIC_FILES)) {
-    const expected = `/assets/music/${encodeURIComponent(filename)}`;
+test("(u2) musicUrl builds /assets/music/<dir>/<encodeURIComponent(file)> for each name", () => {
+  for (const [name, entry] of Object.entries(MUSIC_FILES)) {
+    const expected = `/assets/music/${entry.dir}/${encodeURIComponent(entry.file)}`;
     assert.equal(
-      musicUrl(gid),
+      musicUrl(name),
       expected,
-      `musicUrl("${gid}") should equal "${expected}"`
+      `musicUrl("${name}") should equal "${expected}"`
     );
   }
 });
 
-test("(u2-spot) tee_ko encodes double-dot and space in COUSO K.O..m4a", () => {
-  const url = musicUrl("tee_ko");
-  // space → %20, dots stay as dots (encodeURIComponent does NOT encode dots)
-  assert.equal(url, "/assets/music/COUSO%20K.O..m4a");
+test("(u2-spot) lobby is the new intro vocal — space encoded, mp3", () => {
+  assert.equal(musicUrl("lobby"), "/assets/music/intro/Lobby%20v1.mp3");
 });
 
-test("(u2-spot) fibbage encodes the ó accent in El Cousón.m4a", () => {
-  const url = musicUrl("fibbage");
-  // ó → %C3%B3 (UTF-8 percent-encoded)
-  assert.equal(url, "/assets/music/El%20Cous%C3%B3n.m4a");
+test("(u2-spot) credits is the new end_music vocal (played by the ceremony scene)", () => {
+  assert.equal(musicUrl("credits"), "/assets/music/end_music/Credits%20v1.mp3");
+});
+
+test("(u2-spot) tee_ko full-vocal encodes dots+space in Couso K.O. v2.mp3", () => {
+  // spaces → %20, dots stay as dots (encodeURIComponent does NOT encode dots)
+  assert.equal(musicUrl("tee_ko"), "/assets/music/cousoko/Couso%20K.O.%20v2.mp3");
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -127,4 +133,41 @@ test("(u5/misuse) musicUrl(null) doesn't throw — returns ogg fallback", () => 
 test("(u5/misuse) musicUrl(42) doesn't throw — returns ogg fallback", () => {
   assert.doesNotThrow(() => musicUrl(42));
   assert.ok(musicUrl(42).endsWith(".ogg"));
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// (u6) in-game instrumental beds are lower than lobby/selection songs
+// ─────────────────────────────────────────────────────────────────────────────
+test("(u6) every Instrumental track uses lowered gameplay gain", () => {
+  const instrumentalNames = Object.entries(MUSIC_FILES)
+    .filter(([, entry]) => entry.file.startsWith("Instrumental"))
+    .map(([name]) => name);
+  assert.ok(instrumentalNames.length >= 12, "expected the phase-specific instrumental beds");
+  for (const name of instrumentalNames) {
+    assert.equal(musicGainFor(name), GAMEPLAY_MUSIC_GAIN, `${name} should be lowered`);
+  }
+});
+
+test("(u6) lobby/selection songs stay full, but gameplay opt-in lowers a full theme", () => {
+  assert.equal(musicGainFor("lobby"), 1);
+  assert.equal(musicGainFor("credits"), 1);
+  assert.equal(musicGainFor("bracketeering"), 1);
+  assert.equal(musicGainFor("bracketeering", { gameplay: true }), GAMEPLAY_MUSIC_GAIN);
+});
+
+test("(u6) La Cousa Mayor gameplay phases use instrumental tracks", () => {
+  for (const name of [
+    "bracketeering_octavos",
+    "bracketeering_cuartos",
+    "bracketeering_semis",
+    "bracketeering_final",
+    "bracketeering_answer",
+    "bracketeering_bracket",
+    "bracketeering_battle",
+    "bracketeering_reveal",
+  ]) {
+    assert.equal(MUSIC_FILES[name].dir, "lacousamayor");
+    assert.match(MUSIC_FILES[name].file, /^Instrumental /);
+    assert.equal(musicGainFor(name), GAMEPLAY_MUSIC_GAIN);
+  }
 });

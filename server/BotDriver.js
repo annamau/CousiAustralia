@@ -50,6 +50,11 @@ export class BotDriver {
   }
 
   _respond(p, screen, d) {
+    if (this.rm._gameManager?.isPaused?.()) {
+      this._schedule(() => this._respond(p, screen, d), 250);
+      return;
+    }
+    if (p.currentPrompt?.screen !== screen || p.currentPrompt?.data !== d) return;
     const intent = this._decide(p, screen, d);
     if (!intent) return; // WAIT / RESULT_HOLD / unknown → bot just waits
     try {

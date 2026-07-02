@@ -71,16 +71,21 @@ export const S2C = Object.freeze({
   HEARTBEAT_ACK: "s2c/heartbeat", // {t}
 });
 
-/** Per-player stable colors (lobby + scoreboard). Index by join order. */
+/** Per-player stable colors (lobby + scoreboard). Index by join order.
+ *  9 entries so a 9-player party (MAX_PLAYERS) gives everyone a distinct color
+ *  (was 8 — the 9th player used to wrap back to player 1's magenta). */
 export const PLAYER_COLORS = Object.freeze([
   "#FF0055", "#00FFCC", "#FFD400", "#7C4DFF",
   "#FF6AD5", "#42D9C8", "#FF4500", "#39FF14",
+  "#00A8FF",
 ]);
 
-/** Limits (experience plan: scoreboard designed for ≤8). */
+/** Limits. Party size raised to 9 (was 8) — the TV scoreboard/lobby reflow to
+ *  fit 9, and bracketeering still clamps its tournament to a power-of-two ≤8
+ *  internally (a 9th real player just doesn't get a bracket seat there). */
 export const LIMITS = Object.freeze({
   MIN_PLAYERS: 2,
-  MAX_PLAYERS: 8,
+  MAX_PLAYERS: 9,
   NAME_MAX: 14,
   ROOM_CODE_LEN: 4,
   HEARTBEAT_MS: 4000,
@@ -118,15 +123,18 @@ export const ACTION = Object.freeze({
   SAY_PHRASE: "say_phrase", // {}                  play MY character's one-liner aloud on the TV
   BOARD_NAV: "board_nav", // {dir:"up"|"down"} VIP moves the board highlight
   BOARD_PICK: "board_pick", // {}              VIP picks the highlighted game
+  BOARD_SHOW_ALL: "board_show_all", // {}      VIP leaves post-game shortcuts for the full board
   SHOW_SCORE: "show_score", // {}             VIP toggles the MARCADOR on the TV board
   END_NIGHT: "end_night", // {}               VIP ends the night → ceremony/credits
   SUBMIT_TEXT: "submit_text", // {text}            generic free-text answer/lie/slogan
   VOTE: "vote", // {choice}          generic single-choice vote (id or "SI"/"NO")
   READY: "ready", // {}              "I've read it / continue"
+  FIBBAGE_LIKE: "fibbage/like", // {likedIds:[optionId,...]} scoreless post-vote likes
   // quixort
   REORDER: "quixort/reorder", // {order:[blockId,...]}  drag-sort committed
   // bracketeering
   BET: "bracket/bet", // {matchId, pick, coins}
+  TIE_TAP: "bracket/tie_tap", // {matchId, taps?} tie-breaker team tap burst
   // tee k.o.
   DRAW_STROKE: "teeko/stroke", // {points:[[x,y]...], color, size}  live-draw chunk
   DRAW_DONE: "teeko/draw_done", // {png}            final canvas as dataURL PNG
@@ -141,12 +149,14 @@ export const SCREEN = Object.freeze({
   GAME_SELECT_REMOTE: "game_select_remote", // VIP's TV-remote for the board
   TEXT_ENTRY: "text_entry", // {prompt, placeholder, maxLen, seconds}
   VOTE: "vote", // {prompt, options:[{id,label}], seconds}
+  LIKE_OPTIONS: "like_options", // {prompt, options:[{id,label}], action}
   VOTE_BINARY: "vote_binary", // {prompt, seconds}   SÍ / NO buttons
   RESULT_HOLD: "result_hold", // {message}  "mira la tele"
   // quixort
   REORDER: "quixort/reorder", // {blocks:[{id,label}], seconds, practice:bool}
   // bracketeering
   BET: "bracket/bet", // {match:{a,b}, coins, seconds}
+  TIE_BREAKER: "bracket/tie_breaker", // {side, match:{a,b}, seconds}
   // tee k.o.
   DRAW: "teeko/draw", // {suggestion, seconds}   open the touch canvas
   SLOGAN: "teeko/slogan", // {seconds}            write a slogan
@@ -184,11 +194,13 @@ export const CUE = Object.freeze({
   VOTE_TICK: "vote_tick",
   COUNTDOWN_30: "countdown_30",
   WIN_FANFARE: "win_fanfare",
+  DOUBLE_WIN_FANFARE: "double_win_fanfare", // bigger/more dramatic than WIN_FANFARE — escalated-stakes wins (e.g. SOBREVIVE A COUSO's doubled-points Final Round)
+  ZASCA: "zasca", // punch/impact hit — the twist SLAM in SOBREVIVE A COUSO's reveal ("¡ZASCA!")
   WHOOSH: "whoosh_transition",
   CROWD_OOH: "crowd_ooh",
   GLITCH_STAB: "glitch_stab",
   VOICE: "voice", // args:{voiceId, lineId}  — plays a cloned-voice OGG on the Voice bus
-  COUSO_LINE: "couso_line", // args:{character, name, text}  — a player triggered their persona's one-liner: TV ducks bgm, shows a speech bubble, and speaks it (cloned Couso voice when available)
+  COUSO_LINE: "couso_line", // args:{playerId?, character, name, text} — persona one-liner: TV ducks bgm, shows a speech bubble, and speaks it
 });
 
 /** C2S.HOST actions — the dedicated host (TV surface) drives pacing. Includes
@@ -206,9 +218,9 @@ export const HOST = Object.freeze({
   NEXT: "next", // {}                          advance a held beat / continue final scoreboard
   PAUSE: "pause", // {}                         Escape pause menu opened → FREEZE the running game's timers + countdown
   RESUME: "resume", // {}                       Escape pause menu closed → re-arm frozen timers with the remaining time
-  SKIP: "skip", // {}                          abort current game → board (Volver al tablero)
-  TO_BOARD: "to_board", // {}                  Escape menu → main board (alias of skip-to-select)
-  TO_GAME_LOBBY: "to_game_lobby", // {}        Escape menu → back to this game's lobby
+  SKIP: "skip", // {}                          abort current game → game selection
+  TO_BOARD: "to_board", // {}                  Escape menu → game selection board
+  TO_GAME_LOBBY: "to_game_lobby", // {}        legacy alias; server redirects to game selection
   SET_PABLO: "set_pablo", // {playerId}        host-set Pablo flag (never name-match)
   FLAG_CALLBACK: "flag_callback", // {text}    mark a line that landed, for harvest
   PICK_CALLBACK: "pick_callback", // {text}    inject a harvested line into a {{BLANK}}
@@ -216,7 +228,7 @@ export const HOST = Object.freeze({
   NEW_NIGHT: "new_night", // {}                host: reset all scores AND coins + unlock characters for a fresh night
   // P4: crash-recovery resume prompt (shown at TV boot when a recent snapshot exists).
   RESUME_NIGHT: "resume_night", // {}         host chose "retomar la noche anterior"
-  FRESH_NIGHT: "fresh_night",   // {}         host chose "empezar de cero"
+  FRESH_NIGHT: "fresh_night",   // {}         boot/resume prompt: discard snapshot and start with an empty room
 });
 
 /** Platform-wide timing/keepalive truth (resolves review Blocker #2). The Godot

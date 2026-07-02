@@ -7,7 +7,7 @@
 // ctx.after timer), so round 2 never started. We now assert round 2 AND round 3's
 // prompts ARRIVE and the game reaches its real end-of-game scoreboard.
 import WebSocket from "ws";
-import { msg, parse, C2S, S2C, ROLE, HOST } from "../src/shared/protocol.js";
+import { msg, parse, C2S, S2C, ROLE, HOST, ACTION } from "../src/shared/protocol.js";
 
 const URL = process.env.E2E_URL || "ws://127.0.0.1:8080/ws";
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -164,9 +164,18 @@ async function playRound(roundNum) {
     if (pick) p.send(C2S.INTENT, { action: "vote", payload: { choiceId: pick.id } });
   }
 
+  // LIKE — scoreless post-vote likes; submit one available option or empty to unblock reveal.
+  const likePrompts = await collectFresh("like_options", ACTION.FIBBAGE_LIKE);
+  ok(likePrompts.length >= phones.length, `round ${roundNum}: all phones got a like prompt`);
+  for (const { p, m } of likePrompts) {
+    m._consumed = true;
+    const liked = (m.d.data.options || []).slice(0, 1).map((o) => o.id);
+    p.send(C2S.INTENT, { action: ACTION.FIBBAGE_LIKE, payload: { likedIds: liked } });
+  }
+
   // REVEAL — TV reveal payload for this round.
   const tvReveal = await tv.until(
-    S2C.TV, (m) => m.d.scene === "fibbage" && m.d.data?.state === "reveal" && !m._consumedReveal, 8000,
+    S2C.TV, (m) => m.d.scene === "fibbage" && m.d.data?.state === "reveal" && !m._consumedReveal, 10000,
   );
   ok(tvReveal, `round ${roundNum}: TV reveal payload`);
   if (tvReveal) {

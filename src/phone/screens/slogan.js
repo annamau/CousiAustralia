@@ -5,6 +5,7 @@
 // (defaults to submit_text so it also works behind SCREEN.TEXT_ENTRY).
 import { store } from "../store.js";
 import { ACTION } from "../../shared/protocol.js";
+import { currentScreen } from "../router.js";
 
 // a few safe-but-savage fallback seeds if the server sends no suggestions
 const SEEDS = [
@@ -51,11 +52,21 @@ export function renderSlogan(app, data, net) {
     input.focus();
   });
 
-  app.querySelector("#sl-send").addEventListener("click", () => {
+  const send = app.querySelector("#sl-send");
+  send.addEventListener("click", () => {
     const text = input.value.trim();
-    if (!text) { input.focus(); return; }
-    net.intent(action, { text });
-    locked(app, "¡Eslogan enviado!");
+    if (!text || send.disabled) { input.focus(); return; }
+    // Disable IMMEDIATELY (prevents a double-tap) and show "Enviando…" right
+    // away — but the REAL "¡Eslogan enviado!" lock only appears once
+    // net.intent's onSent confirms actual delivery, not optimistically. A
+    // real-phone reconnect blip queues + auto-replays instead of silently
+    // dropping the slogan while this screen claims it was sent.
+    send.disabled = true;
+    send.textContent = "Enviando…";
+    net.intent(action, { text }, () => {
+      if (currentScreen() !== "teeko/slogan") return;
+      locked(app, "¡Eslogan enviado!");
+    });
   });
 }
 

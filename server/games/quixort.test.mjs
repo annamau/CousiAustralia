@@ -11,6 +11,7 @@ import {
   correctSequence,
   scoreOrder,
   shuffleBlocks,
+  ROUND_MULT,
 } from "./quixort.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -22,6 +23,9 @@ let pass = 0, fail = 0;
 function ok(cond, label) {
   if (cond) { pass++; console.log("  PASS:", label); }
   else       { fail++; console.error("  FAIL:", label); }
+}
+function perfectPoints(n) {
+  return Array.from({ length: n }, (_, i) => 100 + i * 50).reduce((a, b) => a + b, 0) + 250;
 }
 
 console.log("\n=== Quixort pure-function tests ===\n");
@@ -104,29 +108,33 @@ if (qx04) {
 // ─── scoreOrder ──────────────────────────────────────────────────────────────
 console.log("\n-- scoreOrder --");
 
-// Perfect match on a 9-block list: 9*100 + 250 = 1150
+// Perfect match on a 9-block list:
+// base 100 each + +50 per consecutive hit in the run + 250 perfect bonus = 2950
 const perfect9 = ["b0","b1","b2","b3","b4","b5","b6","b7","b8"];
 const s9 = scoreOrder(perfect9, perfect9);
 ok(s9.correct === 9, `perfect 9-list: correct=9 (got ${s9.correct})`);
-ok(s9.points === 1150, `perfect 9-list: points=1150 (got ${s9.points})`);
+ok(s9.points === 2950, `perfect 9-list: points=2950 with streak bonus (got ${s9.points})`);
+ok(s9.streak === 9, `perfect 9-list: streak=9 (got ${s9.streak})`);
 ok(s9.perfect === true, "perfect 9-list: perfect=true");
 
-// 3 blocks in correct position out of 4 (no perfect bonus)
+// 3 blocks in correct position out of 4, all in a row: 100+150+200 = 450
 {
   const correct = ["b0","b1","b2","b3"];
   const submitted = ["b0","b1","b2","b9"]; // 3 match, 1 wrong
   const s = scoreOrder(submitted, correct);
   ok(s.correct === 3, `3/4 correct: correct=3 (got ${s.correct})`);
-  ok(s.points === 300, `3/4 correct: points=300 (no perfect bonus) (got ${s.points})`);
+  ok(s.points === 450, `3/4 correct in a row: points=450 (got ${s.points})`);
+  ok(s.streak === 3, `3/4 correct in a row: streak=3 (got ${s.streak})`);
   ok(s.perfect === false, "3/4: perfect=false");
 }
 
-// Perfect 4-block list: 4*100 + 250 = 650
+// Perfect 4-block list: 100+150+200+250 + 250 = 950
 {
   const correct = ["b2","b0","b3","b1"];
   const s = scoreOrder(correct, correct);
   ok(s.correct === 4, `perfect 4-list: correct=4 (got ${s.correct})`);
-  ok(s.points === 650, `perfect 4-list: points=650 (got ${s.points})`);
+  ok(s.points === 950, `perfect 4-list: points=950 with streak bonus (got ${s.points})`);
+  ok(s.streak === 4, `perfect 4-list: streak=4 (got ${s.streak})`);
   ok(s.perfect === true, "perfect 4-list: perfect=true");
 }
 
@@ -162,6 +170,58 @@ ok(s9.perfect === true, "perfect 9-list: perfect=true");
   // Let's count: pos0: b4≠b0, pos1: b3≠b1, pos2: b2=b2 ✓, pos3: b1≠b3, pos4: b0≠b4
   ok(s.correct === 1, `5-reversed: 1 correct (middle) (got ${s.correct})`);
   ok(s.points === 100, `5-reversed: points=100 (got ${s.points})`);
+  ok(s.streak === 1, `5-reversed: streak=1 (got ${s.streak})`);
+}
+
+// ─── ROUND_MULT escalation (point-multiplier path, GAME_FIDELITY_COUS_ORDEN.md §2/§3) ──
+console.log("\n-- ROUND_MULT escalation --");
+
+ok(Array.isArray(ROUND_MULT) && ROUND_MULT.length === 3,
+  `ROUND_MULT has 3 entries (got ${ROUND_MULT?.length})`);
+ok(JSON.stringify(ROUND_MULT) === JSON.stringify([1, 2, 3]),
+  `ROUND_MULT = [1,2,3] (got ${JSON.stringify(ROUND_MULT)})`);
+
+// Mirrors advanceToReveal's call site: points = scoreOrder(...).points * mult, where
+// mult = isPractice ? 1 : ROUND_MULT[listIdx - 1] (listIdx 0 is always the practice round).
+{
+  const correct4 = ["b2", "b0", "b3", "b1"];
+  const basePerfect4 = scoreOrder(correct4, correct4).points; // streaked perfect 4 = 950
+  ok(basePerfect4 === 950, `sanity: perfect 4-list base points = 950 (got ${basePerfect4})`);
+
+  // listIdx 1 = scored round 1 → mult ROUND_MULT[0] = 1x
+  const r1 = basePerfect4 * (ROUND_MULT[1 - 1] ?? 1);
+  ok(r1 === 950, `scored round 1 (listIdx=1): 1x multiplier → 950 (got ${r1})`);
+
+  // listIdx 2 = scored round 2 → mult ROUND_MULT[1] = 2x
+  const r2 = basePerfect4 * (ROUND_MULT[2 - 1] ?? 1);
+  ok(r2 === 1900, `scored round 2 (listIdx=2): 2x multiplier → 1900 (got ${r2})`);
+
+  // listIdx 3 = scored round 3/final → mult ROUND_MULT[2] = 3x
+  const r3 = basePerfect4 * (ROUND_MULT[3 - 1] ?? 1);
+  ok(r3 === 2850, `scored round 3/final (listIdx=3): 3x multiplier → 2850 (got ${r3})`);
+}
+
+// Partial (non-perfect) score also escalates correctly: 3/4 consecutive correct = 450 base.
+{
+  const correct = ["b0", "b1", "b2", "b3"];
+  const submitted = ["b0", "b1", "b2", "b9"]; // 3 match, 1 wrong, no perfect bonus
+  const base = scoreOrder(submitted, correct).points; // 450
+  ok(base === 450, `sanity: 3/4 consecutive correct base points = 450 (got ${base})`);
+  ok(base * ROUND_MULT[1] === 900, `3/4 consecutive correct at round 2 (2x): 900 (got ${base * ROUND_MULT[1]})`);
+}
+
+// Practice round: mult is irrelevant because advanceToReveal zeroes points whenever
+// isPractice is true (the `points: isPractice ? 0 : points` line) — multiplying a
+// number that's discarded doesn't matter, but assert the invariant explicitly so a
+// future refactor that removes the isPractice guard gets caught here.
+{
+  const correct4 = ["b0", "b1", "b2", "b3"];
+  const base = scoreOrder(correct4, correct4).points; // 950, would be nonzero if NOT for the guard
+  ok(base > 0, "sanity: practice-round base score would be nonzero without the isPractice guard");
+  // The actual zeroing happens in advanceToReveal via `isPractice ? 0 : points`, not in
+  // scoreOrder/ROUND_MULT — this test documents that practice scoring is independent of
+  // the multiplier value, by showing the multiplier alone does NOT zero anything.
+  ok(base * ROUND_MULT[0] !== 0, "ROUND_MULT itself never zeroes points — practice exclusion is a separate guard in advanceToReveal");
 }
 
 // ─── shuffleBlocks ────────────────────────────────────────────────────────────
@@ -220,8 +280,8 @@ console.log("\n-- Integration: correctSequence + scoreOrder --");
     const cIds = correctSequence(item);
     const result = scoreOrder(cIds, cIds); // submitted == correct
     ok(result.perfect === true, "qx_04: submitting correct order → perfect");
-    ok(result.points === item.items.length * 100 + 250,
-      `qx_04: perfect score = ${item.items.length * 100 + 250} (got ${result.points})`);
+    ok(result.points === perfectPoints(item.items.length),
+      `qx_04: perfect score = ${perfectPoints(item.items.length)} (got ${result.points})`);
   }
 }
 
@@ -236,7 +296,7 @@ console.log("\n-- Integration: correctSequence + scoreOrder --");
   const displayOrder = shuffled.map((b) => b.id);
   const result = scoreOrder(displayOrder, cIds);
   ok(typeof result.correct === "number", "scoreOrder with shuffled submission returns a number");
-  ok(result.points >= 0 && result.points <= item.items.length * 100 + 250,
+  ok(result.points >= 0 && result.points <= perfectPoints(item.items.length),
     `scoreOrder with shuffled submission: points in valid range (got ${result.points})`);
 }
 

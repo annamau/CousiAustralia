@@ -47,7 +47,7 @@
     "{AMIGO_MALA_INFLUENCIA}"
   ],
   "_schema": {
-    "_doc": "Cada item de items[] es un DILEMA de Split the Room. El servidor: muestra el dilema -> el autor de turno rellena {{BLANK}} en directo (60s) -> el resto vota SÍ/NO (30s) -> la aguja (split__dial) hace el SWING elástico hacia el % de NO y revela. Al autor se le puntúa por |50 - SÍ%| (cuanto más 50/50, más puntos). Empate perfecto dispara el SUPER SPLIT (x2 + ráfaga de 200 partículas + fanfarria, ver JUICE_AND_ANIMATION_SPEC §3).",
+    "_doc": "Cada item de items[] es un DILEMA de Split the Room. El servidor: muestra el dilema -> el autor de turno rellena {{BLANK}} en directo (60s) -> el resto vota SÍ/NO (30s) -> la aguja (split__dial) hace el SWING elástico hacia el % de NO y revela. Al autor se le puntúa solo dentro de una ventana cercana al 50/50 (cuanto más centro, más puntos; fuera de ventana, 0). Empate perfecto dispara el SUPER SPLIT (x2 + ráfaga de 200 partículas + fanfarria, ver JUICE_AND_ANIMATION_SPEC §3).",
     "fields": {
       "id": "string único y estable. NO reordenar; el servidor lo referencia en callbacks.",
       "category": "letra A-H del mapa de hechos del plan de experiencia (A exes, B decisiones tontas, C Australia decisión, D vicios, E muletillas, F curro/fracasos, G autoimagen vs realidad, H Australia-específico).",
@@ -90,7 +90,10 @@
     "scoring": {
       "base_points": 500,
       "super_split_points": 1000,
-      "_doc": "Al autor se le puntúa por cercanía al 50/50: pts ~= base_points * (1 - |50 - SI_pct|/50). Empate perfecto (SI_pct == NO_pct) dispara SUPER SPLIT = super_split_points (x2) + ráfaga de 200 partículas + win_fanfare + banner '¡SUPER SPLIT!'. Ver JUICE_AND_ANIMATION_SPEC §3."
+      "score_window_pct": 20,
+      "callback_max_distance_pct": 10,
+      "time_bonus_max": 200,
+      "_doc": "Al autor se le puntúa solo si cae cerca del 50/50: score_window_pct define la distancia máxima desde 50 antes de dar 0 puntos. Dentro de esa ventana: pts ~= base_points * (1 - |50 - SI_pct|/score_window_pct). Empate perfecto, o el split más cercano posible con número impar de votantes, dispara SUPER SPLIT = super_split_points + ráfaga de 200 partículas + win_fanfare + banner '¡SUPER SPLIT!'. Ver JUICE_AND_ANIMATION_SPEC §3. TIME BONUS (solo rondas estándar, NO en la ronda final y nunca si roundPts=0): si la sala entera vota antes del deadline, el autor gana hasta time_bonus_max puntos extra, escalando linealmente a 0 según lo cerca que quede del deadline."
     },
     "needle": {
       "_doc": "La aguja del osciloscopio (split__dial) es la firma del juego. target_deg = lerp(-60, 60, no_pct/100). -60° = todo SÍ (izquierda), +60° = todo NO (derecha), 0° = 50/50 perfecto. Swing con TRANS_ELASTIC/EASE_OUT (overshoot + asentamiento). Los % cuentan hacia arriba en paralelo. Drumroll 2.2s antes (aguja vibrando ±3° en el centro), hold >=1.5s después.",

@@ -60,12 +60,28 @@
     "commentator_lines": {
       "_doc": "Banco de líneas del comentarista deportivo (voz clonada hype) para reusar entre cruces: cuña de apertura de ronda, momento de apuestas, revelado de ganador, sorpresa (un filler de Arn gana), y final del cuadro. El motor las rota.",
       "round_intro[]": "string",
+      "final_round_intro[]": "string — anuncio de que ESTA ronda reparte puntos dobles (la última ronda de UN cuadro, no necesariamente el Cruce 3 entero).",
       "betting_window[]": "string",
       "match_reveal[]": "string",
       "upset[]": "string",
       "arn_wins[]": "string",
       "champion[]": "string",
       "pablo_beat[]": "string"
+    },
+    "blind_rounds": {
+      "_doc": "Tres cruces completos e independientes por partida (verificado contra el juego real): Cruce 1 usa un 'prompts[]' normal; Cruce 2 ('Blind Bracket') y Cruce 3 ('Triple Blind Bracket') usan blind.sets[] / triple_blind.sets[] respectivamente — prompts NUEVOS sin relación temática con el Cruce 1, no la cosecha de Fibbage/Split.",
+      "blind.sets[]": {
+        "id": "string",
+        "decoy": "string — prompt vago que ve el jugador AL ESCRIBIR (sin pista del tema real)",
+        "real": "string — prompt verdadero, revelado tras el cierre de respuestas, bajo el que se vota TODO el cruce 2",
+        "commentator": "string — línea de apertura al revelar el prompt real"
+      },
+      "triple_blind.sets[]": {
+        "id": "string",
+        "decoy": "string — prompt vago de escritura",
+        "reveals": "[string] — un prompt real POR CADA cruce del mini-cuadro del Cruce 3, en orden de juego. Mínimo 7 (cubre 4+2+1 cruces de un cuadro de 8). El motor cicla si hacen falta más.",
+        "commentator": "string"
+      }
     },
     "_blank": "{{BLANK}} = hueco que rellena EL AUTOR en directo. {TOKEN} = dato real del partner. FILL_FROM_PARTNER:true = no aterriza sin la checklist."
   },
@@ -296,6 +312,123 @@
       "invented": true
     }
   ],
+  "blind_rounds": {
+    "_doc": "Contenido para el Cruce 2 ('Blind Bracket') y el Cruce 3 ('Triple Blind Bracket'), verificado contra el juego real (Bracketeering, The Jackbox Party Pack 4): cada cruce es una ronda COMPLETA independiente — los jugadores escriben una respuesta NUEVA a un prompt vago/genérico, y el prompt REAL (distinto, sin relación temática directa) se revela DESPUÉS de que las respuestas estén cerradas. En el Cruce 3 el prompt real cambia EN CADA CRUCE del cuadro (no una sola vez al empezar la ronda). Esta no es la cosecha de Fibbage/Split — son prompts nuevos, igual de Couso-roast que el resto del banco.",
+    "blind": {
+      "_doc": "Cruce 2. Cada entrada: 'decoy' es el prompt vago que ve el jugador al escribir (sin pista del tema real); 'real' es el prompt verdadero bajo el que se vota, revelado tras el cierre de respuestas. El motor elige una entrada por partida.",
+      "sets": [
+        {
+          "id": "blind_objeto",
+          "decoy": "Nombra cualquier objeto que tengas a mano ahora mismo",
+          "real": "El objeto que mejor resume el divorcio de {PABLO} con la responsabilidad",
+          "commentator": "¡CRUCE CIEGO! Escribisteis sin saber para qué. Ahora vais a flipar con el motivo real."
+        },
+        {
+          "id": "blind_animal",
+          "decoy": "Nombra cualquier animal",
+          "real": "El animal que mejor representaría a {PABLO} en su primer mes en {CIUDAD_AUS}",
+          "commentator": "¡Escribisteis a ciegas y ahora toca pagar el pato! Literal."
+        },
+        {
+          "id": "blind_verbo_ndo",
+          "decoy": "Cualquier verbo terminado en '-ando' o '-iendo'",
+          "real": "Lo que estará haciendo {PABLO} cuando le llegue la nostalgia de {CIUDAD} a las 4am hora australiana",
+          "commentator": "¡Nadie sabía para qué era esto! Pues ya lo sabéis, y duele."
+        },
+        {
+          "id": "blind_comida",
+          "decoy": "Nombra cualquier comida o bebida",
+          "real": "Lo que va a echar más de menos {PABLO} de {CIUDAD} y nunca admitirá en voz alta",
+          "commentator": "¡Sorpresón de cocina! Lo que escribisteis ahora compite por otra cosa totalmente distinta."
+        },
+        {
+          "id": "blind_numero",
+          "decoy": "Di un número entre el 1 y el 100",
+          "real": "Los días que tardará {PABLO} en volver llorando con morriña desde {CIUDAD_AUS}",
+          "commentator": "¡Apuntasteis un número al azar y ahora es una predicción muy seria, señores!"
+        },
+        {
+          "id": "blind_color",
+          "decoy": "Cualquier color",
+          "real": "El color de la cara de {PABLO} cuando le enseñen este vídeo dentro de 10 años",
+          "commentator": "¡Un color cualquiera, dijisteis! Pues ahora es ciencia forense del bochorno."
+        },
+        {
+          "id": "blind_lugar",
+          "decoy": "Nombra cualquier sitio del mundo",
+          "real": "El lugar donde de verdad debería esconderse {PABLO} en vez de ir a {CIUDAD_AUS}",
+          "commentator": "¡Pusisteis el dedo en el mapa a ciegas! Resulta que era el escondite perfecto."
+        },
+        {
+          "id": "blind_app",
+          "decoy": "Nombra cualquier app del móvil",
+          "real": "La app que mejor describe la vida amorosa de {PABLO}",
+          "commentator": "¡Tecnología a ciegas! Y resulta que la app que pusisteis lo describe TODO."
+        }
+      ]
+    },
+    "triple_blind": {
+      "_doc": "Cruce 3 ('Triple Blind Bracket'). Cada entrada: 'decoy' es el prompt vago de escritura. 'reveals' es una lista ORDENADA de prompts reales — uno por cada cruce (match-up) del cuadro, en el orden en que se van a jugar (primero los de ronda 1 de este mini-cuadro, luego semis, luego la final). El motor consume uno por cruce y cicla si el cuadro tiene más cruces que reveals disponibles. Mínimo 7 para cubrir un cuadro de 8 (4+2+1 cruces).",
+      "sets": [
+        {
+          "id": "triple_objeto_personal",
+          "decoy": "Nombra cualquier objeto personal que llevarías de viaje",
+          "reveals": [
+            "Lo que {PABLO} usaría de almohada si se queda dormido en el aeropuerto",
+            "Lo único que {PABLO} no debería meter en la maleta y va a meter igual",
+            "Lo que {PABLO} va a echar de menos de {CIUDAD} y no es ninguna persona",
+            "El objeto que mejor representa el 'antes' de {PABLO}, frente al 'después' en Australia",
+            "Lo que {PABLO} usaría como prueba ante un juez de que sí maduró",
+            "El objeto que {PABLO} debería dejar enterrado en {CIUDAD} para siempre",
+            "El objeto que define el legado real de {PABLO} en esta despedida"
+          ],
+          "commentator": "¡TRIPLE CIEGO! Esto va a cambiar de tema en CADA cruce. Agarraos."
+        },
+        {
+          "id": "triple_decision_vida",
+          "decoy": "Una decisión cualquiera que tomarías sin pensarlo",
+          "reveals": [
+            "La decisión que {PABLO} tomó y que todos vimos venir menos él",
+            "Lo que {PABLO} decidiría si tuviera que elegir entre {CIUDAD} y {CIUDAD_AUS} esta noche",
+            "La decisión más cara que {PABLO} ha tomado sin consultarlo con nadie",
+            "Lo que {PABLO} elegiría si tuviera que salvar UNA sola amistad de aquí",
+            "La decisión que {PABLO} se atribuirá como propia cuando en realidad fue de {AMIGO}",
+            "Lo que {PABLO} decidirá hacer el primer fin de semana libre en {CIUDAD_AUS}",
+            "La decisión que va a definir si esta mudanza fue un acierto o el offside del siglo"
+          ],
+          "commentator": "¡Y cambia el prompt OTRA VEZ! Aquí nadie está a salvo de un giro de guion."
+        },
+        {
+          "id": "triple_frase_random",
+          "decoy": "Cualquier frase corta que se te ocurra ahora mismo",
+          "reveals": [
+            "La frase que {PABLO} va a usar para ligar nada más aterrizar en {CIUDAD_AUS}",
+            "Lo que pondría {PABLO} en su epitafio si se le ocurriera ser sincero",
+            "La frase que mejor resume el último año de {PABLO} en {CIUDAD}",
+            "Lo que {PABLO} le diría a su yo de hace 10 años si pudiera",
+            "La frase que {AMIGO} debería tatuarse para no olvidar nunca esta noche",
+            "Lo que va a decir {PABLO} la primera vez que pruebe algo típico australiano",
+            "La frase que merece quedar grabada como el resumen oficial de la fiesta"
+          ],
+          "commentator": "¡Tercer giro de tuerca! Lo que escribisteis ya no significa lo que creíais."
+        },
+        {
+          "id": "triple_persona_random",
+          "decoy": "Nombra a cualquier persona famosa, viva o muerta",
+          "reveals": [
+            "Quién debería interpretar a {PABLO} en la película mala-pero-entretenida de su vida",
+            "A quién se va a parecer {PABLO} dentro de 20 años si sigue así",
+            "Quién sería el padrino/madrina ideal de la nueva vida australiana de {PABLO}",
+            "Quién debería darle un discurso de despedida sincero a {PABLO} esta noche",
+            "A quién llamaría {PABLO} si solo pudiera hacer una llamada desde Australia",
+            "Quién es el verdadero responsable de que {PABLO} sea como es",
+            "Quién merece ser nombrado heredero oficial del legado Couso en {CIUDAD}"
+          ],
+          "commentator": "¡Última vuelta de tuerca antes de la gran final! El prompt no para de cambiar."
+        }
+      ]
+    }
+  },
   "fillers": {
     "_doc": "Respuestas 'casa' firmadas por Arn. Rellenan el cuadro a potencia de 2 sin dejar byes vacíos. Pican a Pablo solas. El motor escoge primero las by_category que casen con el prompt; si faltan, tira de generic.",
     "house_author_name": "Arn (el árbitro de la liga)",
@@ -374,6 +507,9 @@
       "¡Y de vuelta tras la pausa! ¡Las apuestas están abiertas, caballeros!",
       "¡Cuartos de final! ¡Aquí ya no hay piedad, aquí hay morbo!",
       "¡SEMIFINAL! ¡Dos respuestas entran, una sale destrozada!"
+    ],
+    "final_round_intro": [
+      "Atención, gallifantes: esto que viene es la FINAL. A partir de aquí los puntos van DOBLES. Si tu respuesta gana ahora, vale el doble que antes — así que apuesta como si te jugaras la combi de las fiestas, Couso."
     ],
     "betting_window": [
       "¡Apostad, apostad! ¡La casa paga doble al que tenga ojo y huevos!",

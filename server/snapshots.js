@@ -174,6 +174,10 @@ export function hydrateRoom(rm, snap) {
   const room = rm.room;
 
   // ── Room scalars ─────────────────────────────────────────────────────────────
+  if (snap.code) {
+    room.code = snap.code;
+    room._qr = null;
+  }
   room.boardIndex = snap.boardIndex || 0;
   room.charactersLocked = !!snap.charactersLocked;
   room._nightWinnerId = snap._nightWinnerId || null;
@@ -249,6 +253,7 @@ export function hydrateRoom(rm, snap) {
 
   // Restore _joinSeq so the next addPlayer() picks the correct joinIndex.
   room._joinSeq = maxJoinIndex + 1;
+  room.ensurePablo?.();
 
   // Bump the Player module's _seq floor so fresh joiners after resume don't collide.
   bumpSeqTo(maxNumericId);

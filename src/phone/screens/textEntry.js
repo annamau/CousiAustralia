@@ -5,20 +5,27 @@ import { store } from "../store.js";
 
 export function renderTextEntry(app, data, net) {
   const { prompt, promptShort, placeholder = "Escribe aquí…", maxLen = 80, seconds, action,
-    originalAnswer, author, platformLabel } = data;
+    originalAnswer, author, platformLabel, category, templateName } = data;
   const you = store.you;
   // Survive twist: show the original answer + which fake platform you're faking
+  const twistCategory = originalAnswer && (category || templateName || platformLabel)
+    ? `<div class="twist-cat">
+         <span>CATEGORÍA</span>
+         <strong>${esc(category || templateName || platformLabel)}</strong>
+       </div>`
+    : "";
   const context = originalAnswer
     ? `<div class="twist-ctx">
-         <div class="twist-by">${esc(author || "Alguien")} escribió:</div>
+         <div class="twist-by">Respuesta original de ${esc(author || "alguien")}:</div>
          <div class="twist-orig">“${esc(originalAnswer)}”</div>
-         ${platformLabel ? `<div class="twist-plat">en ${esc(platformLabel)}</div>` : ""}
+         ${platformLabel ? `<div class="twist-plat">Se publicará en ${esc(platformLabel)}</div>` : ""}
        </div>`
     : "";
   app.innerHTML = `
     <div class="screen entry">
       ${chip(you)}
-      <p class="prompt">${esc(promptShort || prompt || "")}</p>
+      ${twistCategory}
+      <p class="prompt${originalAnswer ? " survive-prompt" : ""}">${esc(promptShort || prompt || "")}</p>
       ${context}
       <textarea id="te-input" maxlength="${maxLen}" rows="3"
         placeholder="${esc(placeholder)}" autocomplete="off" autocapitalize="sentences"></textarea>
@@ -35,8 +42,9 @@ export function renderTextEntry(app, data, net) {
   send.addEventListener("click", () => {
     const text = input.value.trim();
     if (!text) { input.focus(); return; }
-    net.intent(action, { text });
-    locked(app, "¡Enviado!");
+    input.disabled = true;
+    send.disabled = true;
+    net.intent(action, { text }, () => locked(app, "¡Enviado!"));
   });
 }
 

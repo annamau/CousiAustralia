@@ -3,7 +3,10 @@
 // Run: node server/games/survive_the_internet.test.mjs
 // Asserts: sattolo (no fixed point + single cycle), routeTwists (no self-route +
 //          full coverage), scoreRound (100/20/150 + Gene rules), min_players=3,
-//          bank sanity (prompts + 5 templates + scoring constants).
+//          bank sanity (prompts + 5 templates + scoring constants), PROMPTS_PER_GAME
+//          === 4 (3 regular + 1 Final Round), bankConsts round-aware escalation
+//          (TWIST_VOTE_PTS+AUTHOR_PITY_PTS double on the final round, BEST_BURN_PTS
+//          stays flat — GAME_FIDELITY_SOBREVIVE_A_COUSO.md §2-3).
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -13,6 +16,8 @@ import {
   sattolo,
   routeTwists,
   scoreRound,
+  bankConsts,
+  PROMPTS_PER_GAME,
   GENE,
 } from "./survive_the_internet.js";
 import surviveModule from "./survive_the_internet.js";
@@ -62,6 +67,55 @@ ok(SC.BEST_BURN_PTS === 150, `BEST_BURN_PTS === 150 (got ${SC.BEST_BURN_PTS})`);
 // module minPlayers
 ok(surviveModule.minPlayers === 2, `module.minPlayers === 2 (min_players enforced)`);
 ok(surviveModule.id === "survive_the_internet", "module.id === 'survive_the_internet'");
+
+// ─── Round count: 4 (3 regular + 1 Final Round) ──────────────────────────────
+console.log("\n-- Round count (PROMPTS_PER_GAME) --");
+
+ok(PROMPTS_PER_GAME === 4, `PROMPTS_PER_GAME === 4 (got ${PROMPTS_PER_GAME})`);
+ok(promptsBlock.prompts.length >= PROMPTS_PER_GAME,
+  `bank has enough prompts (${promptsBlock.prompts.length}) to cover ${PROMPTS_PER_GAME} rounds without repeats`);
+
+// ─── bankConsts: round-aware Final Round escalation ──────────────────────────
+console.log("\n-- bankConsts (final-round-only escalation) --");
+
+// A ctx stub exposing only what bankConsts reads: ctx.bank().
+const ctxStub = { bank: () => BANK };
+
+{
+  const regular = bankConsts(ctxStub, false);
+  ok(regular.TWIST_VOTE_PTS === 100, `round 1-3: TWIST_VOTE_PTS stays flat at 100 (got ${regular.TWIST_VOTE_PTS})`);
+  ok(regular.AUTHOR_PITY_PTS === 20, `round 1-3: AUTHOR_PITY_PTS stays flat at 20 (got ${regular.AUTHOR_PITY_PTS})`);
+  ok(regular.BEST_BURN_PTS === 150, `round 1-3: BEST_BURN_PTS stays flat at 150 (got ${regular.BEST_BURN_PTS})`);
+}
+{
+  // isFinalRound defaults to false when omitted — rounds 1-3 call bankConsts(ctx)
+  // with no second arg in production code, so the default must also stay flat.
+  const defaulted = bankConsts(ctxStub);
+  ok(defaulted.TWIST_VOTE_PTS === 100, `bankConsts(ctx) with isFinalRound omitted defaults to flat 100 (got ${defaulted.TWIST_VOTE_PTS})`);
+}
+{
+  const final = bankConsts(ctxStub, true);
+  ok(final.TWIST_VOTE_PTS === 200, `final round: TWIST_VOTE_PTS doubles 100→200 (got ${final.TWIST_VOTE_PTS})`);
+  ok(final.AUTHOR_PITY_PTS === 40, `final round: AUTHOR_PITY_PTS doubles 20→40 (inferred, not independently verified) (got ${final.AUTHOR_PITY_PTS})`);
+  ok(final.BEST_BURN_PTS === 150, `final round: BEST_BURN_PTS stays flat at 150 (NOT documented as doubling) (got ${final.BEST_BURN_PTS})`);
+}
+
+// Integration: scoreRound fed the FINAL round's doubled consts actually pays double.
+{
+  const items = [{ id: "i1", originalAuthorId: "A", twistAuthorId: "B" }];
+  const votes = new Map([["X", "i1"], ["Y", "i1"]]); // 2 votes
+  const regularConsts = bankConsts(ctxStub, false);
+  const finalConsts = bankConsts(ctxStub, true);
+  const dRegular = scoreRound(items, votes, regularConsts);
+  const dFinal = scoreRound(items, votes, finalConsts);
+  // regular: B = 2*100 twist + 150 burn = 350; A = 2*20 pity = 40
+  ok(dRegular.get("B") === 350, `regular round via bankConsts: B = 350 (got ${dRegular.get("B")})`);
+  ok(dRegular.get("A") === 40, `regular round via bankConsts: A = 40 pity (got ${dRegular.get("A")})`);
+  // final: B = 2*200 twist + 150 burn (flat) = 550; A = 2*40 pity = 80
+  ok(dFinal.get("B") === 550, `final round via bankConsts: B = 2x twist + flat burn = 550 (got ${dFinal.get("B")})`);
+  ok(dFinal.get("A") === 80, `final round via bankConsts: A = 2x pity = 80 (got ${dFinal.get("A")})`);
+  ok(dFinal.get("B") > dRegular.get("B"), "final round pays strictly more than an equivalent regular round");
+}
 
 // ─── sattolo: no fixed point + single cycle ──────────────────────────────────
 console.log("\n-- sattolo (single-cycle derangement) --");

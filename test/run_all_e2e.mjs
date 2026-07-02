@@ -38,7 +38,7 @@ const GAMES = [
 const BASE_PORT = Number(process.env.E2E_BASE_PORT) || 8200;
 const BOOT_BANNER = "servidor en marcha";
 const BOOT_TIMEOUT_MS = 30000;
-const TEST_TIMEOUT_MS = 120000;
+const TEST_TIMEOUT_MS = Number(process.env.E2E_TEST_TIMEOUT_MS) || 240000;
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 

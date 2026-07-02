@@ -25,7 +25,7 @@ import { Tweens } from "../core/tween.js";
 import { AudioManager } from "../audio/AudioManager.js";
 import { GAME_META } from "../../shared/gameMeta.js";
 import { HOST } from "../../shared/protocol.js";
-import { PlayerCharacter } from "../core/PlayerCharacter.js";
+import { PlayerCharacter, PLAYER_CARD_LAYOUT } from "../core/PlayerCharacter.js";
 import { CousoLineQueue } from "../core/CousoLineQueue.js";
 
 // right-hand join card geometry
@@ -35,16 +35,22 @@ const QR_SIZE = 300;
 const ROSTER_LEFT = 90;
 const ROSTER_RIGHT = CARD_X - 60;
 const ROSTER_W = ROSTER_RIGHT - ROSTER_LEFT;
-const ROSTER_CY = 560;          // vertical center of the player band
-const CELL_W = 188, CELL_H = 280; // footprint reserved per player (panel + avatar + name + crown)
-const BAND_H = 640;             // vertical extent the scattered crowd may spread over
+const ROSTER_TOP = 250;
+const ROSTER_BOTTOM = DESIGN.h - 150;
+const CELL_W = PLAYER_CARD_LAYOUT.cellW, CELL_H = PLAYER_CARD_LAYOUT.cellH; // footprint reserved per player
 
-// deterministic 0..1 hash of a string + salt (stable per player → no re-jitter on updates)
-function hash01(str, salt = 0) {
-  let h = (salt * 2654435761) >>> 0;
-  for (let i = 0; i < str.length; i++) h = (Math.imul(h ^ str.charCodeAt(i), 2654435761)) >>> 0;
-  h ^= h >>> 15;
-  return (h >>> 0) / 4294967295;
+function rosterCardScale(count) {
+  if (count <= 1) return 1.38;
+  if (count <= 2) return 1.24;
+  if (count <= 4) return 1.12;
+  return 1;
+}
+
+function gridShape(count, scale) {
+  const maxCols = Math.max(1, Math.min(count, Math.floor(ROSTER_W / (CELL_W * scale))));
+  if (count <= maxCols) return { cols: count, rows: 1 };
+  const rows = Math.ceil(count / maxCols);
+  return { cols: Math.ceil(count / rows), rows };
 }
 
 export class GameLobbyScene extends Scene {
@@ -69,6 +75,7 @@ export class GameLobbyScene extends Scene {
       layer: this._promptC,
       track: (t) => this.track(t),
       send: (action, payload) => this.ctx?.send?.(action, payload),
+      anchorFor: (line) => this._bubbleAnchorFor(line),
     });
     this._qrImg = null;
   }
@@ -243,43 +250,33 @@ export class GameLobbyScene extends Scene {
     this._layoutRoster(players);
   }
 
-  // Organic SCATTER: players stand around the lobby like a crowd, not a spreadsheet.
-  // A loose grid anchors them (so they spread out), then each gets a DETERMINISTIC
-  // per-player jitter (seeded from its id → stable across roster updates, no re-jitter),
-  // a slight rotation, and the band is depth-sorted by y (lower = drawn in front) so any
-  // overlap reads as depth. Feet sit at each card's y.
+  // Bounded grid layout. Every slot reserves the full card, crown, and name height
+  // so full rooms never hide labels behind neighboring players.
   _layoutRoster(players) {
     const ids = players.map((p) => p.id).filter((id) => this._cards.has(id));
     const n = ids.length;
     if (!n) return;
-
-    // anchor grid: enough columns to spread across the band, ~rectangular
-    const cols = Math.max(1, Math.min(n, Math.round(Math.sqrt(n * (ROSTER_W / (CELL_H * 1.1))))));
-    const rows = Math.ceil(n / cols);
-    const colStep = ROSTER_W / cols;
-    const rowStep = Math.min(CELL_H * 0.92, (BAND_H) / Math.max(1, rows)); // vertical spread, capped
-    const gridH = rows * rowStep;
+    const baseScale = rosterCardScale(n);
+    const shape = gridShape(n, baseScale);
+    const availableH = ROSTER_BOTTOM - ROSTER_TOP;
+    const cardScale = Math.min(baseScale, availableH / (shape.rows * CELL_H));
+    const slotW = ROSTER_W / shape.cols;
+    const slotH = availableH / shape.rows;
+    const topExt = (PLAYER_CARD_LAYOUT.h - PLAYER_CARD_LAYOUT.pad + 38) * cardScale;
+    const bottomExt = 74 * cardScale;
 
     ids.forEach((id, i) => {
       const card = this._cards.get(id);
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      const inThisRow = (row === rows - 1) ? (n - row * cols) : cols; // last row may be short → re-center it
-      const rowW = inThisRow * colStep;
-      const rowStartX = ROSTER_LEFT + (ROSTER_W - rowW) / 2 + colStep / 2;
-
-      // deterministic jitter from the player id (two decorrelated hashes → -1..1)
-      const jx = (hash01(id, 17) * 2 - 1);
-      const jy = (hash01(id, 53) * 2 - 1);
-      const tx = rowStartX + col * colStep + jx * (colStep * 0.26);
-      // baseline of the whole crowd, plus row offset, plus jitter; feet at this y
-      const baseY = ROSTER_CY - gridH / 2 + rowStep * 0.5 + 70;
-      const ty = baseY + row * rowStep + jy * (rowStep * 0.22);
+      card.setDisplayScale(cardScale);
+      const col = i % shape.cols;
+      const row = Math.floor(i / shape.cols);
+      const inThisRow = row === shape.rows - 1 ? n - row * shape.cols : shape.cols;
+      const rowW = inThisRow * slotW;
+      const rowStartX = ROSTER_LEFT + (ROSTER_W - rowW) / 2 + slotW / 2;
+      const tx = rowStartX + col * slotW;
+      const ty = ROSTER_TOP + row * slotH + (slotH + topExt - bottomExt) / 2;
 
       card._homeX = tx; card._homeY = ty;
-      // (no card rotation here — the persona spawn animations own card.rotation and
-      //  settle it to 0; a layout lean would fight them. The scatter + depth-sort give
-      //  the crowd feel on their own.)
 
       if (card.x === 0 && card.y === 0) { card.x = tx; card.y = ty; }
       else {
@@ -288,9 +285,7 @@ export class GameLobbyScene extends Scene {
       }
     });
 
-    // depth sort: lower on screen (bigger y) draws on top, so overlaps look like a crowd
-    const ordered = ids.slice().sort((a, b) => (this._cards.get(a)._homeY) - (this._cards.get(b)._homeY));
-    ordered.forEach((id, z) => { const c = this._cards.get(id); if (c.parent === this._roster) this._roster.setChildIndex(c, z); });
+    ids.forEach((id, z) => { const c = this._cards.get(id); if (c.parent === this._roster) this._roster.setChildIndex(c, z); });
   }
 
   // ── EMOTE QUEUE (server-authoritative, one-at-a-time) ───────────────────────
@@ -358,6 +353,14 @@ export class GameLobbyScene extends Scene {
     // a player tapped "say my phrase" → the shared queue plays the persona one-liner +
     // shows ONE bubble at a time + ACKs HOST.CUE_DONE so the server releases the next.
     if (cue === "couso_line") { this._cousoLines.push(args || {}); return; }
+  }
+
+  _bubbleAnchorFor(line) {
+    let card = line?.playerId ? this._cards.get(line.playerId) : null;
+    if (!card && line?.character) {
+      card = [...this._cards.values()].find((c) => c._character === line.character) || null;
+    }
+    return card?.speechAnchor?.() || null;
   }
 
   onPhase() {}

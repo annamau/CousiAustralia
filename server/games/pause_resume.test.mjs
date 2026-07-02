@@ -16,7 +16,9 @@
 //     deadlineTs pushed forward so the TV clock resumes where it froze.
 
 import { makeContext } from "../context.js";
-import { GAME, S2C } from "../../src/shared/protocol.js";
+import { GameManager } from "../GameManager.js";
+import { BotDriver } from "../BotDriver.js";
+import { ACTION, GAME, HOST, PHASE, S2C, SCREEN } from "../../src/shared/protocol.js";
 
 let pass = 0, fail = 0;
 function check(cond, label) {
@@ -130,6 +132,41 @@ console.log("\n=== PAUSE/RESUME timer tests ===\n");
     ctx._teardown();
   }
 
+  // ── TV reconnect can repaint the last game payload without module-specific code ──
+  console.log("\n-- TV reconnect replays the last active game payload --");
+  {
+    const rm = fakeRm();
+    const ctx = makeContext(rm, GAME.FIBBAGE, fakeGM);
+    ctx.tv("fibbage", { state: "vote", count: 1, total: 3 });
+    const tvCountBefore = rm.sent.filter((m) => m.t === S2C.TV).length;
+    ctx.repushTV();
+    const tvMsgs = rm.sent.filter((m) => m.t === S2C.TV);
+    check(tvMsgs.length === tvCountBefore + 1,
+      "repushTV sends exactly one additional TV payload");
+    const reemit = tvMsgs[tvMsgs.length - 1].d;
+    check(reemit.scene === "fibbage" && reemit.data.state === "vote",
+      "repushTV preserves the last scene + sub-state");
+    ctx._teardown();
+  }
+
+  {
+    const rm = fakeRm();
+    rm.room.phase = PHASE.GAME;
+    const gm = new GameManager(rm);
+    const ctx = makeContext(rm, GAME.FIBBAGE, fakeGM);
+    gm._ctx = ctx;
+    gm._module = {};
+    ctx.tv("fibbage", { state: "reveal", count: 2, total: 3 });
+    const tvCountBefore = rm.sent.filter((m) => m.t === S2C.TV).length;
+    gm.repushTV();
+    const tvMsgs = rm.sent.filter((m) => m.t === S2C.TV);
+    check(tvMsgs.length === tvCountBefore + 1,
+      "GameManager.repushTV replays the active game's last TV payload");
+    check(tvMsgs[tvMsgs.length - 1].d.data.state === "reveal",
+      "GameManager.repushTV preserves the active game sub-state");
+    ctx._teardown();
+  }
+
   // ── ctx.every() is frozen across a pause, then keeps ticking after resume ─────
   console.log("\n-- every() ticks freeze on pause, resume afterwards --");
   {
@@ -145,6 +182,103 @@ console.log("\n=== PAUSE/RESUME timer tests ===\n");
     ctx.resumeTimers();
     await sleep(250);
     check(ticks > atPause, "interval resumed ticking after resume");
+    ctx._teardown();
+  }
+
+  // ── GameManager stops module ticks + gameplay intents while ctx is paused ──
+  console.log("\n-- GameManager gates ticks and player intents while paused --");
+  {
+    const rm = fakeRm();
+    rm.room.phase = PHASE.GAME;
+    const gm = new GameManager(rm);
+    const ctx = makeContext(rm, GAME.FIBBAGE, fakeGM);
+    let intents = 0;
+    let ticks = 0;
+    gm._ctx = ctx;
+    gm._module = {
+      onIntent() { intents++; },
+      tick() { ticks++; },
+    };
+
+    gm.onIntent({ id: "p1", spectator: false }, ACTION.VOTE, { choice: "x" });
+    check(intents === 1, "unpaused player intent reaches the active module");
+
+    gm._startTick();
+    await sleep(140);
+    const ticksBeforePause = ticks;
+    check(ticksBeforePause >= 1, `unpaused manager tick reached the module (got ${ticksBeforePause})`);
+
+    ctx.pauseTimers();
+    gm.onIntent({ id: "p1", spectator: false }, ACTION.VOTE, { choice: "x" });
+    check(intents === 1, "paused player intent is ignored before it reaches the module");
+    await sleep(240);
+    check(ticks === ticksBeforePause, "manager tick did not call the module while paused");
+
+    ctx.resumeTimers();
+    await sleep(140);
+    check(ticks > ticksBeforePause, "manager tick resumed after ctx.resumeTimers()");
+    gm._stopTick();
+    ctx._teardown();
+  }
+
+  // ── CPU bots freeze with the host pause instead of firing stale intents ───
+  console.log("\n-- BotDriver defers auto-responses while paused --");
+  {
+    let paused = true;
+    let intents = 0;
+    const bot = { id: "bot1", isBot: true, currentPrompt: null };
+    const rm = {
+      _gameManager: { isPaused: () => paused },
+      room: { player: () => bot },
+    };
+    const driver = new BotDriver(rm, { onIntent() { intents++; } });
+    const data = { options: [{ id: "a" }, { id: "b" }], action: ACTION.VOTE };
+    bot.currentPrompt = { screen: SCREEN.VOTE, data };
+
+    driver._respond(bot, SCREEN.VOTE, data);
+    await sleep(90);
+    check(intents === 0, "bot did not answer while GameManager was paused");
+    paused = false;
+    await sleep(300);
+    check(intents === 1, "bot answered after resume");
+    driver.clear();
+  }
+  {
+    let paused = true;
+    let intents = 0;
+    const bot = { id: "bot2", isBot: true, currentPrompt: null };
+    const rm = {
+      _gameManager: { isPaused: () => paused },
+      room: { player: () => bot },
+    };
+    const driver = new BotDriver(rm, { onIntent() { intents++; } });
+    const oldData = { options: [{ id: "a" }], action: ACTION.VOTE };
+    bot.currentPrompt = { screen: SCREEN.VOTE, data: oldData };
+    driver._respond(bot, SCREEN.VOTE, oldData);
+    bot.currentPrompt = { screen: SCREEN.WAIT, data: { message: "new phase" } };
+    paused = false;
+    await sleep(300);
+    check(intents === 0, "bot discarded a stale prompt that changed during pause");
+    driver.clear();
+  }
+
+  // ── HOST.PAUSE also freezes ctx timers during partial scoreboard gaps ───────
+  console.log("\n-- GameManager pauses active ctx timers outside PHASE.GAME --");
+  {
+    const rm = fakeRm();
+    rm.room.phase = PHASE.SCOREBOARD;
+    const gm = new GameManager(rm);
+    const ctx = makeContext(rm, GAME.FIBBAGE, fakeGM);
+    gm._ctx = ctx;
+    let fired = false;
+    ctx.after(0.13, () => { fired = true; });
+    await sleep(45);
+    gm.onHost(HOST.PAUSE, {}, {});
+    await sleep(180);
+    check(!fired, "partial-scoreboard ctx timer did NOT fire while host pause was open");
+    gm.onHost(HOST.RESUME, {}, {});
+    await sleep(120);
+    check(fired, "partial-scoreboard ctx timer resumed after host resume");
     ctx._teardown();
   }
 
@@ -174,6 +308,36 @@ console.log("\n=== PAUSE/RESUME timer tests ===\n");
     let threw2 = false;
     try { ctx.pauseTimers(); ctx.resumeTimers(); } catch { threw2 = true; }
     check(!threw2, "pause/resume after teardown is safe");
+  }
+
+  // ── (d) after() DURING a pause arms-FROZEN (fires post-resume, never during) ──
+  // A phase can advance mid-pause via close-early player submits (only the TV
+  // shows the Esc menu) — the NEW phase's backstop armed while paused must
+  // survive the pause instead of silently becoming a no-op.
+  console.log("\n-- (d) after() while paused arms frozen, fires after resume --");
+  {
+    const ctx = newCtx();
+    ctx.pauseTimers();
+    let fired = false;
+    const h = ctx.after(0.08, () => { fired = true; });
+    await sleep(160); // well past the nominal delay — still paused, must NOT fire
+    check(fired === false, "paused-armed after() did not fire during the pause");
+    ctx.resumeTimers();
+    check(fired === false, "…and not synchronously on resume either");
+    await sleep(160);
+    check(fired === true, "paused-armed after() fired once the game resumed");
+    check(typeof h.cancel === "function", "paused-armed after() still returns a cancelable handle");
+  }
+  {
+    // cancel() on a paused-armed timer removes it — it must NOT fire post-resume.
+    const ctx = newCtx();
+    ctx.pauseTimers();
+    let fired = false;
+    const h = ctx.after(0.05, () => { fired = true; });
+    h.cancel();
+    ctx.resumeTimers();
+    await sleep(140);
+    check(fired === false, "canceled paused-armed after() never fires after resume");
   }
 
   console.log(`\n=== RESULTS: ${pass} PASS, ${fail} FAIL ===\n`);

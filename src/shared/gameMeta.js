@@ -51,18 +51,18 @@ export const GAME_META = {
 // Board order = play order from the experience plan.
 export const BOARD_ORDER = [GAME.FIBBAGE, GAME.SPLIT, GAME.QUIXORT, GAME.SURVIVE, GAME.BRACKET, GAME.TEEKO];
 
-// P4: chorus loop-windows {start,end} in SECONDS for the board preview. While a game is
+// P11: chorus loop-windows {start,end} in SECONDS for the board preview. While a game is
 // highlighted on the board, AudioManager.music(gid, CHORUS_WINDOWS[gid]) loops just this
-// segment (the hook) instead of the whole ~2.5-min track. The songs are FlowMusic tracks
-// (~148-164s); the chorus lands after the first verse, so ~0:35→1:05 is a safe hook window.
-// These are EYEBALLED defaults — tune per song if a window misses the actual chorus.
+// segment (the hook) instead of the whole track. Located via an RMS loudness scan of each
+// new vocal master (loudest sustained ~5s window outside the intro/outro ≈ the chorus),
+// then widened to a ~28s loop. Re-tune by ear if a window clips into a verse line.
 export const CHORUS_WINDOWS = {
-  [GAME.FIBBAGE]: { start: 35, end: 65 }, // EL COUSÓN — lounge-funk
-  [GAME.SPLIT]:   { start: 35, end: 65 }, // DIVIDE A COUSO — protest-punk chant
-  [GAME.QUIXORT]: { start: 35, end: 65 }, // COUS-ORDEN — DnB/IDM
-  [GAME.SURVIVE]: { start: 35, end: 65 }, // SOBREVIVE A COUSO — eurodance
-  [GAME.BRACKET]: { start: 35, end: 65 }, // LA COUSA MAYOR — reggaeton-trap
-  [GAME.TEEKO]:   { start: 35, end: 65 }, // COUSO K.O. — garage punk
+  [GAME.FIBBAGE]: { start: 30, end: 58 }, // EL COUSÓN (86s)
+  [GAME.SPLIT]:   { start: 30, end: 58 }, // DIVIDE A COUSO (73s)
+  [GAME.QUIXORT]: { start: 35, end: 63 }, // COUS-ORDEN (100s)
+  [GAME.SURVIVE]: { start: 55, end: 83 }, // SOBREVIVE A COUSO (125s)
+  [GAME.BRACKET]: { start: 40, end: 68 }, // LA COUSA MAYOR (105s)
+  [GAME.TEEKO]:   { start: 35, end: 63 }, // COUSO K.O. (114s)
 };
 
 export function gameMeta(id) {

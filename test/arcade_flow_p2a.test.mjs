@@ -97,6 +97,78 @@ console.log("\n=== P2a — server flow-machine: ONE join-lobby, no per-game lobb
   stopGM(gm);
 }
 
+// ── Unit 1c: first player after an emptied room becomes VIP ──────────────────
+{
+  const { gm, rm } = makeGM();
+  const first = rm.room.addPlayer({ token: "tok-old", name: "Old VIP" });
+  ok(first.isPablo === true,
+    "(u1c) first player in a fresh room is VIP");
+
+  rm.room.removePlayer(first.id);
+  const rejoin = rm.room.addPlayer({ token: "tok-new", name: "Rejoin VIP" });
+  ok(rejoin.isPablo === true,
+    "(u1c) first rejoin after room empties becomes VIP even when joinSeq > 0");
+  stopGM(gm);
+}
+
+// ── Unit 1d: stale disconnected snapshot VIP does not block a real rejoin ────
+{
+  const { gm, rm } = makeGM();
+  const stale = rm.room.addPlayer({ token: "tok-stale", name: "Stale VIP" });
+  stale.connected = false;
+  stale.graceTimer = null;
+  ok(stale.isPablo === true,
+    "(u1d) pre: stale disconnected player is VIP");
+
+  const rejoin = rm.room.addPlayer({ token: "tok-rejoin", name: "Real Rejoin" });
+  ok(rejoin.isPablo === true,
+    "(u1d) real rejoin becomes VIP when old VIP is stale disconnected");
+  ok(stale.isPablo === false,
+    "(u1d) stale disconnected VIP is demoted");
+  stopGM(gm);
+}
+
+// ── Unit 1e: starting a game clears stale singleton module state ─────────────
+{
+  const { gm, rm } = makeGM();
+  addPlayers(rm, LIMITS.MIN_PLAYERS);
+  let stateSeenByInit = "not-called";
+  const fakeModule = {
+    _state: { leaked: true },
+    init() {
+      stateSeenByInit = this._state;
+      this._state = { fresh: true };
+    },
+    teardown() {
+      this._state = null;
+    },
+  };
+
+  gm._startGame(fakeModule, GAME.FIBBAGE);
+
+  ok(stateSeenByInit === null,
+    "(u1e) _startGame clears stale module _state before init()");
+  ok(fakeModule._state?.fresh === true,
+    "(u1e) module init can create a fresh state after the reset");
+  gm._teardownModule();
+  ok(fakeModule._state === null,
+    "(u1e) _teardownModule clears module _state after the game");
+  stopGM(gm);
+}
+
+{
+  const { gm } = makeGM();
+  const fakeModule = { _state: { leaked: true } };
+  gm._module = fakeModule;
+  gm._ctx = null;
+
+  gm._teardownModule();
+
+  ok(fakeModule._state === null,
+    "(u1f) _teardownModule clears stale module state even without an active ctx");
+  stopGM(gm);
+}
+
 // ── Unit 2: empezar() does NOT flip the lock ─────────────────────────────────
 {
   const { gm, rm } = makeGM();
@@ -250,6 +322,52 @@ console.log("\n=== P2a — server flow-machine: ONE join-lobby, no per-game lobb
   stopGM(gm);
 }
 
+// ── Regression 7b: pause-menu "volver a selección" works from every game ─────
+for (const gameId of Object.values(GAME)) {
+  const { gm, rm } = makeGM();
+  const players = addPlayers(rm, LIMITS.MIN_PLAYERS);
+  players.forEach((p) => { p.spectator = true; });
+  gm.start();
+  gm._pendingGame = gameId;
+  gm._frozenRunway = { kind: "tutorial", remaining: 1000 };
+  gm._setPhase(PHASE.GAME, gameId);
+
+  gm.onHost(HOST.TO_BOARD, {}, sockStub());
+
+  ok(rm.room.phase === PHASE.GAME_SELECT,
+    `(m7b:${gameId}) TO_BOARD from GAME returns to game selection`);
+  ok(gm._pendingGame === null && gm._frozenRunway === null,
+    `(m7b:${gameId}) TO_BOARD clears pending game and paused runway`);
+  ok(players.every((p) => p.spectator === false),
+    `(m7b:${gameId}) TO_BOARD reactivates players`);
+  stopGM(gm);
+}
+
+for (const phase of [PHASE.INTRO, PHASE.TUTORIAL, PHASE.GAME_LOBBY, PHASE.SCOREBOARD, PHASE.PORTAL]) {
+  const { gm, rm } = makeGM();
+  const players = addPlayers(rm, LIMITS.MIN_PLAYERS);
+  players.forEach((p) => { p.spectator = true; });
+  gm.start();
+  gm._pendingGame = GAME.FIBBAGE;
+  gm._frozenRunway = { kind: "intro", remaining: 1000 };
+  gm._setPhase(phase, GAME.FIBBAGE);
+  if (phase === PHASE.INTRO) gm._introTimer = setTimeout(() => {}, 10000);
+  if (phase === PHASE.TUTORIAL) gm._tutorialTimer = setTimeout(() => {}, 10000);
+  if (phase === PHASE.PORTAL) gm._portalTimer = setTimeout(() => {}, 10000);
+
+  gm.onHost(HOST.TO_BOARD, {}, sockStub());
+
+  ok(rm.room.phase === PHASE.GAME_SELECT,
+    `(m7c:${phase}) TO_BOARD returns to game selection`);
+  ok(gm._pendingGame === null && gm._frozenRunway === null,
+    `(m7c:${phase}) TO_BOARD clears pending game and paused runway`);
+  ok(gm._introTimer === null && gm._tutorialTimer === null && gm._portalTimer === null,
+    `(m7c:${phase}) TO_BOARD clears transition timers`);
+  ok(players.every((p) => p.spectator === false),
+    `(m7c:${phase}) TO_BOARD reactivates players`);
+  stopGM(gm);
+}
+
 // ── Regression 8: _enterGameLobby still works (guard for u3/u3b) ─────────────
 {
   const { gm, rm } = makeGM();
@@ -283,7 +401,7 @@ console.log("\n=== P2a — server flow-machine: ONE join-lobby, no per-game lobb
 // Night 2: must land in PHASE.LOBBY (unlocked), then start() re-locks.
 {
   const { gm, rm } = makeGM();
-  const players = addPlayers(rm, LIMITS.MIN_PLAYERS);
+  const players = addPlayers(rm, 3);
   const [vip, p2, p3] = players;
   vip.isPablo = true;
 
@@ -303,6 +421,7 @@ console.log("\n=== P2a — server flow-machine: ONE join-lobby, no per-game lobb
   gm.pickGame(GAME.FIBBAGE);
   // stop timers so the test doesn't hang
   stopGM(gm);
+  players.forEach((p) => { p.spectator = true; });
 
   // Host ends the night
   gm.newNight();
@@ -311,6 +430,8 @@ console.log("\n=== P2a — server flow-machine: ONE join-lobby, no per-game lobb
     "(b1) after newNight(): characters are UNLOCKED (ready for night-2 picks)");
   ok(rm.room.phase === PHASE.LOBBY,
     "(b1) after newNight(): phase is PHASE.LOBBY (not GAME_SELECT)");
+  ok(players.every((p) => p.spectator === false),
+    "(b1) after newNight(): previous spectators are active players again");
 
   // Night 2: players re-pick, VIP calls start() again → must lock
   rm.room.selectCharacter(vip.id, C_A);
@@ -331,7 +452,7 @@ console.log("\n=== P2a — server flow-machine: ONE join-lobby, no per-game lobb
 {
   const { gm, rm } = makeGM();
   const { handleSelectCharacter, pushCharacterSelect: pushCS } = await import("../server/characterFlow.js");
-  const [vip, p2, p3] = addPlayers(rm, LIMITS.MIN_PLAYERS);
+  const [vip, p2, p3] = addPlayers(rm, 3);
   vip.isPablo = true;
 
   // Room must be in PHASE.LOBBY (default)
@@ -355,7 +476,7 @@ console.log("\n=== P2a — server flow-machine: ONE join-lobby, no per-game lobb
 // trigger gm.start(); phase must remain LOBBY.
 {
   const { gm, rm } = makeGM();
-  const [vip, p2, p3] = addPlayers(rm, LIMITS.MIN_PLAYERS);
+  const [vip, p2, p3] = addPlayers(rm, 3);
   vip.isPablo = true;
   // p2 is NOT VIP
   ok(rm.room.phase === PHASE.LOBBY,

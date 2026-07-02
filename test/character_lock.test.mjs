@@ -157,6 +157,8 @@ console.log("\n=== CHARACTER LOCK (PHASE 1) — night-lock + reset ===\n");
 
   ok(a.score === 0 && b.score === 0, "(u4) NEW_NIGHT resets every player's score to 0");
   ok(a.coins === 0 && b.coins === 0, "(u4) NEW_NIGHT also zeroes the bracketeering coin ledger");
+  ok(a.character === null && b.character === null, "(u4) NEW_NIGHT clears previous character picks");
+  ok(a.currentPrompt === null && b.currentPrompt === null, "(u4) NEW_NIGHT clears stale per-player prompts");
   ok(room.charactersLocked === false, "(u4) NEW_NIGHT unlocks characters for a fresh night");
 
   // after the unlock, picking works again (a brand-new night can re-pick).

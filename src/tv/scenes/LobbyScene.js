@@ -45,7 +45,7 @@ const SB_RIGHT = DESIGN.w - 40;
 const SB_W = SB_RIGHT - SB_LEFT;
 const SB_TOP = TITLE_Y;
 const SB_H = CONTENT_TOP - SB_TOP - 16;   // stop short of the carousel mask top
-const SB_MAX = 8;                          // cap visible players (party size); 2 rows × 4
+const SB_MAX = 9;                          // cap visible players (party size = MAX_PLAYERS); 3×3 at 9
 
 // hex string -> {r,g,b}, and lerp+back, for the whole-screen bg morph
 function toRGB(h) { const n = parseInt(h.replace("#", ""), 16); return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 }; }
@@ -182,9 +182,10 @@ export class LobbyScene extends Scene {
       return;
     }
 
-    // 2-col grid (fill top→bottom per column). With ≤4 players use a single column
-    // of wider chips; otherwise two columns. Leader (idx 0) is top-left.
-    const cols = rows.length > 4 ? 2 : 1;
+    // Column grid (fill top→bottom per column). ≤4 players: one wide column.
+    // 5–8: two columns. 9: three columns (3×3) so chips stay tall/readable instead
+    // of a 2-col layout squashing them to ~16px at perCol=5. Leader (idx 0) top-left.
+    const cols = rows.length > 8 ? 3 : rows.length > 4 ? 2 : 1;
     const perCol = Math.ceil(rows.length / cols);
     const colGap = 14;
     const chipW = (SB_W - padX * 2 - colGap * (cols - 1)) / cols;
@@ -260,42 +261,44 @@ export class LobbyScene extends Scene {
     AudioManager.music(gid, CHORUS_WINDOWS[gid]);
     this.panel.removeChildren().forEach((c) => c.destroy());
 
-    // The card is WIDE — it spans from the left margin to a margin short of the carousel
-    // so the outline ENCLOSES every inner component (title, desc, the wide preview, JUGAR).
-    // Title/desc still wrap at the original narrower column for readability.
-    const PEEK_X = 44;
-    // The card stops short of the carousel, leaving a gutter for the dots breadcrumbs
-    // (which now live LEFT of the box, inside the symmetric right margin). DOTS_X is the
-    // dots' center; reserve ~30px each side of it so the card never overlaps them.
-    // card RIGHT edge (screen space) = LEFT_X + pw = LEFT_X + PEEK_RIGHT + 44, and we want
-    // that to land ~30px left of the dots' center → solve for PEEK_RIGHT.
-    const CARD_PAD_R = 44;
-    const PEEK_RIGHT = (DOTS_X - 30) - LEFT_X - CARD_PAD_R;
-    const pw = PEEK_RIGHT + CARD_PAD_R;  // card right edge = preview right edge + padding
+    // The card hugs its CONTENT WIDTH (title/desc/video column + side padding) instead of
+    // stretching out toward the carousel — it reads as a compact "card", not a wide banner.
+    // It's then CENTERED within the full available space between the left margin and the
+    // carousel gutter, so it doesn't sit flush-left with a big empty gap on its right.
+    const CARD_PAD_X = 44;                // left/right padding inside the card
+    const textW = LEFT_W + 90;            // title/desc wrap column — a bit wider than before
+    const COL_W = textW;
+    const pw = COL_W + CARD_PAD_X * 2;    // card width = content column + padding both sides
     const ph = PANEL_H;
-    const textW = LEFT_W;                 // title/desc wrap within the original column width
+    // Available horizontal space (panel-local) from the left margin to the carousel gutter —
+    // the same right boundary the card used to stretch to. Center the (now narrower) card in it.
+    const AVAIL_W = (DOTS_X - 30) - LEFT_X;
     const card = stickerCard(pw, ph, { fill: gt.bg, radius: 26, outlineW: 7 });
+    card.x = Math.max(0, (AVAIL_W - pw) / 2);
     this.panel.addChild(card);
+    const COL_X = CARD_PAD_X;             // content column sits flush inside the padding
     const nm = fitHeading(meta.name, { font: gt.display, size: 88, fill: gt.a, shadow: NEUTRAL.ink, shadowOffset: 5 }, textW - 80);
-    nm.x = 44; nm.y = 36; card.addChild(nm);
+    nm.x = COL_X; nm.y = 36; card.addChild(nm);
     // (no "antes <original>" line — removed per LOBBY rework §2)
     const desc = label(meta.desc, { size: 34, fill: gt.text, weight: "800" });
     desc.style.wordWrap = true; desc.style.wordWrapWidth = textW - 88; desc.style.lineHeight = 46;
-    desc.x = 44; desc.y = 36 + (nm._fitSize || 88) + 28; card.addChild(desc);
-    // sneak-peek band — a WIDE horizontal area inside the widened card. Holds the looping
-    // game-PREVIEW video (preview_{gid}.mp4) when present, else the placeholder filmstrip.
-    // Taller than before so the video is actually watchable; sits between the desc and JUGAR.
-    const peekW = PEEK_RIGHT - PEEK_X;
+    desc.x = COL_X; desc.y = 36 + (nm._fitSize || 88) + 28; card.addChild(desc);
+    // sneak-peek band — sized to the centered column (not the full wide card) so the video
+    // sits inside the same block as the title/desc. Holds the looping game-PREVIEW video
+    // (preview_{gid}.mp4) when present, else the placeholder filmstrip.
+    const peekW = COL_W;
+    const peekX = COL_X;
     const peekY = Math.min(ph - 360, desc.y + desc.height + 28);
     // No JUGAR button anymore — the video extends all the way to the bottom margin so it
     // fills the space the button used to take. (You start a game by clicking the CARD;
     // phones still start via the VIP remote.)
     const peekH = (ph - 44) - peekY; // fill down to the bottom card margin
     const peek = this._sneakPeek(gt, peekW, peekH);
-    peek.x = PEEK_X; peek.y = peekY; card.addChild(peek);
+    peek.x = peekX; peek.y = peekY; card.addChild(peek);
     this._previewPlaceholder = peek; // the video hides this filmstrip once it loads
     // try the looping preview video on top of the filmstrip (falls back to it if absent).
-    this._loadPreviewVideo(gid, card, PEEK_X, peekY, peekW, peekH, gt);
+    // Video LEFT-aligns to the column's left edge (peekX), matching title/desc above it.
+    this._loadPreviewVideo(gid, card, peekX, peekY, peekW, peekH, gt);
 
     // Click the whole card to play this game (replaces the JUGAR button).
     card.eventMode = "static"; card.cursor = "pointer";
@@ -363,9 +366,10 @@ export class LobbyScene extends Scene {
         const vw = vid.videoWidth || 16, vh = vid.videoHeight || 9;
         const s = Math.min(w / vw, h / vh);
         const rw = vw * s, rh = vh * s;                 // rendered video size
-        // LEFT-align the video to the band's left edge so its left edge lines up with the
-        // title + subtitle (all flush at PEEK_X). Vertically centered in the band.
-        const rx = x, ry = y + (h - rh) / 2;
+        // CONTAIN-fit can leave the video narrower than the band (height-limited), so
+        // CENTER it horizontally in the band — left-aligning would leave all that slack
+        // on the right, breaking the equal-margin match with the card's left/right padding.
+        const rx = x + (w - rw) / 2, ry = y + (h - rh) / 2;
         spr.width = rw; spr.height = rh; spr.x = rx; spr.y = ry;
         const mask = new Graphics();
         mask.roundRect(rx, ry, rw, rh, 14).fill({ color: 0xffffff });

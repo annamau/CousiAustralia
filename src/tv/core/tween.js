@@ -38,6 +38,7 @@ class Tween {
     this.delay = delay;
     this.onUpdate = onUpdate;
     this.onComplete = onComplete;
+    this.ignorePause = false;
     this.t = -delay;
     this._from = null; // captured on first tick (so chained tweens read current value)
     this._props = props;
@@ -50,6 +51,17 @@ class Tween {
     for (const k in this._props) this._from[k] = getPath(this.target, k);
   }
   tick(dt) {
+    // A destroyed Pixi DisplayObject nulls its internal render state, so a tween
+    // still writing to it (e.g. a scene's untracked fire-and-forget enter-flourish
+    // tween racing a defensive overlay teardown — see SurviveScene/FibbageScene
+    // _clearEntryOverlays) throws on the next setPath and previously poisoned the
+    // WHOLE update() loop for every OTHER active tween that frame (one bad target
+    // silently froze all animation project-wide until a hard page reload). Kill
+    // just this tween instead — same outcome as calling .kill() on it directly.
+    // Two shapes: tweening a Container/Text/Graphics directly (has .destroyed), or
+    // tweening one of its sub-properties like .scale/.pivot (a Pixi ObservablePoint,
+    // which has no .destroyed of its own but tracks its owner via ._observer).
+    if (!this.target || this.target.destroyed || this.target._observer?.destroyed) { this.kill(); return; }
     this.t += dt;
     if (this.t < 0) return;
     if (this._from === null) this._capture();
@@ -75,6 +87,7 @@ function getPath(o, path) {
   return path.split(".").reduce((a, k) => a?.[k], o);
 }
 function setPath(o, path, v) {
+  if (o == null) return; // target went away mid-tween — no-op (tick() also guards this)
   if (!path.includes(".")) { o[path] = v; return; }
   const parts = path.split("."); const last = parts.pop();
   const obj = parts.reduce((a, k) => a?.[k], o);
@@ -82,9 +95,24 @@ function setPath(o, path, v) {
 }
 
 export const Tweens = {
-  to(target, props, opts) { return new Tween(target, props, opts); },
+  to(target, props, opts = {}) {
+    const tw = new Tween(target, props, opts);
+    tw.ignorePause = !!opts.ignorePause;
+    return tw;
+  },
   // a pure delay that resolves after `sec`
-  delay(sec) { return new Tween({}, {}, { duration: sec }); },
-  update(dt) { for (const t of [...active]) t.tick(dt); },
+  delay(sec, opts = {}) {
+    const tw = new Tween({}, {}, { duration: sec, ...opts });
+    tw.ignorePause = !!opts.ignorePause;
+    return tw;
+  },
+  setPaused(paused) { this._paused = !!paused; },
+  isPaused() { return !!this._paused; },
+  update(dt) {
+    for (const t of [...active]) {
+      if (this._paused && !t.ignorePause) continue;
+      t.tick(dt);
+    }
+  },
   killAll() { for (const t of [...active]) t.kill(); },
 };

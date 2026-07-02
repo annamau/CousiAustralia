@@ -63,6 +63,16 @@ async function _doInit() {
     await _conn.run(
       "CREATE TABLE IF NOT EXISTS snapshots(night_id UUID, room_code VARCHAR, phase VARCHAR, board_index INTEGER, characters_locked BOOLEAN, night_winner_id VARCHAR, host_id VARCHAR, players JSON, saved_at TIMESTAMP DEFAULT now())"
     );
+    // ── used_content ──────────────────────────────────────────────────────────
+    // One row per content-bank item ever dealt to players, so a replay of the same
+    // game (same night or a different one — this persists across restarts) skips
+    // items already shown instead of re-shuffling the same small pool. `pool`
+    // distinguishes sub-pools within one game (e.g. bracketeering's prompts vs.
+    // blind vs. triple_blind sets; quixort's scored-only pool, practice exempt).
+    // Cleared wholesale by contentHistory.resetNight() on the host's NEW_NIGHT.
+    await _conn.run(
+      "CREATE TABLE IF NOT EXISTS used_content(game VARCHAR, pool VARCHAR, item_id VARCHAR, used_at TIMESTAMP DEFAULT now(), PRIMARY KEY (game, pool, item_id))"
+    );
     dbReady = true;
     console.log("[db] ready →", DB_PATH);
   } catch (e) {

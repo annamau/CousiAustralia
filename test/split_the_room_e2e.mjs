@@ -22,6 +22,7 @@ const { ok, s } = makeScore();
 const { tv, phones } = await bootToGame({ game: "split_the_room", ok });
 
 const TOTAL_ROUNDS = phones.length; // 3 players → 3 dilemmas (one author each)
+const hasTemplateLeak = (value) => /\{\{|\}\}|\{[A-Z0-9_ÑÁÉÍÓÚ]+\}/.test(String(value || ""));
 
 // Find the phone holding a FRESH (un-consumed) submit_fill prompt = this round's author.
 async function findAuthor(timeout = 9000) {
@@ -43,9 +44,15 @@ async function findAuthor(timeout = 9000) {
 async function playRound(roundNum) {
   // FILL — the (rotating) author. For round >= 2 this prompt ARRIVING is the proof the
   // stall is fixed (the next author's turn actually started).
-  const { author } = await findAuthor();
+  const { author, prompt } = await findAuthor();
   ok(author, `round ${roundNum}: an author got a fresh submit_fill prompt`);
   if (!author) return false;
+  {
+    const data = prompt.d.data || {};
+    ok(!hasTemplateLeak(data.prompt), `round ${roundNum}: author prompt has no unresolved tokens`);
+    ok(!hasTemplateLeak(data.promptShort), `round ${roundNum}: author short prompt has no unresolved tokens`);
+    ok(!hasTemplateLeak(data.placeholder), `round ${roundNum}: author placeholder has no unresolved tokens`);
+  }
 
   const voters = phones.filter((p) => p !== author);
   author.send(C2S.INTENT, { action: "submit_fill", payload: { text: `dilema ${roundNum} de ${author.name}` } });
@@ -67,6 +74,10 @@ async function playRound(roundNum) {
   if (votePrompts.length < voters.length) return false;
   if (roundNum === 1) ok(votePrompts[0].m.d.data?.action === "vote", "vote_binary prompt action is vote");
   votePrompts.forEach(({ p, m }, i) => {
+    const data = m.d.data || {};
+    ok(!hasTemplateLeak(data.prompt), `round ${roundNum}: vote prompt ${i + 1} has no unresolved tokens`);
+    ok(!hasTemplateLeak(data.yes), `round ${roundNum}: vote yes label ${i + 1} has no unresolved tokens`);
+    ok(!hasTemplateLeak(data.no), `round ${roundNum}: vote no label ${i + 1} has no unresolved tokens`);
     m._consumed = true;
     p.send(C2S.INTENT, { action: "vote", payload: { choice: i === 0 ? "si" : "no" } });
   });

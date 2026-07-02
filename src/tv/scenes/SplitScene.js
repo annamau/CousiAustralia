@@ -10,6 +10,7 @@ import { enterSequence } from "../beats/enterReveals.js";
 import { Needle } from "../games/split/Needle.js";
 import { makeCountdown } from "../core/Countdown.js";
 import { Shake } from "../core/Shake.js";
+import { Tweens } from "../core/tween.js";
 import { AudioManager } from "../audio/AudioManager.js";
 import { CUE } from "../../shared/protocol.js";
 import { SHAKE_TRAUMA_BIG } from "../juice.config.js";
@@ -34,7 +35,11 @@ export class SplitScene extends Scene {
   }
 
   async enter() {
-    AudioManager.music("split_the_room");
+    // §9: no music() call here — PHASE.GAME (the only way this scene gets constructed;
+    // see main.js keyFor) always arrives with a "fill" TV payload already queued, and
+    // onSettled replays it immediately after enter() resolves. Starting "split_the_room"
+    // here would just be torn down a beat later by _fill's "split_fill" call — an audible
+    // glitch/overlap (same fix already applied to FibbageScene/QuixortScene).
     // open-the-box morph → needle-swing-and-break reveal, non-blocking alongside the sting
     this.track(enterSequence("split_the_room", { root: this.root, ctx: this.ctx, theme: T }));
     this.track(titleSting({ logo: this.title, particles: this.ctx.particles, accent: T.a }));
@@ -95,6 +100,9 @@ export class SplitScene extends Scene {
   }
 
   _fill(d) {
+    // §9 ambience phase 1. music() no-ops if this is already the active track, so
+    // repeat "fill" pushes (a rejoin re-render, e.g.) don't restart the loop.
+    AudioManager.music("split_fill");
     this._clear();
     const tmpl = (d.dilemmaTemplate || "").replace(/_{3,}|\{\{BLANK\}\}/g, "______");
     this.stage.addChild(this._dilemmaCard(tmpl, `${d.author?.name || "Alguien"} está completando el dilema…`));
@@ -104,6 +112,7 @@ export class SplitScene extends Scene {
   }
 
   _vote(d) {
+    AudioManager.music("split_vote"); // §9 ambience phase 2
     this._clear();
     this.stage.addChild(this._dilemmaCard(d.dilemma || "", "VOTAD: ¿SÍ o NO?"));
     const prog = label(`Votando…  ${d.count || 0}/${d.total || 0}`, { size: 38, fill: NEUTRAL.cream });
@@ -114,7 +123,15 @@ export class SplitScene extends Scene {
     this._hint("Cada voto cuenta. Quien quede en minoría, bebe.");
   }
 
+  // Sequential reveal (3 beats, each gated on the previous): (1) needle swings to the
+  // split, (2) THEN the author's score reveals with a count-up, (3) THEN — only if it
+  // fired — the Super Split bonus stinger as its OWN separate beat (distinct from a
+  // normal round's reveal sting: bigger particles burst + shake + fanfare + banner).
   async _reveal(d) {
+    // §9 ambience phase 3: reveal/scoring. Phase 4 ("cierre") takes over at the END of
+    // this method instead, once it's confirmed this was the LAST dilemma (d.isFinal) —
+    // see the AudioManager.music("split_cierre") call below.
+    AudioManager.music("split_reveal");
     this._clear();
     this.stage.addChild(this._dilemmaCard(d.dilemma || "", "EL VEREDICTO"));
     const needle = new Needle(900);
@@ -122,23 +139,64 @@ export class SplitScene extends Scene {
     this.stage.addChild(needle);
     this._needle = needle;
 
-    // drumroll (jitter the needle) then swing
+    // Beat 1 — drumroll (jitter the needle) then the elastic swing to the final split.
+    // (Needle.swingTo already count-ups the SÍ/NO %s internally — this IS "animates in
+    // from 0 to the final split", not a snap.)
     await drumroll({ target: needle.needle, duration: 2.0 }).then();
     await needle.swingTo(d.siPct ?? 50, d.noPct ?? 50);
 
+    // Beat 2 — author's score count-up. roundPts/timeBonus are the breakdown server-side
+    // (split_the_room.js advanceToReveal); show the bonus as a trailing "+N bonus" once
+    // the base count-up settles, only when one actually fired this round.
+    const ptsTxt = label(`${d.author?.name || "Autor"}: +0`, { size: 44, fill: NEUTRAL.cream, font: T.display });
+    ptsTxt.x = (DESIGN.w - ptsTxt.width) / 2; ptsTxt.y = DESIGN.h - 90;
+    this.stage.addChild(ptsTxt);
+    AudioManager.cue(CUE.REVEAL_STING);
+    const roundPts = d.roundPts ?? d.points ?? 0;
+    await Tweens.to({ v: 0 }, { v: roundPts }, {
+      duration: 0.7, ease: "power2.out",
+      onUpdate: (e) => {
+        ptsTxt.text = `${d.author?.name || "Autor"}: +${Math.round(roundPts * e)}`;
+        ptsTxt.x = (DESIGN.w - ptsTxt.width) / 2;
+      },
+    }).then();
+    if (d.timeBonus > 0) {
+      await Tweens.delay(0.25).then();
+      ptsTxt.text += `  (+${d.timeBonus} bonus)`;
+      ptsTxt.x = (DESIGN.w - ptsTxt.width) / 2;
+      AudioManager.cue(CUE.VOTE_TICK);
+    }
+
+    // Beat 3 — Super Split, its OWN beat after the score has already landed. Distinct
+    // from the normal reveal_sting fired above: a bigger fanfare moment, not a repeat.
     if (d.superSplit) {
+      await Tweens.delay(0.3).then();
       this.ctx.particles?.burst(needle.x, needle.y - 120, 200, T.a);
       Shake.add(SHAKE_TRAUMA_BIG);
       AudioManager.cue(CUE.WIN_FANFARE);
       // Oswald condensed (weight 700): match the @font-face + fit so it never clips.
       const banner = fitHeading("¡SUPER SPLIT!", { font: T.display, weight: "700", size: 88, fill: T.b, shadow: NEUTRAL.ink, shadowOffset: 5 }, DESIGN.w - 200);
       banner.pivot.set(banner.width / 2, 0); banner.x = DESIGN.w / 2; banner.y = 560;
+      banner.scale.set(0.6); banner.alpha = 0;
       this.stage.addChild(banner);
+      Tweens.to(banner, { alpha: 1 }, { duration: 0.15 });
+      await Tweens.to(banner.scale, { x: 1, y: 1 }, { duration: 0.4, ease: "back.out(2)" }).then();
+    } else if (d.voters > 0 && Math.max(d.siPct ?? 50, d.noPct ?? 50) >= 85) {
+      // Landslide split (very lopsided, >=85/15): the opposite of the game's goal —
+      // funny precisely because the room failed to divide at all. A distinct comedic
+      // beat, not a repeat of the normal reveal_sting already fired in Beat 2.
+      await Tweens.delay(0.3).then();
+      AudioManager.cue(CUE.CROWD_OOH);
+      const groan = label("…vaya unanimidad.", { size: 36, fill: T.c, font: T.display });
+      groan.x = (DESIGN.w - groan.width) / 2; groan.y = 600;
+      this.stage.addChild(groan);
     }
-    const pts = label(`${d.author?.name || "Autor"}: +${d.points || 0}`, { size: 44, fill: NEUTRAL.cream, font: T.display });
-    pts.x = (DESIGN.w - pts.width) / 2; pts.y = DESIGN.h - 90;
-    this.stage.addChild(pts);
     this._hint("");
+    // §9 ambience phase 4: cierre. Fires once this scene's own reveal beat has fully
+    // landed — the scene-swap to ScoreboardScene happens a few seconds later from the
+    // server's ctx.after(6, ...) hold, so this is the last moment SplitScene "owns"
+    // the music decision before handoff.
+    if (d.isFinal) AudioManager.music("split_cierre");
   }
 
   _hint(text) {

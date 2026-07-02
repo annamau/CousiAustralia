@@ -14,6 +14,7 @@ import { DESIGN } from "../core/App.js";
 import { Scene } from "../core/Scene.js";
 import { hex, NEUTRAL } from "../../shared/theme.js";
 import { Tweens } from "../core/tween.js";
+import { AudioManager } from "../audio/AudioManager.js";
 
 const VIDEO_SRC = "/assets/video/intro_trailer.mp4";
 
@@ -46,6 +47,9 @@ export class IntroScene extends Scene {
   async enter() {}
 
   _buildVideo() {
+    // The trailer carries its own audio. Keep the join-lobby music from bleeding over it.
+    AudioManager.stopMusic();
+
     const vid = document.createElement("video");
     vid.src = VIDEO_SRC;
     vid.playsInline = true;

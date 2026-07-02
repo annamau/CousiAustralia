@@ -35,6 +35,11 @@ export function renderRemote(app, data, net) {
 }
 
 function renderVipRemote(app, data, net) {
+  if (data.postGame) {
+    renderPostGameRemote(app, data, net);
+    return;
+  }
+
   const currentName = data.current?.name || "…";
   const scoreShown = !!data.scoreboardShown;
   app.innerHTML = `
@@ -108,6 +113,36 @@ function renderVipRemote(app, data, net) {
     net.intent(ACTION.BOARD_PICK, {});
     startBtn.disabled = true;
     startBtn.textContent = "EMPEZANDO…";
+  });
+}
+
+function renderPostGameRemote(app, data, net) {
+  const currentName = data.current?.name || "este juego";
+  app.innerHTML = `
+    <div class="screen remote-vip postgame-vip">
+      <div class="vip-badge">ERES EL VIP</div>
+      <div class="remote-now">FIN DE PARTIDA: &laquo;${esc(currentName)}&raquo;</div>
+      <div class="postgame-actions">
+        <button id="replay" class="big-btn gold remote-start">JUGAR DE NUEVO</button>
+        <button id="all-games" class="big-btn sage remote-start">PONER OTRO JUEGO</button>
+      </div>
+    </div>`;
+
+  const replayBtn = app.querySelector("#replay");
+  const allGamesBtn = app.querySelector("#all-games");
+
+  replayBtn?.addEventListener("click", () => {
+    net.intent(ACTION.BOARD_PICK, {});
+    replayBtn.disabled = true;
+    allGamesBtn.disabled = true;
+    replayBtn.textContent = "EMPEZANDO…";
+  });
+
+  allGamesBtn?.addEventListener("click", () => {
+    net.intent(ACTION.BOARD_SHOW_ALL, {});
+    replayBtn.disabled = true;
+    allGamesBtn.disabled = true;
+    allGamesBtn.textContent = "ABRIENDO…";
   });
 }
 

@@ -5,9 +5,10 @@
 //                 is routed to a DIFFERENT player, who picks a fake-website TEMPLATE
 //                 and writes a caption/headline that twists the original answer so it
 //                 reads damaging, ATTRIBUTED to its original author.
-//   3. "vote"   — the room votes (single-choice) on the funniest/most damaging twist.
-//                 The TV renders the fake-website card from the data we send.
-//   4. "reveal" — scoring:
+//   3. "showcase" — the TV shows every category + published zasca first, one by one.
+//   4. "vote"     — after every zasca is visible, the room votes (single-choice).
+//                   The TV renders the fake-website card from the data we send.
+//   5. "reveal"   — scoring:
 //                   TWIST_VOTE_PTS (100) per vote → the TWIST author
 //                   AUTHOR_PITY_PTS (20) per vote → the ORIGINAL author (pity)
 //                   BEST_BURN_PTS  (150)          → author of the most-voted twist
@@ -17,16 +18,17 @@
 //                 DISCARDED (pay nobody), and Gene-authored originals get NO pity.
 //                 Gene never appears in the scoreboard.
 //
-// Sub-states: "answer" → "twist" → "vote" → "reveal" → (loop or end)
+// Sub-states: "answer" → "twist" → "showcase" → "vote" → "reveal" → (loop or end)
 //
 // Wire shapes emitted:
 //
 //   S2C.TV "survive_the_internet" payload (by data.state):
 //     state:"answer" → { state, prompt, count, total, seconds }
 //     state:"twist"  → { state, count, total, seconds }
-//     state:"vote"   → { state, items:[{id, template, originalAnswer, twistText, author, photo?}],
-//                        count, seconds }
-//     state:"reveal" → { state, items:[{...above, voteCounts, scores}], bestBurn:{author,...} }
+//     state:"showcase" → { state, items:[{id, template, category, templateName,
+//                          originalAnswer, twistText, author, photo?}], count, seconds }
+//     state:"vote"   → { state, items:[{...above}], count, seconds }
+//     state:"reveal" → { state, items:[{...above, voteCounts, voters, scores}], bestBurn:{author,...} }
 //
 //   S2C.PROMPT per player:
 //     screen:"text_entry" (answer) → { prompt, placeholder, maxLen, seconds, action:"submit_answer" }
@@ -39,8 +41,12 @@
 //   sattolo(n)         → single n-cycle perm of [0..n-1], no fixed point (n>=2).
 //   routeTwists(ids)   → Map<authorId, twisterId>, no self-route, full coverage.
 //   scoreRound(items, votes) → Map<playerId, delta> with the 100/20/150 + Gene rules.
+//   bankConsts(ctx, isFinalRound) → round-aware {TWIST_VOTE_PTS,AUTHOR_PITY_PTS,
+//     BEST_BURN_PTS}; doubles TWIST_VOTE_PTS+AUTHOR_PITY_PTS on the Final Round only.
+//   PROMPTS_PER_GAME → 4 (3 regular rounds + 1 escalated Final Round).
 
 import { GAME, SCREEN, SCENE, CUE, ACTION } from "../../src/shared/protocol.js";
+import { filterUnused, markUsed } from "../contentHistory.js";
 
 // Sentinel id for the CPU filler "Gene". Never a real player id.
 export const GENE = "GENE";
@@ -224,17 +230,50 @@ function templateType(tpl) {
   return id;
 }
 
-/** Real Pablo meme photos the "photo" template can reference (TV loads from /assets/survive_memes/). */
+const TEMPLATE_CATEGORY = {
+  review: "RESEÑA DE 1 ESTRELLA",
+  news: "PERIÓDICO",
+  checkin: "CHECK-IN",
+  crowdfunding: "MICROMECENAZGO",
+  photo: "POST CON FOTO",
+};
+
+function templateCategory(tpl) {
+  const type = templateType(tpl);
+  return TEMPLATE_CATEGORY[type] || String(tpl?.name || type || "WEB").toUpperCase();
+}
+
+function templateMeta(ctx, tpl) {
+  return {
+    template: templateType(tpl),
+    templateId: tpl.id,
+    templateName: ctx.resolveTokens(tpl.name || tpl.platform_label || tpl.id || ""),
+    category: templateCategory(tpl),
+    platformLabel: ctx.resolveTokens(tpl.platform_label || tpl.name || ""),
+  };
+}
+
+/** Real Pablo photos the "photo" template can reference (TV loads from
+ *  /assets/survive_memes/). The 15 pablo_NN.jpeg are the partner's real photos of
+ *  Pablo (copied to space-free names so the loader never has to URL-encode); the 4
+ *  meme_*.jpeg placeholders stay for extra variety. 19 total → the all-photo Final
+ *  Round (up to 9 items) always deals distinct images with no in-round repeat. */
 const SURVIVE_MEMES = [
-  "meme_souk_group.jpeg",
-  "meme_shaggy_mirror.jpeg",
-  "meme_womens_restroom.jpeg",
-  "meme_marx_flag.jpeg",
+  "pablo_01.jpeg", "pablo_02.jpeg", "pablo_03.jpeg", "pablo_04.jpeg", "pablo_05.jpeg",
+  "pablo_06.jpeg", "pablo_07.jpeg", "pablo_08.jpeg", "pablo_09.jpeg", "pablo_10.jpeg",
+  "pablo_11.jpeg", "pablo_12.jpeg", "pablo_13.jpeg", "pablo_14.jpeg", "pablo_15.jpeg",
+  "meme_souk_group.jpeg", "meme_shaggy_mirror.jpeg", "meme_womens_restroom.jpeg", "meme_marx_flag.jpeg",
 ];
 
 // ─── Module state factory ─────────────────────────────────────────────────────
 
-const PROMPTS_PER_GAME = 2; // ~2 rounds for time
+// 4 rounds matches the real game: 3 "regular" rounds + a mandatory escalated Final
+// Round (always 2x twist-vote points). The bank has no separate "final round"
+// template — round 4 is final purely by index (see bankConsts' isFinalRound).
+// Exported (not just module-private) so the test file can assert it directly —
+// this game's tests are pure-function-only (no mock-ctx integration harness exists
+// in this project), matching the GENE/sattolo/routeTwists/scoreRound convention.
+export const PROMPTS_PER_GAME = 4;
 
 function makeSurviveState() {
   return {
@@ -252,17 +291,20 @@ function makeSurviveState() {
     votes: new Map(),      // voterId → itemId
     answerDeadline: 0,
     twistDeadline: 0,
+    showcaseDeadline: 0,
     voteDeadline: 0,
   };
 }
 
 function pickPrompts(bank, count) {
-  const prompts = [...bankPrompts(bank)];
+  const prompts = filterUnused(GAME.SURVIVE, "prompts", bankPrompts(bank), count);
   for (let i = prompts.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [prompts[i], prompts[j]] = [prompts[j], prompts[i]];
   }
-  return prompts.slice(0, Math.min(count, prompts.length));
+  const picked = prompts.slice(0, Math.min(count, prompts.length));
+  markUsed(GAME.SURVIVE, "prompts", picked.map((it) => it.id));
+  return picked;
 }
 
 // ─── Sub-state: ANSWER ────────────────────────────────────────────────────────
@@ -369,7 +411,7 @@ function advanceToTwist(state, ctx) {
   });
 
   // For each HUMAN twister, send the answer they must twist + a template to fill.
-  // (Gene-as-twister slots are auto-filled at advanceToVote.)
+  // (Gene-as-twister slots are auto-filled before the showcase.)
   // Invert routing: twisterId → authorId.
   const twisterToAuthor = new Map();
   for (const [authorId, twisterId] of state.routing) {
@@ -385,27 +427,11 @@ function advanceToTwist(state, ctx) {
       ctx.promptPlayer(p.id, SCREEN.WAIT, { message: "Espera tu turno…" });
       continue;
     }
-    const tpl = pickTemplate(state, ctx, p.id);
-    const originalAnswer = state.answers.get(authorId)?.text || "";
-    const author = authorName(ctx, authorId);
-    const instruction = ctx.resolveTokens(tpl.caption_instruction || "Escribe el contexto.");
-    const placeholder = ctx.resolveTokens(tpl.caption_placeholder || "");
-    ctx.promptPlayer(p.id, SCREEN.TEXT_ENTRY, {
-      prompt: instruction,
-      originalAnswer,
-      author,
-      template: templateType(tpl),
-      templateId: tpl.id,
-      platformLabel: ctx.resolveTokens(tpl.platform_label || tpl.name || ""),
-      placeholder,
-      maxLen: tpl.caption_max_len ?? 90,
-      seconds: twistSeconds,
-      action: "submit_caption",
-    });
+    promptTwister(state, ctx, p, authorId, twistSeconds);
   }
 
   ctx.after(twistSeconds, () => {
-    if (state.subState === "twist") advanceToVote(state, ctx);
+    if (state.subState === "twist") advanceToShowcase(state, ctx);
   });
 }
 
@@ -413,6 +439,15 @@ function advanceToTwist(state, ctx) {
 function pickTemplate(state, ctx, twisterId) {
   const templates = state.templates;
   if (!templates.length) return {};
+  // FINAL ROUND = the Photo-Sharing round (like the real game): every twist uses
+  // the photo template so the climax reveal is the image one. Deterministic across
+  // pickTemplate's 3 call sites (twist prompt / vote item / rejoin) — the same
+  // twister always resolves the same template within a round.
+  const isFinalRound = state.roundIdx === state.prompts.length - 1;
+  if (isFinalRound) {
+    const photo = templates.find((t) => templateType(t) === "photo");
+    if (photo) return photo;
+  }
   const seed = `${state.prompt?.id || "p"}_${twisterId}`;
   const idx = Math.floor(mulberry32(seed)() * templates.length);
   return templates[idx];
@@ -421,6 +456,34 @@ function pickTemplate(state, ctx, twisterId) {
 function authorName(ctx, authorId) {
   if (authorId === GENE) return GENE_NAME;
   return ctx.player(authorId)?.name || "?";
+}
+
+function revealVoter(ctx, playerId) {
+  const p = ctx.player(playerId);
+  if (!p) {
+    return {
+      id: playerId,
+      name: "?",
+      color: "#888888",
+      connected: true,
+      character: null,
+      characterName: null,
+      sprite: null,
+      sheet: null,
+      tint: null,
+      isPablo: false,
+    };
+  }
+  return { ...p.toRoster(), connected: true };
+}
+
+function revealHoldSeconds({ itemCount, voteCount, hasBestBurn, hasPity }) {
+  const base = 7;
+  const perItem = 4.8;
+  const perVote = 0.42;
+  const bestBurn = hasBestBurn ? 4.5 : 0;
+  const pity = hasPity ? 3 : 0;
+  return Math.ceil(Math.min(70, Math.max(14, base + itemCount * perItem + voteCount * perVote + bestBurn + pity)));
 }
 
 /**
@@ -439,14 +502,42 @@ function liveHumanTwisters(state, ctx) {
   );
 }
 
-// ─── Sub-state: VOTE ──────────────────────────────────────────────────────────
+function promptTwister(state, ctx, player, authorId, seconds) {
+  const tpl = pickTemplate(state, ctx, player.id);
+  const originalAnswer = state.answers.get(authorId)?.text || "";
+  const author = authorName(ctx, authorId);
+  const instruction = ctx.resolveTokens(tpl.caption_instruction || "Escribe el zasca.");
+  const placeholder = ctx.resolveTokens(tpl.caption_placeholder || "");
+  const meta = templateMeta(ctx, tpl);
+  ctx.promptPlayer(player.id, SCREEN.TEXT_ENTRY, {
+    prompt: instruction,
+    promptShort: "Escribe EL ZASCA: el texto que saldrá publicado.",
+    originalAnswer,
+    author,
+    ...meta,
+    placeholder,
+    maxLen: tpl.caption_max_len ?? 90,
+    seconds,
+    action: "submit_caption",
+  });
+}
 
-function advanceToVote(state, ctx) {
-  state.subState = "vote";
-  state.votes.clear();
+function publicItem(it) {
+  return {
+    id: it.id,
+    template: it.template,
+    templateId: it.templateId,
+    templateName: it.templateName,
+    category: it.category,
+    platformLabel: it.platformLabel,
+    originalAnswer: it.originalAnswer,
+    twistText: it.twistText,
+    author: it.author,
+    ...(it.photo ? { photo: it.photo } : {}),
+  };
+}
 
-  const q = state.prompt;
-
+function fillMissingTwists(state, ctx) {
   // Invert routing for any unfilled twists: twisterId → authorId.
   const twisterToAuthor = new Map();
   for (const [authorId, twisterId] of state.routing) {
@@ -466,10 +557,18 @@ function advanceToVote(state, ctx) {
       byGene: true, // filled by Gene → votes on it pay nobody
     });
   }
+  return twisterToAuthor;
+}
+
+function buildRoundItems(state, ctx, twisterToAuthor) {
+  const q = state.prompt;
 
   // Build voteable items. One item per twist (per author's answer twisted once).
   const items = [];
   let n = 0;
+  // Per-round photo offset so different games/rounds surface different Pablo photos
+  // (item n → SURVIVE_MEMES[(n + offset) % len]); still distinct within a round.
+  const photoOffset = Math.floor(mulberry32(`photo_${q?.id || ""}_${state.roundIdx}`)() * SURVIVE_MEMES.length);
   for (const [twisterId, twist] of state.twists) {
     const authorId = twisterToAuthor.get(twisterId);
     if (authorId === undefined) continue;
@@ -478,12 +577,11 @@ function advanceToVote(state, ctx) {
     const originalAnswer = answerSlot.text;
     const twistByGene = !!twist.byGene;
     const originalByGene = !!answerSlot.byGene;
+    const meta = templateMeta(ctx, tpl);
 
     const item = {
       id: `it_${state.roundIdx}_${n++}`,
-      template: templateType(tpl),
-      templateId: tpl.id,
-      platformLabel: ctx.resolveTokens(tpl.platform_label || tpl.name || ""),
+      ...meta,
       originalAnswer,
       twistText: twist.text,
       author: authorName(ctx, authorId),
@@ -491,15 +589,81 @@ function advanceToVote(state, ctx) {
       originalAuthorId: originalByGene ? GENE : authorId,
       twistAuthorId: twistByGene ? GENE : twisterId,
     };
-    // The photo template references a real Pablo meme so the TV can load it.
+    // The photo template references a real Pablo photo so the TV can load it.
     if (item.template === "photo") {
-      item.photo = SURVIVE_MEMES[n % SURVIVE_MEMES.length];
+      item.photo = SURVIVE_MEMES[(n + photoOffset) % SURVIVE_MEMES.length];
     }
     items.push(item);
   }
 
   // Stable display shuffle so the order isn't routing-revealing.
-  state.items = deterministicShuffle(items, `vote_${q?.id || ""}_${state.roundIdx}`);
+  return deterministicShuffle(items, `vote_${q?.id || ""}_${state.roundIdx}`);
+}
+
+function ensureRoundItems(state, ctx) {
+  if (state.items.length) return state.items;
+  const twisterToAuthor = fillMissingTwists(state, ctx);
+  state.items = buildRoundItems(state, ctx, twisterToAuthor);
+  return state.items;
+}
+
+function showcaseSeconds(state, ctx) {
+  const configured = ctx.config.showcase_seconds ?? ctx.config.survive_showcase_seconds;
+  if (Number.isFinite(configured)) return configured;
+  return Math.ceil(Math.min(55, Math.max(12, 2.5 + state.items.length * 4.4)));
+}
+
+// ─── Sub-state: SHOWCASE ──────────────────────────────────────────────────────
+
+function advanceToShowcase(state, ctx) {
+  state.subState = "showcase";
+  state.votes.clear();
+  ensureRoundItems(state, ctx);
+
+  const seconds = showcaseSeconds(state, ctx);
+  state.showcaseDeadline = Date.now() + seconds * 1000;
+
+  ctx.setSubState("showcase");
+  ctx.cue(CUE.DRUMROLL);
+
+  ctx.tv(SCENE.SURVIVE, {
+    state: "showcase",
+    items: state.items.map(publicItem),
+    count: 0,
+    total: state.items.length,
+    ...ctx.deadlinePayload(state.showcaseDeadline),
+  });
+
+  ctx.promptAll(() => ({
+    screen: SCREEN.WAIT,
+    data: { message: "Mira la tele: primero salen todos los zascas. Luego se vota." },
+  }));
+
+  ctx.after(seconds, () => {
+    if (state.subState === "showcase") advanceToVote(state, ctx);
+  });
+}
+
+// ─── Sub-state: VOTE ──────────────────────────────────────────────────────────
+
+function sendVotePrompt(state, ctx, player, seconds) {
+  const options = state.items.map((it) => ({
+    id: it.id,
+    label: `${it.category || "ZASCA"}: ${it.twistText}`,
+    disabled: it.twistAuthorId === player.id,
+  }));
+  ctx.promptPlayer(player.id, SCREEN.VOTE, {
+    prompt: "Vota el zasca más cruel",
+    options,
+    seconds,
+    action: "vote",
+  });
+}
+
+function advanceToVote(state, ctx) {
+  state.subState = "vote";
+  state.votes.clear();
+  ensureRoundItems(state, ctx);
 
   const voteSeconds = ctx.config.vote_seconds ?? 25;
   state.voteDeadline = Date.now() + voteSeconds * 1000;
@@ -510,32 +674,14 @@ function advanceToVote(state, ctx) {
   // TV: full fake-website data per item (TV renders each card).
   ctx.tv(SCENE.SURVIVE, {
     state: "vote",
-    items: state.items.map((it) => ({
-      id: it.id,
-      template: it.template,
-      platformLabel: it.platformLabel,
-      originalAnswer: it.originalAnswer,
-      twistText: it.twistText,
-      author: it.author,
-      ...(it.photo ? { photo: it.photo } : {}),
-    })),
+    items: state.items.map(publicItem),
     count: 0,
     ...ctx.deadlinePayload(state.voteDeadline),
   });
 
   // Each player votes; they cannot vote for an item built from THEIR OWN twist.
   for (const p of ctx.players()) {
-    const options = state.items.map((it) => ({
-      id: it.id,
-      label: `${it.author}: ${it.twistText}`,
-      disabled: it.twistAuthorId === p.id,
-    }));
-    ctx.promptPlayer(p.id, SCREEN.VOTE, {
-      prompt: "¿Cuál es el más cruel?",
-      options,
-      seconds: voteSeconds,
-      action: "vote",
-    });
+    sendVotePrompt(state, ctx, p, voteSeconds);
   }
 
   ctx.after(voteSeconds, () => {
@@ -548,7 +694,8 @@ function advanceToVote(state, ctx) {
 function advanceToReveal(state, ctx) {
   state.subState = "reveal";
 
-  const consts = bankConsts(ctx);
+  const isFinalRound = state.roundIdx === state.prompts.length - 1;
+  const consts = bankConsts(ctx, isFinalRound);
   const deltas = scoreRound(
     state.items.map((it) => ({
       id: it.id,
@@ -596,6 +743,9 @@ function advanceToReveal(state, ctx) {
 
   const revealItems = state.items.map((it) => {
     const voteCounts = votesByItem.get(it.id) || 0;
+    const voters = [...state.votes]
+      .filter(([, itemId]) => itemId === it.id)
+      .map(([voterId]) => revealVoter(ctx, voterId));
     const twistByGene = it.twistAuthorId === GENE;
     const scores = twistByGene
       ? { twist: 0, pity: 0, bestBurn: 0 }
@@ -607,12 +757,17 @@ function advanceToReveal(state, ctx) {
     return {
       id: it.id,
       template: it.template,
+      templateId: it.templateId,
+      templateName: it.templateName,
+      category: it.category,
       platformLabel: it.platformLabel,
       originalAnswer: it.originalAnswer,
       twistText: it.twistText,
       author: it.author,
+      originalAuthorId: it.originalAuthorId,
       ...(it.photo ? { photo: it.photo } : {}),
       voteCounts,
+      voters,
       scores,
     };
   });
@@ -628,19 +783,39 @@ function advanceToReveal(state, ctx) {
     ctx.cue(CUE.REVEAL_STING);
   }
 
+  // Per-player points earned THIS round (twist+pity+bestBurn, multiplier already
+  // applied via `consts`) — distinct from ctx.scoreboard()'s `delta`, which is
+  // cumulative across the whole game. `deltas` IS scoreRound's per-round Map.
+  const roundPoints = Object.fromEntries(deltas);
+
   ctx.setSubState("reveal");
-  ctx.tv(SCENE.SURVIVE, { state: "reveal", items: revealItems, bestBurn });
+  ctx.tv(SCENE.SURVIVE, {
+    state: "reveal", items: revealItems, bestBurn, roundPoints,
+    isFinalRound, multiplier: isFinalRound ? 2 : 1,
+  });
   ctx.promptAll(() => ({ screen: SCREEN.WAIT, data: { message: "Mira la tele" } }));
 
-  ctx.after(6, () => {
+  const buriedItem = bestItem && bestCount > 0 ? revealItems.find((it) => it.id === bestItem.id) : null;
+  const revealSeconds = revealHoldSeconds({
+    itemCount: revealItems.length,
+    voteCount: state.votes.size,
+    hasBestBurn: !!bestBurn,
+    hasPity: !!(buriedItem && buriedItem.originalAuthorId !== GENE && buriedItem.scores?.pity > 0),
+  });
+
+  ctx.after(revealSeconds, () => {
     state.roundIdx++;
     if (state.roundIdx < state.prompts.length) {
       ctx.cue(CUE.WHOOSH);
+      const nextIsFinal = state.roundIdx === state.prompts.length - 1;
       ctx.toScoreboard({
         partial: true,
         roundIdx: state.roundIdx,
         total: state.prompts.length,
         rows: ctx.scoreboard(),
+        // Original copy (not a transcription of the real game's unverified announcer
+        // wording) — flags the stakes jump right before the escalated Final Round.
+        ...(nextIsFinal ? { stakesMessage: "ÚLTIMA RONDA. Los puntos se DOBLAN. Si vas a hundir a Couso, que sea ahora o nunca." } : {}),
       });
       ctx.after(5, () => startAnswer(state, ctx));
     } else {
@@ -649,13 +824,28 @@ function advanceToReveal(state, ctx) {
   });
 }
 
-function bankConsts(ctx) {
+/**
+ * Round-aware scoring constants. The real game (RESEARCH §3 of the fidelity spec)
+ * confirms TWIST_VOTE_PTS doubles 100→200 in the Final Round only (rounds 1-3 stay
+ * flat) — this is well-corroborated. AUTHOR_PITY_PTS doubling (20→40) on the final
+ * round is NOT independently confirmed by the source material — it's an inference
+ * (scaling pity proportionally to the twist-vote multiplier is the more internally
+ * consistent choice, since pity was already defined as 1/5 of the twist-vote value).
+ * BEST_BURN_PTS is explicitly NOT documented as doubling anywhere — stays flat.
+ *
+ * @param {boolean} isFinalRound — true only on the last of PROMPTS_PER_GAME rounds.
+ */
+export function bankConsts(ctx, isFinalRound = false) {
   const bank = ctx.bank();
   const sc = bank?.scoring_constants || {};
+  const TWIST_VOTE_PTS = sc.TWIST_VOTE_PTS ?? 100;
+  const AUTHOR_PITY_PTS = sc.AUTHOR_PITY_PTS ?? 20;
+  const BEST_BURN_PTS = sc.BEST_BURN_PTS ?? 150;
+  if (!isFinalRound) return { TWIST_VOTE_PTS, AUTHOR_PITY_PTS, BEST_BURN_PTS };
   return {
-    TWIST_VOTE_PTS: sc.TWIST_VOTE_PTS ?? 100,
-    AUTHOR_PITY_PTS: sc.AUTHOR_PITY_PTS ?? 20,
-    BEST_BURN_PTS: sc.BEST_BURN_PTS ?? 150,
+    TWIST_VOTE_PTS: TWIST_VOTE_PTS * 2,
+    AUTHOR_PITY_PTS: AUTHOR_PITY_PTS * 2, // inferred (not independently verified) — see above
+    BEST_BURN_PTS,
   };
 }
 
@@ -757,7 +947,7 @@ const surviveTheInternet = {
 
       ctx.maybeAdvanceWhen(submitted, humanTwisters.length, () => {
         ctx.cue(CUE.EVERYONE_IN);
-        advanceToVote(state, ctx);
+        advanceToShowcase(state, ctx);
       });
       return;
     }
@@ -779,15 +969,7 @@ const surviveTheInternet = {
 
       ctx.tv(SCENE.SURVIVE, {
         state: "vote",
-        items: state.items.map((it) => ({
-          id: it.id,
-          template: it.template,
-          platformLabel: it.platformLabel,
-          originalAnswer: it.originalAnswer,
-          twistText: it.twistText,
-          author: it.author,
-          ...(it.photo ? { photo: it.photo } : {}),
-        })),
+        items: state.items.map(publicItem),
         count: state.votes.size,
         ...ctx.deadlinePayload(state.voteDeadline),
       });
@@ -823,6 +1005,31 @@ const surviveTheInternet = {
           action: "submit_answer",
         });
       }
+    } else if (state.subState === "twist") {
+      if (state.twists.has(player.id)) {
+        ctx.promptPlayer(player.id, SCREEN.WAIT, { message: "¡Zasca enviado! A ver si cuela…" });
+      } else {
+        const twisterToAuthor = new Map();
+        for (const [authorId, twisterId] of state.routing) twisterToAuthor.set(twisterId, authorId);
+        const authorId = twisterToAuthor.get(player.id);
+        if (authorId === undefined) {
+          ctx.promptPlayer(player.id, SCREEN.WAIT, { message: "Mira la tele" });
+        } else {
+          const remaining = Math.max(0, Math.round((state.twistDeadline - Date.now()) / 1000));
+          promptTwister(state, ctx, player, authorId, remaining);
+        }
+      }
+    } else if (state.subState === "showcase") {
+      ctx.promptPlayer(player.id, SCREEN.WAIT, {
+        message: "Mira la tele: primero salen todos los zascas. Luego se vota.",
+      });
+    } else if (state.subState === "vote") {
+      if (state.votes.has(player.id)) {
+        ctx.promptPlayer(player.id, SCREEN.WAIT, { message: "¡Voto registrado! Espera el veredicto…" });
+      } else {
+        const remaining = Math.max(0, Math.round((state.voteDeadline - Date.now()) / 1000));
+        sendVotePrompt(state, ctx, player, remaining);
+      }
     } else {
       ctx.promptPlayer(player.id, SCREEN.WAIT, { message: "Mira la tele" });
     }
@@ -849,7 +1056,7 @@ const surviveTheInternet = {
       const humanTwisters = liveHumanTwisters(state, ctx);
       const submitted = [...state.twists.keys()].filter((tid) => tid !== GENE).length;
       if (humanTwisters.length > 0 && submitted >= humanTwisters.length) {
-        advanceToVote(state, ctx);
+        advanceToShowcase(state, ctx);
       }
     } else if (state.subState === "vote") {
       const eligibleVoters = ctx.expectedSubmitters();

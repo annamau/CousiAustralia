@@ -176,9 +176,11 @@ DRAWERS.survive_the_internet = {
     g.chrome = new Graphics(); c.addChild(g.chrome);
     g.bar = new Graphics(); c.addChild(g.bar);
     g.dots = new Graphics(); c.addChild(g.dots);
-    g.label = txt("cargando…", { font: T.display, size: size * 0.13, fill: NEUTRAL.ink });
+    g.label = txt("CARGANDO", { font: T.display, size: size * 0.105, fill: NEUTRAL.ink });
+    g.label.anchor?.set?.(0.5);
     c.addChild(g.label);
-    g.secs = txt("12", { font: T.display, weight: displayWeight(T.display), size: size * 0.20, fill: T.b });
+    g.secs = txt("12", { font: T.display, weight: displayWeight(T.display), size: size * 0.17, fill: T.b });
+    g.secs.anchor?.set?.(0.5);
     c.addChild(g.secs);
   },
   draw(c, T, size, frac, t) {
@@ -192,7 +194,7 @@ DRAWERS.survive_the_internet = {
     g.chrome.rect(-w / 2, -h / 2 + h * 0.13, w, h * 0.13).fill({ color: hex(T.a) });
     [-1, 0, 1].forEach((i) => g.chrome.circle(-w / 2 + 26 + i * 22, -h / 2 + h * 0.13, 6).fill({ color: NEUTRAL.paper, alpha: 0.85 - i * 0.2 }));
     // progress track + draining fill
-    const tx = -w / 2 + 28, tw = w - 56, ty = h * 0.06, th = 26;
+    const tx = -w / 2 + 28, tw = w - 56, ty = h * 0.18, th = 24;
     g.bar.clear();
     g.bar.roundRect(tx, ty, tw, th, th / 2).fill({ color: hex(NEUTRAL.cream2) }).stroke({ color: hex(NEUTRAL.ink), width: 3 });
     g.bar.roundRect(tx, ty, Math.max(th, tw * frac), th, th / 2).fill({ color: hex(frac < 0.25 ? T.b : T.a) });
@@ -201,10 +203,12 @@ DRAWERS.survive_the_internet = {
     const phase = Math.floor(t * 4) % 3;
     [-1, 0, 1].forEach((i, idx) => g.dots.circle(i * 18, -h / 2 + h * 0.13, 5).fill({ color: hex(T.b), alpha: idx === phase ? 1 : 0.3 }));
     g.dots.x = 0;
-    // labels
-    g.label.x = tx; g.label.y = ty - h * 0.18;
-    g.secs.text = secsLeft(c) + "s";
-    g.secs.x = w / 2 - 28 - g.secs.width; g.secs.y = ty - h * 0.20;
+    // labels: stacked vertical layout so "CARGANDO" and "45S" never collide.
+    g.secs.text = secsLeft(c) + "S";
+    g.label.scale.set(1);
+    if (g.label.width > tw) g.label.scale.x = tw / g.label.width;
+    g.label.x = 0; g.label.y = -h * 0.17;
+    g.secs.x = 0; g.secs.y = h * 0.005;
     g.secs.style.fill = hex(frac < 0.25 ? T.b : T.a);
   },
 };
@@ -307,8 +311,15 @@ DRAWERS.tee_ko = {
     const g = c._g = {};
     g.well = new Graphics(); c.addChild(g.well);
     g.drip = new Graphics(); c.addChild(g.drip);
-    g.num = txt("12", { font: "Bangers", size: size * 0.30, fill: NEUTRAL.cream });
+    // A dark ink-stroked outline UNDER the fill color so the digit reads against
+    // EITHER the paper background or the ink fill — no more picking cream-on-paper
+    // (invisible) by mis-reading which region y:0 falls in. The fill is also fixed
+    // up below: previously cream/ink was chosen by `frac < 0.45` even though the
+    // bottom-anchored ink fill only actually covers y:0 once frac >= 0.5, so a
+    // cream digit was rendered on bare white paper for most of a low-frac countdown.
+    g.num = txt("12", { font: "Bangers", size: size * 0.30, fill: NEUTRAL.ink });
     g.num.anchor?.set?.(0.5);
+    g.num.style.stroke = { color: hex(NEUTRAL.paper), width: Math.max(2, size * 0.02) };
     c.addChild(g.num);
   },
   draw(c, T, size, frac, t) {
@@ -325,7 +336,12 @@ DRAWERS.tee_ko = {
     const dr = 7 + 4 * Math.abs(Math.sin(t * 3));
     g.drip.circle(0, R + 18, dr).fill({ color: hex(T.b) });
     g.num.text = String(secsLeft(c));
-    g.num.style.fill = hex(frac < 0.45 ? NEUTRAL.cream : NEUTRAL.ink);
+    // The digit sits at y:0 (well center). The bottom-anchored ink fill covers
+    // y:0 only once ih >= R (frac >= 0.5) — pick cream ONLY then (on-dark-ink);
+    // otherwise ink-colored (on-paper), and the paper-colored stroke above keeps
+    // it legible at the seam either way.
+    g.num.style.fill = hex(frac >= 0.5 ? NEUTRAL.cream : NEUTRAL.ink);
+    g.num.style.stroke.color = hex(frac >= 0.5 ? hex(frac < 0.25 ? T.a : T.b) : NEUTRAL.paper);
     g.num.x = 0; g.num.y = 0;
   },
 };

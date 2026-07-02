@@ -8,7 +8,7 @@
   ],
   "_schema": {
     "rounds": "El juego usa 1 ronda principal de prompts (round 1 = answer, round 2 = twist sobre la respuesta del vecino, round 3 = voto). Para una partida de 15-18 min se juegan 3-4 prompts por jugador; el motor reparte 'prompts[]' a los jugadores sin repetir. Quedan prompts de sobra para barajar.",
-    "prompts": "items[].prompts[] — cada prompt es lo que un jugador ve en su móvil en la RONDA 1. Campos: id, text (la pregunta inocente, con {{BLANK}}/{TOKEN} si procede), placeholder (texto guía gris en el textarea del móvil), max_len, category (A-H del experience plan), gene_answers[] (respuestas CPU 'Gene' cuando faltan jugadores), pablo_voice_seed (cómo lee Pablo clonado su propia respuesta, opcional), callback_eligible (bool: si la respuesta puede marcarse para harvest en Bracketeering).",
+    "prompts": "items[].prompts[] — cada prompt es lo que un jugador ve en su móvil en la RONDA 1. Campos: id, text (la pregunta inocente, con {TOKEN} si procede), placeholder (texto guía gris en el textarea del móvil), max_len, category (A-H del experience plan), gene_answers[] (respuestas CPU 'Gene' cuando faltan jugadores), pablo_voice_seed (cómo lee Pablo clonado su propia respuesta, opcional), callback_eligible (bool: si la respuesta puede marcarse para harvest en Bracketeering).",
     "templates": "items[].templates[] — las 5 plantillas de render de web falsa. Cada una: id (coincide con survive__template_* del ASSET_MANIFEST), name (rótulo TV), platform_label (marca falsa que se pinta en la web), caption_instruction (la consigna EXACTA que ve el que retuerce en su móvil: 'escribe el titular de...'), caption_placeholder (guía gris), caption_max_len, render_fields[] (qué slots pinta el render: dónde cae la respuesta enrutada vs. el caption del retorcedor), dialup_gag (frase del modem Y2K al 'cargar' esa web), tone (registro que pide la plantilla).",
     "routing": "Derangement Sattolo: la respuesta del jugador i se asigna a otro jugador j != i, ciclo único, cobertura total (todos retuercen exactamente una respuesta ajena y reciben exactamente un twist sobre la suya). El bank no implementa el shuffle (lo hace el server), solo provee contenido.",
     "scoring": "TWIST_VOTE_PTS=100 por cada voto que recibe el retorcedor; AUTHOR_PITY_PTS=20 al autor de la respuesta original aunque su frase la retorciera otro; BEST_BURN_PTS=150 al twist más votado de la ronda. Estos números los aplica el server; aquí se documentan en scoring_constants.",
@@ -59,15 +59,15 @@
         },
         {
           "id": "stp_nunca_te_perdono",
-          "text": "Completa: 'Nunca me perdonaré haber {{BLANK}}'",
-          "placeholder": "Rellena el hueco con una cagada tuya real",
+          "text": "Algo que nunca te perdonarías haber hecho:",
+          "placeholder": "Cuenta una cagada breve, sin huecos",
           "max_len": 70,
           "category": "B",
           "callback_eligible": true,
           "gene_answers": [
-            "comprado {COMPRA_ABSURDA}",
-            "tatuado {TATUAJE}",
-            "dicho '{FRASE_LIGAR}' en voz alta"
+            "Comprar {COMPRA_ABSURDA}",
+            "Tatuarme {TATUAJE}",
+            "Decir '{FRASE_LIGAR}' en voz alta"
           ],
           "pablo_voice_seed": "Pablo recita una confesión que suena igual de mal saque lo que saque."
         },
@@ -296,8 +296,8 @@
           "name": "ReseñaPlanet — Reseña de 1 estrella",
           "platform_label": "ReseñaPlanet ★☆☆☆☆",
           "tone": "cliente cabreado que deja una reseña demoledora",
-          "caption_instruction": "Eres un cliente FURIOSO dejando una reseña de 1 estrella. La respuesta de tu vecino es lo que el negocio prometía. Escribe el TÍTULO de tu reseña indignada para que su frase quede fatal.",
-          "caption_placeholder": "Ej: 'PROMETIERON ____ Y MIRAD LO QUE ME ENCONTRÉ'",
+          "caption_instruction": "Categoría: reseña de 1 estrella. La frase de abajo es lo que el negocio prometía. Escribe EL ZASCA: el comentario de reseña que deja esa promesa fatal.",
+          "caption_placeholder": "Ej: Prometieron lujo y me dieron una silla rota",
           "caption_max_len": 90,
           "render_fields": {
             "headline": "{caption}",
@@ -320,8 +320,8 @@
           "name": "El Vespertino — Titular de prensa",
           "platform_label": "EL VESPERTINO · Edición Digital · {CIUDAD}",
           "tone": "periódico sensacionalista con titular + entradilla atribuida",
-          "caption_instruction": "Eres un periódico de prensa amarilla. La respuesta de tu vecino es una DECLARACIÓN suya entre comillas. Escribe el TITULAR escandaloso que va encima para que esa cita parezca lo peor posible.",
-          "caption_placeholder": "Ej: 'UN HOMBRE DE {CIUDAD} DETENIDO TRAS DECLARAR ESTO'",
+          "caption_instruction": "Categoría: periódico. La frase de abajo es una declaración literal. Escribe EL ZASCA: el titular escandaloso que hace que esa cita suene fatal.",
+          "caption_placeholder": "Ej: Vecino de {CIUDAD} se delata con esta frase",
           "caption_max_len": 95,
           "render_fields": {
             "headline": "{caption}",
@@ -344,8 +344,8 @@
           "name": "Ubicame — Check-in de localización",
           "platform_label": "Ubicame · está EN VIVO en...",
           "tone": "post de redes con check-in de un sitio absurdo",
-          "caption_instruction": "Es un check-in de redes. La respuesta de tu vecino es lo que ESTÁ HACIENDO ahora mismo. Escribe el LUGAR ridículo o comprometido donde ha hecho check-in para que su frase quede lamentable.",
-          "caption_placeholder": "Ej: 'en el portal de {PABLO_EX} a las 4:00'",
+          "caption_instruction": "Categoría: check-in. La frase de abajo es lo que está haciendo ahora mismo. Escribe EL ZASCA: el lugar ridículo o comprometido donde aparece publicado.",
+          "caption_placeholder": "Ej: en el portal de {PABLO_EX} a las 4:00",
           "caption_max_len": 70,
           "render_fields": {
             "user_name": "{PABLO} ({APODO})",
@@ -368,8 +368,8 @@
           "name": "FinánciameYa — Página de micromecenazgo",
           "platform_label": "FinánciameYa · Campaña en curso",
           "tone": "campaña de crowdfunding cutre pidiendo dinero",
-          "caption_instruction": "Es una página de micromecenazgo pidiendo dinero. La respuesta de tu vecino es el OBJETIVO de la campaña (para qué pide pasta). Escribe el TÍTULO patético de la campaña para que parezca lo más triste y manipulable del mundo.",
-          "caption_placeholder": "Ej: 'Ayudad a {APODO} a pagar el billete que ya gastó'",
+          "caption_instruction": "Categoría: micromecenazgo. La frase de abajo es para qué pide dinero. Escribe EL ZASCA: el título patético de la campaña.",
+          "caption_placeholder": "Ej: Ayudad a {APODO} a pagar el billete que ya gastó",
           "caption_max_len": 90,
           "render_fields": {
             "campaign_title": "{caption}",
@@ -392,8 +392,8 @@
           "name": "Fotograma — Post de foto con pie",
           "platform_label": "Fotograma · @{APODO}_oficial",
           "tone": "post de foto donde el pie de foto delata la imagen",
-          "caption_instruction": "Es un post con FOTO (sale Pablo en plena gloria). La respuesta de tu vecino es el PIE DE FOTO presumido que ha escrito. Escribe lo que SE VE de verdad en la foto, debajo, para dejar en evidencia lo que presume.",
-          "caption_placeholder": "Ej: 'lo que se ve: él tirado en {VOMITO_LUGAR} a las 6 a.m.'",
+          "caption_instruction": "Categoría: post con foto. La frase de abajo es el pie de foto presumido. Escribe EL ZASCA: lo que se ve de verdad en la foto.",
+          "caption_placeholder": "Ej: se ve a Pablo tirado en {VOMITO_LUGAR} a las 6 a.m.",
           "caption_max_len": 80,
           "render_fields": {
             "photo_slot": "IMG_PABLO_PEOR (placeholder: silueta de Pablo)",

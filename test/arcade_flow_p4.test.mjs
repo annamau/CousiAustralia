@@ -9,9 +9,10 @@ import { execSync } from "node:child_process";
 import { BOARD_ORDER, CHORUS_WINDOWS } from "../src/shared/gameMeta.js";
 import { MUSIC_FILES, musicUrl } from "../src/tv/audio/AudioManager.js";
 
-function durationOf(file) {
+function durationOf(entry) {
   // ffprobe the real file so a window can't point past the end of a song.
-  const path = `public/assets/music/${file}`;
+  // MUSIC_FILES entries are {dir, file} under public/assets/music/<dir>/<file>.
+  const path = `public/assets/music/${entry.dir}/${entry.file}`;
   if (!existsSync(path)) return null;
   try {
     const out = execSync(

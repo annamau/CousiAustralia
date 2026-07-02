@@ -17,12 +17,34 @@ export function renderReorder(app, data, net) {
 
   const holder = app.querySelector(".ds-holder");
   let currentOrder = blocks.map((b) => b.id);
-  dragSortList(holder, blocks, (ids) => { currentOrder = ids; });
+  const sizing = fitDragRows(app, holder, blocks.length);
+  dragSortList(holder, blocks, (ids) => { currentOrder = ids; }, sizing);
 
   app.querySelector("#ds-go").addEventListener("click", () => {
     net.intent(action, { order: currentOrder });
     locked(app, "¡Orden enviado!");
   });
+}
+
+function fitDragRows(app, holder, count) {
+  const screen = app.querySelector(".screen");
+  if (!screen || !holder || !count) return {};
+
+  const styles = getComputedStyle(screen);
+  const gap = parseFloat(styles.gap || "14") || 14;
+  const padY = (parseFloat(styles.paddingTop || "0") || 0) + (parseFloat(styles.paddingBottom || "0") || 0);
+  const fixed = [...screen.children]
+    .filter((el) => el !== holder)
+    .reduce((sum, el) => sum + el.getBoundingClientRect().height, 0);
+  const available = Math.max(220, screen.clientHeight - padY - fixed - gap * (screen.children.length - 1));
+
+  const minGap = 6;
+  const rowHeight = Math.floor(Math.max(44, Math.min(64, (available - minGap * (count - 1)) / count)));
+  const rowGap = Math.floor(Math.max(minGap, Math.min(12, (available - rowHeight * count) / Math.max(1, count - 1))));
+
+  holder.style.setProperty("--ds-row-h", `${rowHeight}px`);
+  holder.style.setProperty("--ds-gap", `${rowGap}px`);
+  return { rowHeight, gap: rowGap };
 }
 
 function chip(you) {

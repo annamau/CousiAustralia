@@ -20,6 +20,18 @@ import { NEUTRAL, hex } from "../../shared/theme.js";
 
 const DINO_SCALE = 5; // 24px sprite × 5 = 120px tall dino — readable across a room
 
+export const PLAYER_CARD_LAYOUT = {
+  w: 206,
+  h: 312,
+  r: 24,
+  pad: 18,
+  avatarH: 274,
+  cellW: 260,
+  cellH: 420,
+};
+
+const CROWN_Y = -PLAYER_CARD_LAYOUT.h + PLAYER_CARD_LAYOUT.pad - 6;
+
 export class PlayerCharacter extends Container {
   /** @param {object} p roster player {id,name,character,characterName,sprite,sheet,tint,isPablo,connected,color}
    *  @param {string} [game] the game id of the current lobby → selects a per-game style sprite variant */
@@ -37,20 +49,25 @@ export class PlayerCharacter extends Container {
     this._emoting = false;
     this._spawned = false;     // playSpawn runs at most once per card
 
+    // Layout scenes can scale the whole visual card for sparse rosters without
+    // touching the outer container's scale, which spawn animations own.
+    this._content = new Container();
+    this.addChild(this._content);
+
     // a backing "sticker card" panel sits BEHIND the avatar — it frames the character,
     // makes it pop, and hides the white background-removal fringe on the sprite edges.
     this._panel = new Container();
-    this.addChild(this._panel);
+    this._content.addChild(this._panel);
 
     // the avatar lives in a slot we can offset/squash independently of the card's
     // home position (set by GameLobbyScene._layoutRoster on card.x/card.y).
     this._dinoSlot = new Container();
-    this.addChild(this._dinoSlot);
+    this._content.addChild(this._dinoSlot);
 
     // name label, centered under the feet
-    this._name = label("", { size: 26, fill: NEUTRAL.cream, weight: "800" });
+    this._name = label("", { size: 30, fill: NEUTRAL.cream, weight: "800" });
     this._name.anchor?.set?.(0.5, 0); // Text supports anchor in Pixi 8
-    this.addChild(this._name);
+    this._content.addChild(this._name);
 
     this.apply(p);
   }
@@ -61,7 +78,7 @@ export class PlayerCharacter extends Container {
   apply(p) {
     // name (+ dim when disconnected)
     this._name.text = p.name || "";
-    this._name.y = 24; // just below the card's bottom edge (feet at y=0, card pads ~14 below)
+    this._name.y = 32; // just below the card's bottom edge (feet at y=0, card pads below)
     this.alpha = p.connected === false ? 0.45 : 1;
 
     // character → avatar. Couso personas carry `sprite`; legacy/placeholder uses sheet/tint.
@@ -97,7 +114,7 @@ export class PlayerCharacter extends Container {
       // Couso persona — art-first sprite (placeholder block until the PNG lands).
       // `this._game` (set by GameLobbyScene) selects a per-game style variant PNG when present.
       const initial = (persona.name || "?").replace(/^(el |la |the )/i, "").charAt(0).toUpperCase();
-      this._dino = new CousoSprite(p.sprite, persona.color || p.color || "#888888", undefined, initial, this._game || null);
+      this._dino = new CousoSprite(p.sprite, persona.color || p.color || "#888888", PLAYER_CARD_LAYOUT.avatarH, initial, this._game || null);
       this._dinoSlot.addChild(this._dino);
       this.playSpawn(p.character); // persona entrance + signature SFX (once per card)
       return;
@@ -121,16 +138,16 @@ export class PlayerCharacter extends Container {
   // fringe disappears against it and the character reads as a framed game token.
   _buildPanel(accent) {
     this._panel.removeChildren().forEach((c) => c.destroy());
-    const W = 150, H = 226, R = 22, pad = 14; // pad = how far the card extends below the feet
+    const { w: W, h: H, r: R, pad } = PLAYER_CARD_LAYOUT; // pad = how far the card extends below the feet
     const g = new Graphics();
     // drop shadow
     g.roundRect(-W / 2 + 5, -H + pad + 6, W, H, R).fill({ color: hex(NEUTRAL.ink), alpha: 0.35 });
     // card body (warm dark surface so light sprites pop and edge-fringe vanishes)
     g.roundRect(-W / 2, -H + pad, W, H, R).fill({ color: hex("#2c2738") }).stroke({ color: hex(accent || "#6b6275"), width: 6 });
     // a soft accent glow band at the top (a "spotlight" feel)
-    g.roundRect(-W / 2 + 6, -H + pad + 6, W - 12, 70, R - 6).fill({ color: hex(accent || "#6b6275"), alpha: 0.18 });
+    g.roundRect(-W / 2 + 8, -H + pad + 8, W - 16, 92, R - 8).fill({ color: hex(accent || "#6b6275"), alpha: 0.18 });
     // a flat "stage" ellipse near the feet
-    g.ellipse(0, -2, W * 0.34, 14).fill({ color: hex(NEUTRAL.ink), alpha: 0.3 });
+    g.ellipse(0, -3, W * 0.34, 16).fill({ color: hex(NEUTRAL.ink), alpha: 0.3 });
     this._panel.addChild(g);
   }
 
@@ -147,9 +164,9 @@ export class PlayerCharacter extends Container {
     c.circle(-13, -2, 2.5).fill({ color: hex("#e2654e") });
     c.circle(0, -16, 3).fill({ color: hex("#e2654e") });
     c.circle(13, -2, 2.5).fill({ color: hex("#e2654e") });
-    c.y = -218; // sits above the avatar's head (on the panel's top edge)
+    c.y = CROWN_Y; // sits above the avatar's head (on the panel's top edge)
     this._crown = c;
-    this.addChild(c);
+    this._content.addChild(c);
   }
 
   _removeCrown() {
@@ -200,10 +217,24 @@ export class PlayerCharacter extends Container {
   // track a tween so it dies with the scene's tracker if the card is torn down mid-flight
   track(t) { (this._tweens ||= []).push(t); return t; }
 
+  setDisplayScale(scale = 1) {
+    if (this._displayScale === scale) return;
+    this._displayScale = scale;
+    this._content.scale.set(scale);
+  }
+
+  speechAnchor() {
+    const scale = this._displayScale || 1;
+    return {
+      x: this.x,
+      y: this.y - (PLAYER_CARD_LAYOUT.h - PLAYER_CARD_LAYOUT.pad + 34) * scale,
+    };
+  }
+
   update(dt) {
     this._dino?.update(dt);
     // gentle crown bob
-    if (this._crown) this._crown.y = -218 + Math.sin((this._t = (this._t || 0) + dt) * 3) * 3;
+    if (this._crown) this._crown.y = CROWN_Y + Math.sin((this._t = (this._t || 0) + dt) * 3) * 3;
   }
 
   destroy(opts) {
@@ -254,7 +285,9 @@ const SPAWN_RECIPES = {
     // red flicker ×2 — a horror-red wash over the avatar via a flickering overlay
     // (no filter render-pass; the perf-budget note prefers shapes over filters).
     const wash = new Graphics();
-    wash.roundRect(-70, -212, 140, 212, 20).fill({ color: hex("#e21f1f") });
+    wash.roundRect(-PLAYER_CARD_LAYOUT.w / 2 + 8, -PLAYER_CARD_LAYOUT.h + PLAYER_CARD_LAYOUT.pad + 8,
+      PLAYER_CARD_LAYOUT.w - 16, PLAYER_CARD_LAYOUT.h - PLAYER_CARD_LAYOUT.pad - 8, PLAYER_CARD_LAYOUT.r - 8)
+      .fill({ color: hex("#e21f1f") });
     wash.alpha = 0;
     slot.addChild(wash);
     card._spawnFx = wash;

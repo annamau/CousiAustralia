@@ -6,16 +6,17 @@ import { Scene } from "../core/Scene.js";
 import { theme, THEMES, hex, NEUTRAL } from "../../shared/theme.js";
 import { heading, label, stickerCard } from "../core/ui.js";
 import { GAME, HOST } from "../../shared/protocol.js";
+import { GAME_META } from "../../shared/gameMeta.js";
 
 const T = theme("lobby");
 
 const GAMES = [
-  { id: GAME.FIBBAGE, name: "Fibbage", ready: true },
-  { id: GAME.SPLIT, name: "Split the Room", ready: true },
-  { id: GAME.QUIXORT, name: "Quixort", ready: false },
-  { id: GAME.SURVIVE, name: "Survive the Internet", ready: false },
-  { id: GAME.BRACKET, name: "Bracketeering", ready: false },
-  { id: GAME.TEEKO, name: "Tee K.O.", ready: false },
+  { id: GAME.FIBBAGE, name: GAME_META[GAME.FIBBAGE].name, ready: true },
+  { id: GAME.SPLIT, name: GAME_META[GAME.SPLIT].name, ready: true },
+  { id: GAME.QUIXORT, name: GAME_META[GAME.QUIXORT].name, ready: false },
+  { id: GAME.SURVIVE, name: GAME_META[GAME.SURVIVE].name, ready: false },
+  { id: GAME.BRACKET, name: GAME_META[GAME.BRACKET].name, ready: false },
+  { id: GAME.TEEKO, name: GAME_META[GAME.TEEKO].name, ready: false },
 ];
 
 export class GameSelectScene extends Scene {
@@ -33,7 +34,7 @@ export class GameSelectScene extends Scene {
     this.root.addChild(this.title);
 
     this._tiles();
-    const hint = label("Anfitrión: pulsa 1 para Fibbage (o haz clic).", { size: 30, fill: NEUTRAL.cream2, weight: "400" });
+    const hint = label("Anfitrión: pulsa 1 para EL COUSÓN (o haz clic).", { size: 30, fill: NEUTRAL.cream2, weight: "400" });
     hint.x = (DESIGN.w - hint.width) / 2; hint.y = DESIGN.h - 80;
     this.root.addChild(hint);
   }

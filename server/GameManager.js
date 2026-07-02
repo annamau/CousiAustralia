@@ -9,6 +9,7 @@ import {
 import { makeContext } from "./context.js";
 import { registry } from "./games/index.js";
 import * as analytics from "./analytics.js";
+import { resetNight as resetContentHistory } from "./contentHistory.js";
 import { computeAwards } from "./awards.js";
 import * as snapshots from "./snapshots.js";
 import { pushCharacterSelect } from "./characterFlow.js";
@@ -38,6 +39,7 @@ export class GameManager {
     this._introTimer = null;
     this._tutorialTimer = null;
     this._portalTimer = null;
+    this._frozenRunway = null;
     this._phase = null;  // mirrors rm.room.phase for convenience
     // ── game-lobby emote queue (server-driven; one emote plays at a time) ──────
     // Each entry: {playerId, emote, seq}. The HEAD rides in the GAME_LOBBY TV
@@ -57,9 +59,9 @@ export class GameManager {
 
   /** Enqueue a Couso one-liner; plays immediately when it becomes the head.
    *  Returns the assigned seq (used as the cue `id` the TV ACKs). */
-  enqueueVoice({ character, name, text } = {}) {
+  enqueueVoice({ playerId, character, name, text } = {}) {
     const seq = ++this._voiceSeq;
-    this._voiceQueue.push({ character, name, text, seq });
+    this._voiceQueue.push({ playerId, character, name, text, seq });
     if (this._voiceQueue.length === 1) this._playVoiceHead();
     return seq;
   }
@@ -69,7 +71,13 @@ export class GameManager {
   _playVoiceHead() {
     const h = this._voiceQueue[0];
     if (!h) return;
-    sendCue(this.rm, CUE.COUSO_LINE, { character: h.character, name: h.name, text: h.text, id: h.seq });
+    sendCue(this.rm, CUE.COUSO_LINE, {
+      playerId: h.playerId,
+      character: h.character,
+      name: h.name,
+      text: h.text,
+      id: h.seq,
+    });
     this._armVoiceWatchdog();
   }
 
@@ -214,9 +222,13 @@ export class GameManager {
       this._pushBoardRemote(); // board carousel + selectedIndex + standings (+ VIP remote)
     } else if (phase === PHASE.GAME_LOBBY) {
       this._pushGameLobby();
-    } else if (phase === PHASE.GAME && this._module?.onTvReconnect && this._ctx) {
-      // let the active game module re-emit its own TV state if it knows how
-      try { this._module.onTvReconnect(this._ctx); } catch (e) { console.error("onTvReconnect:", e); }
+    } else if (phase === PHASE.GAME && this._ctx) {
+      // Repaint the current sub-state for a TV reload/reconnect. All games push TV
+      // through ctx.tv(), so this works even when a module has no custom hook.
+      if (this._ctx.repushTV) this._ctx.repushTV();
+      if (this._module?.onTvReconnect) {
+        try { this._module.onTvReconnect(this._ctx); } catch (e) { console.error("onTvReconnect:", e); }
+      }
     }
     // LOBBY is handled by index.js safeLobby() (it owns the QR build); INTRO/TUTORIAL/
     // SCOREBOARD/PORTAL/CEREMONY are short transient beats — the client resumes to the
@@ -254,6 +266,7 @@ export class GameManager {
       const dt = (now - this._lastTick) / 1000;
       this._lastTick = now;
       if (this._module && this._ctx) {
+        if (this._ctx.paused) return;
         try { this._module.tick(dt, this._ctx); } catch (e) {
           console.error("[GameManager] tick error:", e);
         }
@@ -263,6 +276,10 @@ export class GameManager {
 
   _stopTick() {
     if (this._tick) { clearInterval(this._tick); this._tick = null; }
+  }
+
+  isPaused() {
+    return !!this._ctx?.paused || !!this._frozenRunway;
   }
 
   // ── PHASE TRANSITIONS ────────────────────────────────────────────────────
@@ -285,6 +302,36 @@ export class GameManager {
     for (const p of this.rm.room.connectedPlayers()) {
       p.currentPrompt = { screen: SCREEN.WAIT, data: { message } };
       toPlayer(this.rm, p.id, S2C.PROMPT, { screen: SCREEN.WAIT, data: { message } });
+    }
+  }
+
+  /** Park everyone EXCEPT the VIP (waiting screen), and give the VIP the game-pick
+   *  remote right away — used at the end of a game so the VIP can jump straight to
+   *  the next game from the scoreboard, with no PORTAL screen and no host-N press.
+   *  pickGame() handles the SCOREBOARD/PORTAL → GAME_SELECT transition when the VIP
+   *  actually picks. The TV keeps showing the scoreboard until that pick happens. */
+  _parkAllExceptVip(message = "Mira la tele") {
+    const room = this.rm.room;
+    const index = room.boardIndex;
+    const gameId = BOARD_ORDER[index];
+    const gameName = GAME_META[gameId]?.name || gameId;
+    const postGame = room.phase === PHASE.SCOREBOARD || room.phase === PHASE.PORTAL;
+    for (const p of room.allPlayers()) {
+      if (p.isPablo) {
+        const data = {
+          isVip: true,
+          games: BOARD_ORDER.map((id) => ({ id, name: GAME_META[id]?.name || id })),
+          index,
+          current: { id: gameId, name: gameName },
+          scoreboardShown: !!room._scoreboardShown,
+          postGame,
+        };
+        p.currentPrompt = { screen: SCREEN.GAME_SELECT_REMOTE, data };
+        if (p.connected) toPlayer(this.rm, p.id, S2C.PROMPT, { screen: SCREEN.GAME_SELECT_REMOTE, data });
+      } else if (p.connected) {
+        p.currentPrompt = { screen: SCREEN.WAIT, data: { message } };
+        toPlayer(this.rm, p.id, S2C.PROMPT, { screen: SCREEN.WAIT, data: { message } });
+      }
     }
   }
 
@@ -317,6 +364,14 @@ export class GameManager {
    *  The board (GAME_SELECT) is where the VIP chooses; picking goes straight to INTRO. */
   pickGame(gameId, sockEntry) {
     const room = this.rm.room;
+    // VIP can pick the next game straight off the post-game SCOREBOARD ("TOTAL DE LA
+    // NOCHE") or the PORTAL hold — no need to land on GAME_SELECT first. This is the
+    // ONLY way back to the board after a game ends (no host-N requirement), so without
+    // this the VIP's pick silently no-ops and the TV looks stuck on the scoreboard.
+    if (room.phase === PHASE.SCOREBOARD || room.phase === PHASE.PORTAL) {
+      if (this._portalTimer) { clearTimeout(this._portalTimer); this._portalTimer = null; }
+      this._enterGameSelect();
+    }
     if (room.phase !== PHASE.GAME_SELECT) {
       if (sockEntry) errorTo(sockEntry, "not_now", "No se puede elegir juego ahora.");
       return;
@@ -351,6 +406,7 @@ export class GameManager {
     this._setPhase(PHASE.INTRO, gameId);
     toTV(this.rm, SCENE[gameId.toUpperCase()] || gameId, { state: "intro" });
     this._parkAll("¡Empieza el juego! Mira la tele.");
+    this._introFiresAt = Date.now() + INTRO_HOLD_SEC * 1000; // HOST.PAUSE reads this to freeze the runway
     this._introTimer = setTimeout(() => {
       this._introTimer = null;
       this._enterTutorial(mod, gameId);
@@ -439,6 +495,7 @@ export class GameManager {
     this._parkAll("¡Empieza el juego! Mira la tele.");
     if (this._introTimer) clearTimeout(this._introTimer);
     // INTRO is now a short sting; after it, step into the TUTORIAL beat (not the game).
+    this._introFiresAt = Date.now() + INTRO_HOLD_SEC * 1000; // HOST.PAUSE reads this to freeze the runway
     this._introTimer = setTimeout(() => { this._introTimer = null; this._enterTutorial(mod, gameId); }, INTRO_HOLD_SEC * 1000);
   }
 
@@ -462,6 +519,7 @@ export class GameManager {
       toPlayer(this.rm, p.id, S2C.PROMPT, { screen: SCREEN.WAIT, data });
     }
     if (this._tutorialTimer) clearTimeout(this._tutorialTimer);
+    this._tutorialFiresAt = Date.now() + TUTORIAL_SEC * 1000; // HOST.PAUSE reads this to freeze the runway
     this._tutorialTimer = setTimeout(() => {
       this._tutorialTimer = null;
       this._startGame(mod, gameId);
@@ -484,6 +542,7 @@ export class GameManager {
     const room = this.rm.room;
     // Tear down any previous game
     this._teardownModule();
+    this._resetModuleState(mod);
 
     this._module = mod;
     this._ctx = makeContext(this.rm, gameId, this);
@@ -504,9 +563,13 @@ export class GameManager {
     this._setPhase(PHASE.SCOREBOARD, gameId);
     toTV(this.rm, SCENE.SCOREBOARD, {
       rows: this._ctx ? this._ctx.scoreboard() : [],
+      game: gameId, // lets the shared ScoreboardScene make per-game choices (e.g. ambience)
       ...payload,
     });
-    this._parkAll("Mira la tele");
+    // TERMINAL scoreboard (not a between-round partial) → VIP gets the next-game
+    // remote immediately, so they're never stuck waiting on a host keypress.
+    if (!payload.partial) this._parkAllExceptVip("Mira la tele");
+    else this._parkAll("Mira la tele");
     // P5 STALL FIX: only tear down the ctx for a TERMINAL scoreboard.
     //   • partial:true  → BETWEEN-round scoreboard. The module is inside its reveal
     //     callback and is about to schedule the next round via ctx.after(...). Tearing
@@ -539,8 +602,8 @@ export class GameManager {
     this._teardownModule();
 
     this._setPhase(PHASE.SCOREBOARD, gameId);
-    toTV(this.rm, SCENE.SCOREBOARD, { rows, ...results });
-    this._parkAll("Mira la tele");
+    toTV(this.rm, SCENE.SCOREBOARD, { rows, game: gameId, ...results });
+    this._parkAllExceptVip("Mira la tele");
   }
 
   /** Accumulate one finished game into room._nightStats for the night-end awards.
@@ -592,12 +655,21 @@ export class GameManager {
 
   /** Tear down the active module cleanly. */
   _teardownModule() {
+    const mod = this._module;
     if (this._ctx) {
-      try { this._module?.teardown?.(this._ctx); } catch {}
+      try { mod?.teardown?.(this._ctx); } catch {}
       this._ctx._teardown();
       this._ctx = null;
     }
+    this._resetModuleState(mod);
     this._module = null;
+  }
+
+  /** Registry game modules are singletons. Always remove private state before reuse. */
+  _resetModuleState(mod) {
+    if (!mod || typeof mod !== "object") return;
+    try { mod.reset?.(); } catch {}
+    if (Object.prototype.hasOwnProperty.call(mod, "_state")) mod._state = null;
   }
 
   /** Host: next (advance SCOREBOARD→PORTAL→GAME_SELECT, or skip a hold mid-game). */
@@ -637,12 +709,14 @@ export class GameManager {
   _enterGameSelect() {
     if (this._portalTimer) { clearTimeout(this._portalTimer); this._portalTimer = null; }
     this._teardownModule();
+    this._frozenRunway = null;
+    this.rm.room.activateAllPlayers?.();
     this._setPhase(PHASE.GAME_SELECT);
     // P3: push board TV payload (selectedIndex) + phone remote to VIP
     this._pushBoardRemote();
   }
 
-  /** Volver al tablero — abort from a game / game-lobby / intro / scoreboard → board. */
+  /** Volver a selección de juegos — abort from a game / intro / scoreboard → board. */
   skip(sockEntry) {
     const room = this.rm.room;
     const ok = [PHASE.GAME, PHASE.INTRO, PHASE.TUTORIAL, PHASE.GAME_LOBBY, PHASE.SCOREBOARD, PHASE.PORTAL];
@@ -657,6 +731,8 @@ export class GameManager {
     this._clearEmoteQueue();
     this._clearVoiceQueue();
     this._pendingGame = null;
+    this._frozenRunway = null;
+    this.rm.room.activateAllPlayers?.();
     this._setPhase(PHASE.GAME_SELECT);
     // P3: push board TV payload (selectedIndex) + phone remote to VIP
     this._pushBoardRemote();
@@ -673,6 +749,7 @@ export class GameManager {
     this._clearEmoteQueue();
     this._clearVoiceQueue();
     this._pendingGame = null;
+    this._frozenRunway = null;
     // Pure state reset lives on the Room (scores+coins → 0, charactersLocked → false).
     this.rm.room.newNight();
     // Phase 3: drop the cached night-winner so a fresh night recomputes from scratch
@@ -681,6 +758,7 @@ export class GameManager {
     // seam — newNight() is the single place a night ends.
     this.rm.room._nightWinnerId = null;
     this.rm.room._nightStats = null; // fresh night → fresh award accumulator
+    resetContentHistory(); // fresh night → every game's content pool is fully available again
     console.log("[GameManager] NEW_NIGHT — scores reset, characters unlocked; back to lobby.");
     broadcastRoster(this.rm); // scoreboard/roster surfaces refresh to all-zero, no winner
     // BUG 1 FIX: land in PHASE.LOBBY (not GAME_SELECT) so start() can re-run
@@ -708,8 +786,8 @@ export class GameManager {
       this._pushBoardRemote();
       this._startTick();
     } else if (phase === PHASE.CEREMONY) {
-      const { standings, winnerId, awards } = this.buildCeremonyPayload();
-      toTV(this.rm, SCENE.CEREMONY, { standings, winnerId, awards });
+      const { standings, winnerId, awards, nightStats } = this.buildCeremonyPayload();
+      toTV(this.rm, SCENE.CEREMONY, { standings, winnerId, awards, nightStats });
       this._parkAll("¡Ceremonia de despedida!");
     } else {
       // LOBBY or any other safe phase — the TV renders the join lobby naturally
@@ -719,18 +797,26 @@ export class GameManager {
 
   /** Host chose FRESH_NIGHT: forget the snapshot, go to LOBBY (the normal boot path). */
   _freshNight() {
+    if (this._introTimer) { clearTimeout(this._introTimer); this._introTimer = null; }
+    if (this._tutorialTimer) { clearTimeout(this._tutorialTimer); this._tutorialTimer = null; }
+    if (this._portalTimer) { clearTimeout(this._portalTimer); this._portalTimer = null; }
+    this._teardownModule();
+    this._clearEmoteQueue();
+    this._clearVoiceQueue();
+    this._pendingGame = null;
+    this._frozenRunway = null;
+    this._stopTick();
     // Wipe any hydrated state and start a clean room (LOBBY, no players).
     // Player._seq stays wherever it is — fresh joiners just get higher ids (no collision risk).
     this.rm.room.players.clear();
     this.rm.room._joinSeq = 0;
-    this.rm.room.phase = PHASE.LOBBY;
     this.rm.room.game = null;
     this.rm.room.boardIndex = 0;
     this.rm.room.charactersLocked = false;
     this.rm.room._nightWinnerId = null;
+    this.rm.room._nightStats = null;
     broadcastRoster(this.rm);
-    // Broadcast LOBBY phase without triggering another snapshot (it's fine if one fires).
-    broadcast(this.rm, S2C.PHASE, { phase: PHASE.LOBBY });
+    this._setPhase(PHASE.LOBBY);
   }
 
   /** Build the ceremony payload: a ranked, tie-broken standings + the night's winner.
@@ -798,7 +884,17 @@ export class GameManager {
       if (room._nightStats) awards = computeAwards(room._nightStats, standings, winnerId);
     } catch (e) { console.error("[GameManager] computeAwards:", e); }
 
-    return { standings, winnerId, awards };
+    // Raw per-player night stats digest (flattened + name-resolved) so the ceremony
+    // credits roll can interleave "métricas de la noche" lines. null when nothing accrued.
+    let nightStats = null;
+    try {
+      const ns = room._nightStats;
+      if (ns && Array.isArray(ns.players) && ns.players.length) {
+        nightStats = ns.players.map((p) => ({ id: p.id, name: p.name, stats: (ns.stats && ns.stats[p.id]) || {} }));
+      }
+    } catch (e) { console.error("[GameManager] nightStats digest:", e); }
+
+    return { standings, winnerId, awards, nightStats };
   }
 
   /** Host: jump to ceremony (terminal). Crowns the best Couso of the night. */
@@ -807,11 +903,11 @@ export class GameManager {
     if (this._tutorialTimer) { clearTimeout(this._tutorialTimer); this._tutorialTimer = null; }
     if (this._portalTimer) { clearTimeout(this._portalTimer); this._portalTimer = null; }
     this._teardownModule();
-    const { standings, winnerId, awards } = this.buildCeremonyPayload();
+    const { standings, winnerId, awards, nightStats } = this.buildCeremonyPayload();
     // P2: close the night analytics row (fire-and-forget — never blocks gameplay).
     void analytics.endNight(winnerId, standings).catch(() => {});
     this._setPhase(PHASE.CEREMONY);
-    toTV(this.rm, SCENE.CEREMONY, { standings, winnerId, awards });
+    toTV(this.rm, SCENE.CEREMONY, { standings, winnerId, awards, nightStats });
     this._parkAll("¡Ceremonia de despedida!");
   }
 
@@ -826,16 +922,27 @@ export class GameManager {
       case HOST.PICK_GAME:
         this.pickGame(payload.game, sockEntry);
         break;
-      case HOST.BOARD_NAV:
-        // TV keyboard backup: ArrowUp/Down → move board highlight (no isPablo check — host socket is trusted)
-        if (this.rm.room.phase === PHASE.GAME_SELECT && (payload?.dir === "up" || payload?.dir === "down")) {
+      case HOST.BOARD_NAV: {
+        // VIP phone (post-game remote) + TV keyboard backup: ArrowUp/Down → move board
+        // highlight. Allowed from SCOREBOARD/PORTAL too — the VIP gets the remote right
+        // off the post-game scoreboard (see _parkAllExceptVip) and needs to browse the
+        // board before picking, with no GAME_SELECT/host-N prerequisite.
+        const navPhase = this.rm.room.phase;
+        const navOk = navPhase === PHASE.GAME_SELECT || navPhase === PHASE.SCOREBOARD || navPhase === PHASE.PORTAL;
+        if (navOk && (payload?.dir === "up" || payload?.dir === "down")) {
           this.boardNav(payload.dir);
         }
         break;
-      case HOST.BOARD_PICK:
-        // TV keyboard backup: Enter → pick highlighted game
-        if (this.rm.room.phase === PHASE.GAME_SELECT) this.boardPick();
+      }
+      case HOST.BOARD_PICK: {
+        // VIP phone (post-game remote) + TV keyboard backup: Enter → pick highlighted
+        // game. pickGame() itself handles the SCOREBOARD/PORTAL → GAME_SELECT jump.
+        const pickPhase = this.rm.room.phase;
+        if (pickPhase === PHASE.GAME_SELECT || pickPhase === PHASE.SCOREBOARD || pickPhase === PHASE.PORTAL) {
+          this.boardPick();
+        }
         break;
+      }
       case HOST.EMPEZAR:
         // TV-initiated start: route the min-players error to the VIP's PHONE.
         // (sockEntry is the TV socket — it has no player .id — so pass the VIP Player.)
@@ -852,21 +959,51 @@ export class GameManager {
       case HOST.NEXT:
         this.next(sockEntry);
         break;
-      case HOST.PAUSE:
-        // Escape pause menu opened → FREEZE the running game's timers + countdown.
-        // Only meaningful while a game is actively running; a no-op otherwise
-        // (lobby/board/scoreboard have no live round to freeze). ctx guards
-        // double-pause internally.
-        if (this.rm.room.phase === PHASE.GAME && this._ctx) this._ctx.pauseTimers();
+      case HOST.PAUSE: {
+        // Escape pause menu opened → FREEZE whatever clock is currently driving
+        // the night forward. Three cases:
+        //   active ctx     → the running game's timers, including partial-scoreboard
+        //                    interstitials scheduled from that same ctx.
+        //   INTRO/TUTORIAL → the runway's RAW setTimeout (_introTimer/_tutorialTimer)
+        //                    — these live OUTSIDE ctx, so without this branch a pause
+        //                    during the intro sting or tutorial froze NOTHING and the
+        //                    game started + ran on behind the menu.
+        //   anything else  → no live clock to freeze unless an active ctx is present.
+        const ph = this.rm.room.phase;
+        if (this._ctx) this._ctx.pauseTimers();
+        if (ph === PHASE.INTRO && this._introTimer) {
+          clearTimeout(this._introTimer); this._introTimer = null;
+          this._frozenRunway = { kind: "intro", remaining: Math.max(0, (this._introFiresAt || 0) - Date.now()) };
+        } else if (ph === PHASE.TUTORIAL && this._tutorialTimer) {
+          clearTimeout(this._tutorialTimer); this._tutorialTimer = null;
+          this._frozenRunway = { kind: "tutorial", remaining: Math.max(0, (this._tutorialFiresAt || 0) - Date.now()) };
+        }
         break;
-      case HOST.RESUME:
-        // Escape pause menu closed → re-arm frozen timers with the remaining time
-        // and re-sync the TV countdown. Safe no-op if not paused / no live game.
-        if (this.rm.room.phase === PHASE.GAME && this._ctx) this._ctx.resumeTimers();
+      }
+      case HOST.RESUME: {
+        // Escape pause menu closed → re-arm whatever PAUSE froze, with the time
+        // it had left. Safe no-op if not paused / no live clock.
+        if (this._ctx) this._ctx.resumeTimers();
+        if (this._frozenRunway) {
+          const { kind, remaining } = this._frozenRunway;
+          this._frozenRunway = null;
+          const gameId = this._pendingGame;
+          const mod = gameId ? registry.get(gameId) : null;
+          if (mod) {
+            if (kind === "intro") {
+              this._introFiresAt = Date.now() + remaining;
+              this._introTimer = setTimeout(() => { this._introTimer = null; this._enterTutorial(mod, gameId); }, remaining);
+            } else {
+              this._tutorialFiresAt = Date.now() + remaining;
+              this._tutorialTimer = setTimeout(() => { this._tutorialTimer = null; this._startGame(mod, gameId); }, remaining);
+            }
+          }
+        }
         break;
+      }
       case HOST.SKIP:
       case HOST.TO_BOARD:
-        this.skip(sockEntry); // abort current game/lobby → the board
+        this.skip(sockEntry); // abort current game/lobby → game selection
         break;
       case HOST.TO_GAME_LOBBY:
         // D3: per-game lobby is gone — repoint to skip() → GAME_SELECT board.
@@ -914,6 +1051,7 @@ export class GameManager {
   onIntent(player, action, payload) {
     if (!this._module || !this._ctx) return;
     if (this.rm.room.phase !== PHASE.GAME) return;
+    if (this._ctx.paused) return;
     // Spectators don't play
     if (player.spectator) return;
     try {
@@ -970,6 +1108,7 @@ export class GameManager {
   onPlayerLeave(player) {
     if (this.rm.room.phase === PHASE.GAME_LOBBY) this._pushGameLobby();
     if (!this._module || !this._ctx) return;
+    if (this._ctx.paused) return;
     try {
       this._module.onPlayerLeave?.(player, this._ctx);
     } catch {}
@@ -979,6 +1118,7 @@ export class GameManager {
   onPlayerDrop(player) {
     if (this.rm.room.phase === PHASE.GAME_LOBBY) this._pushGameLobby();
     if (!this._module || !this._ctx) return;
+    if (this._ctx.paused) return;
     try {
       this._module.onPlayerLeave?.(player, this._ctx);
     } catch {}

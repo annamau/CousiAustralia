@@ -9,7 +9,8 @@
 //              When all submitted OR timer → advance to "reveal".
 //   "reveal" — show correct order on TV, per-player scores.
 //              Practice round: no scoring. Scored rounds: +100/block in exact pos,
-//              +250 perfect-list bonus. Then next list or ctx.toScoreboard().
+//              escalating streak bonus for consecutive correct positions,
+//              +250 perfect-list bonus, ×ROUND_MULT. Then next list or ctx.toScoreboard().
 //
 // Wire shapes emitted:
 //
@@ -17,8 +18,9 @@
 //     state:"sort"   → { state, title, prompt, axis, blocks:[{id,label}],
 //                        count, total, practice:bool, seconds }
 //     state:"reveal" → { state, title, correctOrder:[{id,label}],
-//                        perScore:[{playerId,name,correct,points,perfect}],
-//                        practice:bool }
+//                        playerOrders:[{playerId,name,correct,streak,points,total,order:[...]}],
+//                        perScore:[{playerId,name,correct,points,total,perfect}],
+//                        practice:bool, mult, isFinal:bool }
 //
 //   S2C.PROMPT SCREEN.REORDER per player:
 //     { title, prompt, axis, blocks:[{id,label}], seconds, practice:bool,
@@ -26,8 +28,14 @@
 //
 // Scoring:
 //   +100 per block in EXACTLY the correct position.
+//   Consecutive exact hits build a streak: +50 extra for each prior hit in that run.
 //   +250 bonus if the entire list is perfect (all blocks correct).
-//   Practice round: NO scoring.
+//   Then ×ROUND_MULT[scored-round index]: round 1 = ×1, round 2 = ×2, round 3 = ×3.
+//   Practice round: NO scoring (mult irrelevant).
+//   NOTE on fidelity: real Quixort (Jackbox PP9) has NO point escalation — it escalates
+//   via difficulty/speed instead. This multiplier deliberately borrows Fibbage's 1x/2x/3x
+//   convention for the "rising stakes" feel; it is NOT a reproduction of real Quixort's
+//   own scoring (which doesn't have one). See docs/specs/GAME_FIDELITY_COUS_ORDEN.md §2.
 //
 // Block-id scheme:
 //   Each block in a list item is assigned id "b0", "b1", ... "b(n-1)"
@@ -38,6 +46,7 @@
 //   against the correct sequence.
 
 import { GAME, SCREEN, SCENE, CUE, ACTION } from "../../src/shared/protocol.js";
+import { filterUnused, markUsed } from "../contentHistory.js";
 
 // ─── mulberry32 PRNG (same as fibbage.js) ────────────────────────────────────
 
@@ -89,21 +98,31 @@ export function correctSequence(item) {
  *
  * @param {string[]} submittedIds  - e.g. ["b0","b2","b1","b3"]
  * @param {string[]} correctIds    - e.g. ["b2","b0","b3","b1"]
- * @returns {{ correct: number, points: number, perfect: boolean }}
+ * @returns {{ correct: number, points: number, perfect: boolean, streak: number }}
  */
 export function scoreOrder(submittedIds, correctIds) {
-  if (!submittedIds || !correctIds) return { correct: 0, points: 0, perfect: false };
+  if (!submittedIds || !correctIds) return { correct: 0, points: 0, perfect: false, streak: 0 };
   const len = correctIds.length;
   // Must be same length for a valid comparison; mismatched length = 0
-  if (submittedIds.length !== len) return { correct: 0, points: 0, perfect: false };
+  if (submittedIds.length !== len) return { correct: 0, points: 0, perfect: false, streak: 0 };
 
   let correct = 0;
+  let run = 0;
+  let bestRun = 0;
+  let points = 0;
   for (let i = 0; i < len; i++) {
-    if (submittedIds[i] === correctIds[i]) correct++;
+    if (submittedIds[i] === correctIds[i]) {
+      correct++;
+      run++;
+      bestRun = Math.max(bestRun, run);
+      points += 100 + Math.max(0, run - 1) * STREAK_STEP_POINTS;
+    } else {
+      run = 0;
+    }
   }
   const perfect = correct === len;
-  const points = correct * 100 + (perfect ? 250 : 0);
-  return { correct, points, perfect };
+  points += perfect ? 250 : 0;
+  return { correct, points, perfect, streak: bestRun };
 }
 
 /**
@@ -123,6 +142,44 @@ export function shuffleBlocks(item, seed) {
 // ─── Module state factory ─────────────────────────────────────────────────────
 
 const SCORED_LISTS = 3; // number of scored rounds after practice
+const STREAK_STEP_POINTS = 50;
+
+// Point multiplier per scored round (Fibbage-style escalation, borrowed deliberately —
+// real Quixort has no point escalation, it escalates via difficulty/speed instead. See
+// docs/specs/GAME_FIDELITY_COUS_ORDEN.md §2 for the fidelity tradeoff this documents).
+// Indexed by SCORED-round position (0-based), NOT state.listIdx — listIdx 0 is practice.
+// Exported (not just module-local) so quixort.test.mjs can assert the per-round escalation
+// without needing a full mock-ctx game-loop harness (this codebase's test files are
+// pure-function style; see file header).
+export const ROUND_MULT = [1, 2, 3];
+
+function clamp(n, min, max) {
+  return Math.max(min, Math.min(max, n));
+}
+
+function sortWindowSeconds({ playerCount, blockCount, isPractice, config }) {
+  const explicit = isPractice ? config.practice_seconds : config.sort_seconds;
+  if (Number.isFinite(explicit)) return explicit;
+
+  const extraBlocks = Math.max(0, blockCount - (isPractice ? 4 : 5));
+  const seconds = isPractice
+    ? 16 + playerCount * 1.5 + extraBlocks * 2
+    : 20 + playerCount * 2 + extraBlocks * 2;
+  return Math.round(clamp(seconds, isPractice ? 20 : 28, isPractice ? 34 : 45));
+}
+
+function revealHoldSeconds({ playerCount, blockCount, isPractice }) {
+  const correctOrderBeat = 2.2 + blockCount * 0.12;
+  if (isPractice) return Math.ceil(clamp(correctOrderBeat + 1.2, 4, 6));
+
+  const perPlayerBeat = Math.min(10, playerCount * 1.55);
+  const scoreBeat = Math.min(3, playerCount * 0.25);
+  return Math.ceil(clamp(correctOrderBeat + perPlayerBeat + scoreBeat + 1.5, 8, 18));
+}
+
+function scoreboardHoldSeconds(playerCount) {
+  return Math.round(clamp(3.5 + playerCount * 0.35, 4, 7));
+}
 
 function makeQuixortState() {
   return {
@@ -144,15 +201,19 @@ function makeQuixortState() {
  */
 function pickLists(bank) {
   const practice = bank.items.find((i) => i.is_practice);
-  const scored = bank.items.filter((i) => !i.is_practice);
+  // Cross-game/cross-night exclusion applies ONLY to the scored pool. `practice`
+  // is deliberately exempt — it's the tutorial round and is SUPPOSED to repeat
+  // every game, not get excluded once shown.
+  const scoredCandidates = filterUnused(GAME.QUIXORT, "scored", bank.items.filter((i) => !i.is_practice), SCORED_LISTS);
 
   // Shuffle scored items (non-deterministic; random per game run is fine)
-  for (let i = scored.length - 1; i > 0; i--) {
+  for (let i = scoredCandidates.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
-    [scored[i], scored[j]] = [scored[j], scored[i]];
+    [scoredCandidates[i], scoredCandidates[j]] = [scoredCandidates[j], scoredCandidates[i]];
   }
 
-  const pickedScored = scored.slice(0, SCORED_LISTS);
+  const pickedScored = scoredCandidates.slice(0, SCORED_LISTS);
+  markUsed(GAME.QUIXORT, "scored", pickedScored.map((it) => it.id));
   return practice ? [practice, ...pickedScored] : pickedScored;
 }
 
@@ -164,9 +225,13 @@ function startSort(state, ctx) {
 
   const item = state.lists[state.listIdx];
   const isPractice = !!item.is_practice;
-  const sortSeconds = isPractice
-    ? (ctx.config.practice_seconds ?? 30)
-    : (ctx.config.sort_seconds ?? 45);
+  const totalPlayers = ctx.players().length;
+  const sortSeconds = sortWindowSeconds({
+    playerCount: totalPlayers,
+    blockCount: item.items.length,
+    isPractice,
+    config: ctx.config,
+  });
 
   state.sortDeadline = Date.now() + sortSeconds * 1000;
 
@@ -184,8 +249,6 @@ function startSort(state, ctx) {
     id: b.id,
     label: ctx.resolveTokens(b.label),
   }));
-
-  const totalPlayers = ctx.players().length;
 
   ctx.setSubState("sort");
   ctx.cue(CUE.WHOOSH);
@@ -230,8 +293,10 @@ function advanceToReveal(state, ctx) {
 
   const item = state.lists[state.listIdx];
   const isPractice = !!item.is_practice;
+  const isFinalList = state.listIdx === state.lists.length - 1;
 
   const title = ctx.resolveTokens(item.title);
+  const totalPlayers = ctx.allPlayers().length;
 
   // Build correct-order display list (with resolved labels)
   const correctOrder = state.correctIds.map((blockId) => {
@@ -240,14 +305,21 @@ function advanceToReveal(state, ctx) {
     const rawLabel = item.items[idx] ?? blockId;
     return { id: blockId, label: ctx.resolveTokens(rawLabel) };
   });
+  const labelById = new Map(correctOrder.map((b) => [b.id, b.label]));
+  const correctIndexById = new Map(state.correctIds.map((id, index) => [id, index]));
+
+  // Scored-round position (0-based), excluding the practice round at listIdx 0.
+  const mult = isPractice ? 1 : (ROUND_MULT[state.listIdx - 1] ?? 1);
 
   // Score each player
   const perScore = [];
+  const playerOrders = [];
   for (const p of ctx.allPlayers()) {
     const submitted = state.submissions.get(p.id) || [];
-    const { correct, points, perfect } = submitted.length
+    const { correct, points: basePoints, perfect, streak } = submitted.length
       ? scoreOrder(submitted, state.correctIds)
-      : { correct: 0, points: 0, perfect: false };
+      : { correct: 0, points: 0, perfect: false, streak: 0 };
+    const points = basePoints * mult;
 
     // Apply score only for non-practice rounds
     if (!isPractice && points > 0) {
@@ -268,8 +340,28 @@ function advanceToReveal(state, ctx) {
       playerId: p.id,
       name: p.name,
       correct,
+      streak,
       points: isPractice ? 0 : points,
+      total: p.score, // cumulative score AFTER this round's addScore (practice: unchanged)
       perfect: !isPractice && perfect,
+    });
+
+    const submittedOrder = submitted.length ? submitted : state.blocks.map((b) => b.id);
+    playerOrders.push({
+      playerId: p.id,
+      name: p.name,
+      submitted: submitted.length > 0,
+      correct,
+      streak,
+      points: isPractice ? 0 : points,
+      total: p.score,
+      perfect: !isPractice && perfect,
+      order: submittedOrder.map((id, index) => ({
+        id,
+        label: labelById.get(id) || id,
+        correct: id === state.correctIds[index],
+        correctPosition: Number.isInteger(correctIndexById.get(id)) ? correctIndexById.get(id) + 1 : null,
+      })),
     });
   }
 
@@ -284,8 +376,11 @@ function advanceToReveal(state, ctx) {
     state: "reveal",
     title,
     correctOrder,
+    playerOrders,
     perScore,
     practice: isPractice,
+    mult,
+    isFinal: isFinalList, // last list in the game: QuixortScene swaps to the "cierre" ambience
   });
 
   // All players: wait screen during reveal
@@ -294,8 +389,9 @@ function advanceToReveal(state, ctx) {
     data: { message: "Mira la tele" },
   }));
 
-  // Hold for drumroll/reveal, then advance
-  ctx.after(6, () => {
+  // Hold for the animated reveal. The TV shows each submitted order one player at a
+  // time; scale the hold by player/list size, but cap it so the game cannot drag on.
+  ctx.after(revealHoldSeconds({ playerCount: totalPlayers, blockCount: state.correctIds.length, isPractice }), () => {
     state.listIdx++;
     const hasMore = state.listIdx < state.lists.length;
 
@@ -304,13 +400,24 @@ function advanceToReveal(state, ctx) {
       const prevWasPractice = !!state.lists[state.listIdx - 1].is_practice;
       if (!prevWasPractice) {
         ctx.cue(CUE.WHOOSH);
+        // Round-stakes announcer copy (GAME_FIDELITY_COUS_ORDEN.md §5) — only the
+        // upcoming round 2/3 transitions get a stakes line (round 1 has no prior-round
+        // comparison to hype). Mirrors fibbage.js's stakesMessage convention exactly;
+        // ScoreboardScene.js already renders this field generically (no scene change).
+        const nextMult = ROUND_MULT[state.listIdx - 1] ?? 1;
+        const stakesMessage = nextMult === 2
+          ? "Ronda 2: el doble de puntos. Couso ya no se libra tan fácil."
+          : nextMult === 3
+            ? "Última ronda. Triple de puntos. Es ahora o nunca para humillar — o salvar — a Couso."
+            : null;
         ctx.toScoreboard({
           partial: true,
           listIdx: state.listIdx,
           total: state.lists.length - 1, // exclude practice from count
           rows: ctx.scoreboard(),
+          stakesMessage,
         });
-        ctx.after(5, () => startSort(state, ctx));
+        ctx.after(scoreboardHoldSeconds(totalPlayers), () => startSort(state, ctx));
       } else {
         // Coming off practice: skip scoreboard, go straight to first scored round
         ctx.cue(CUE.WHOOSH);
@@ -362,7 +469,9 @@ const quixort = {
 
       // Validate: all ids must be known block ids
       const knownIds = new Set(state.blocks.map((b) => b.id));
-      const valid = order.every((id) => knownIds.has(id));
+      const valid = order.length === knownIds.size
+        && order.every((id) => knownIds.has(id))
+        && new Set(order).size === knownIds.size;
       if (!valid) return;
 
       // Store latest order (players can re-submit until timer/everyone-in)
